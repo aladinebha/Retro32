@@ -360,6 +360,8 @@ impl DemoState {
             model: math::scale(40.0, 1.0, 40.0),
             tint: white,
             flags: 0,
+            glow_id: 0,
+            glow: 0.0,
         });
         let spin = math::mul(&math::rotation_y(t * 0.02), &math::rotation_x(t * 0.013));
         let cube = math::mul(
@@ -372,6 +374,8 @@ impl DemoState {
             model: cube,
             tint: white,
             flags: 0,
+            glow_id: 0,
+            glow: 0.0,
         });
         for i in 0..8u8 {
             let a = f32::from(i) * std::f32::consts::FRAC_PI_4;
@@ -386,6 +390,8 @@ impl DemoState {
                 model: m,
                 tint,
                 flags: 0,
+                glow_id: 0,
+                glow: 0.0,
             });
         }
         let st = self.style;
@@ -415,12 +421,21 @@ impl DemoState {
             shadow_strength: 0.0,
             shadow_distance: 0.0,
             shadow_size: 0,
+            wet_height: 0.0,
+            wet: [0; 4],
         };
         let desc = PassDesc::new(PassKind::Scene3D)
             .clear(fog_color)
             .clear_depth();
         self.writer
-            .scene_3d(desc, &header, &self.draws, &[], &[], &[])
+            .scene_3d(
+                desc,
+                &header,
+                &Things3D {
+                    draws: &self.draws,
+                    ..Things3D::default()
+                },
+            )
             .is_ok()
     }
 }

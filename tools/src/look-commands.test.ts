@@ -46,7 +46,20 @@ test('a look is changed part by part, a preset begins anew, and null takes it aw
   assert.equal(now().scenes[0]?.fade, undefined);
   await r.call('history.undo');
   assert.deepEqual(now().scenes[0]?.fade, { seconds: 1 });
-  for (const wrong of [{}, { light: '#000000' }, { look: { preset: 'gba' } }, { look: { blur: 1 } }, { scene: 'main', light: 'dark' }]) {
+  await r.call('look.set', { scene: 'main', wet: { puddles: 0.7 } });
+  await r.call('look.set', { scene: 'main', wet: { ripples: 0 } });
+  assert.deepEqual((now().scenes[0]?.environment as { wet?: unknown }).wet, { puddles: 0.7, ripples: 0 });
+  await r.call('look.set', { scene: 'main', wet: null });
+  assert.equal((now().scenes[0]?.environment as { wet?: unknown }).wet, undefined);
+  for (const wrong of [
+    {},
+    { wet: {} },
+    { scene: 'main', wet: { puddles: 2 } },
+    { light: '#000000' },
+    { look: { preset: 'gba' } },
+    { look: { blur: 1 } },
+    { scene: 'main', light: 'dark' },
+  ]) {
     const before = JSON.stringify(now());
     const e = await r.fail('look.set', wrong);
     assert.ok(['INVALID_PARAMS', 'VALIDATION_FAILED'].includes(e.code), `${JSON.stringify(wrong)}: ${e.code}`);

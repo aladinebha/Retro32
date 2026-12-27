@@ -119,6 +119,8 @@ const effect = (scene: 'room' | 'yard', name: string, look: Record<string, unkno
   unlike: `look-${scene}-plain`,
 });
 
+const rain = (name: string, more: Partial<LookCase>): LookCase => ({ name: `look-rain-${name}`, game: 'after-the-rain', scene: 'main', kind: '3d', ...more });
+
 /** The same two scenes in every look, and with every effect alone. */
 export const LOOK_CASES: readonly LookCase[] = [
   { ...effect('room', 'plain', {}), kept: true, unlike: 'look-room-ps1' },
@@ -152,6 +154,12 @@ export const LOOK_CASES: readonly LookCase[] = [
   // Bent meshes with a lamp and in the shadow of each other, lit at their corners and at each pixel.
   { name: 'look-arms-plain', game: 'bending-arm', scene: 'lamps', kind: '3d', look: PLAIN, unlike: 'look-arms-modern', kept: true },
   { name: 'look-arms-modern', game: 'bending-arm', scene: 'lamps', kind: '3d', look: { preset: 'modern' }, unlike: 'look-arms-plain', kept: true },
+  // A wet street that mirrors, a puddle in which another tower stands, a wall that shines by itself, and a blade with a trail.
+  rain('dry', { look: PLAIN, environment: { wet: { strength: 0 } }, unlike: 'look-rain-wet' }),
+  rain('wet', { look: PLAIN, unlike: 'look-rain-dry', kept: true }),
+  rain('flooded', { look: PLAIN, environment: { wet: { strength: 1, puddles: 1 } }, unlike: 'look-rain-wet' }),
+  rain('modern', { look: { preset: 'modern' }, unlike: 'look-rain-wet', kept: true }),
+  rain('ps1', { look: { preset: 'ps1' }, unlike: 'look-rain-wet' }),
 ];
 /** The step after which the looks are compared: particles are in the air, and the script of the yard has not changed its light yet. */
 const LOOK_STEP = 15;
@@ -159,7 +167,7 @@ const LOOK_STEP = 15;
 const MAX_CROSS_ANTIALIAS_RATIO = 0.01;
 /** How closely the two must agree about a case. */
 function crossLimit(name: string): number {
-  if (/^look-(room-antialias|room-modern|arms-modern)$|^game-from-the-yard-s(85|120)$/.test(name)) return MAX_CROSS_ANTIALIAS_RATIO;
+  if (/^look-(room-antialias|room-modern|arms-modern|rain-modern)$|^game-from-the-yard-s(85|120)$/.test(name)) return MAX_CROSS_ANTIALIAS_RATIO;
   // A pixel of this picture is four of the others, and so is one that falls on the other side of an edge.
   return name === 'look-room-lines' ? MAX_CROSS_BACKEND_RATIO * 4 : MAX_CROSS_BACKEND_RATIO;
 }

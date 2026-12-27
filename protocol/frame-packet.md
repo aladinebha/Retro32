@@ -1,4 +1,4 @@
-# retro32 frame packet — format 2.2
+# retro32 frame packet — format 3.0
 
 The frame packet is the only input a renderer receives for drawing a frame.
 The engine core writes it; the renderer validates it completely before any
@@ -53,7 +53,7 @@ each other, and must exactly fill the rest of the packet (no trailing bytes).
 | 4 | u16 | `version_major` | must be `2` |
 | 6 | u16 | `version_minor` | any; readers accept newer minors |
 | 8 | u32 | `frame` | frame number |
-| 12 | u32 | `flags` | must be `0` in 2.x |
+| 12 | u32 | `flags` | must be `0` in 3.x |
 | 16 | u32 | `pass_count` | `<= 64` |
 | 20 | u32 | `resource_generation` | informational in 2.0 |
 | 24 | u32 | `total_length` | must equal the buffer length |
@@ -66,8 +66,8 @@ each other, and must exactly fill the rest of the packet (no trailing bytes).
 |---:|---|---|---|
 | 0 | u16 | `kind` | see pass kinds |
 | 2 | u16 | `flags` | bit 0 `CLEAR_COLOR`, bit 1 `CLEAR_DEPTH`, bit 2 `WINDOW`, bit 3 `SMOOTH`; others must be 0 |
-| 4 | u32 | `target` | must be `0` (composite onto the main output) in 2.x |
-| 8 | u16×4 | `viewport` x, y, w, h | must be all `0` (full output) in 2.x |
+| 4 | u32 | `target` | must be `0` (composite onto the main output) in 3.x |
+| 8 | u16×4 | `viewport` x, y, w, h | must be all `0` (full output) in 3.x |
 | 16 | u32 | `clear_rgba` | used when `CLEAR_COLOR` is set |
 | 20 | u32 | reserved | `0` |
 | 24 | u32 | `payload_offset` | from packet start, 4-aligned |
@@ -190,20 +190,21 @@ Header (224 bytes):
 | 177 | u8 | `dither` | `0` none, `1` 4×4 ordered (Bayer) |
 | 178 | u16 | reserved | `0` |
 | 180 | f32 | `dither_strength` | |
-| 184 | u32 | `draw_count` | payload length must be `224 + 80 * draw_count + 48 * light_count + 48 * billboard_count + 48 * bone_count` |
+| 184 | u32 | `draw_count` | payload length must be `224 + 88 * draw_count + 48 * light_count + 48 * billboard_count + 48 * bone_count + 40 * trail_count` |
 | 188 | u32 | `flags` | bit 0 `FOG`, bit 1 `LIGHTING`, bit 2 `PIXEL_LIGHT`, bit 3 `ANTIALIAS`, bit 4 `SOFT_SHADOW` |
 | 192 | u32 | `light_count` | `<= 8` |
 | 196 | u32 | `billboard_count` | |
 | 200 | f32 | `shadow_strength` | how dark the shadow of the sun is, `0..1` |
 | 204 | f32 | `shadow_distance` | metres in front of the camera; `> 0` when there is a shadow |
 | 208 | u16 | `shadow_size` | pixels on a side of the picture that the sun takes, `<= 4096`; `0` = no shadow |
-| 210 | u16 | reserved | `0` |
-| 212 | u32 | `bone_count` | (since 2.2) |
-| 216 | u32×2 | reserved | `0` |
+| 210 | u16 | `trail_count` | edges of all ribbons |
+| 212 | u32 | `bone_count` | |
+| 216 | f32 | `wet_height` | world height of the wet ground, metres |
+| 220 | u8×4 | `wet` | each 0..255 for 0..1: strength (0 = the ground is dry), puddles, streaks, ripples |
 
-The draws follow the header, then the lamps, then the billboards, then the bones.
+The draws follow the header, then the lamps, the billboards, the bones and the edges of the trails.
 
-Draw record (80 bytes):
+Draw record (88 bytes):
 
 | Offset | Type | Field | Notes |
 |---:|---|---|---|
@@ -211,7 +212,9 @@ Draw record (80 bytes):
 | 4 | u32 | `texture_id` | `0` = untextured (white); otherwise must exist |
 | 8 | f32×16 | `model` | object → world |
 | 72 | u32 | `tint` | RGBA8 |
-| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bit 2 `BENT`; bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs. With `BENT` they are the number of the draw's first bone instead |
+| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bit 2 `BENT`, bit 3 `OTHER_SIDE`, bit 4 `WINDOW`; bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs. With `BENT` they are the number of the draw's first bone instead |
+| 80 | u32 | `glow_id` | the texture that says what shines by itself, laid on like the other one; `0` = none |
+| 84 | f32 | `glow` | how strongly, `>= 0` |
 
 Lamp record (48 bytes):
 
@@ -238,11 +241,24 @@ Billboard record (48 bytes): a picture that always looks at the camera.
 | 40 | u32 | `flags` | bits 4–7 blend, as for sprites |
 | 44 | u32 | reserved | `0` |
 
-Bone record (48 bytes, since 2.2): f32×12, the upper three rows of the matrix
+Bone record (48 bytes): f32×12, the upper three rows of the matrix
 that puts the bone into the world, row by row.
 
 A draw with `BENT` takes as many bones as its mesh has, one after the other from
 its first one, and they have to be there. Only a mesh with bones can be drawn so.
+
+Trail edge record (40 bytes):
+
+| Offset | Type | Field | Notes |
+|---:|---|---|---|
+| 0 | f32×3 | `from` | one end, world space |
+| 12 | f32×3 | `to` | the other end |
+| 24 | u32×2 | `color_from`, `color_to` | RGBA8 |
+| 32 | u32 | `flags` | bit 0 `BEGINS` another ribbon (always set at the first edge), bit 1 `ADDITIVE` |
+| 36 | u32 | reserved | `0` |
+
+Every edge and the next one of the same ribbon are the sides of a square with these
+colours. Ribbons are drawn after the billboards and like them.
 
 Billboards are drawn after the meshes, in the order of the packet, tested
 against their depth and not written to it. They are not lit; fog takes them away.
@@ -280,7 +296,15 @@ Shading (identical in WGSL and GLSL ES 3.00):
    with `d = (bayer4 − 0.5) · dither_strength`, using a top-left pixel origin
    on both backends.
 8. Texels with alpha below 0.5 are discarded (cut-out transparency).
-   Semi-transparent meshes are not implemented in 2.0; billboards are.
+   Semi-transparent meshes are not implemented; billboards are.
+9. **What shines:** the texel of `glow_id` times `glow` is added after the light and before
+   the fog.
+10. **Wet ground:** when `wet` has a strength, or there is a draw with `WINDOW`, the pass is first
+   drawn as seen from below the ground, upside down, in half its size: once with everything that is
+   not of the other side, and once with only that. Lit sides that look up (`n.y > 0.9`) within 0.3 m
+   of `wet_height` mirror the first of these pictures, and draws with `WINDOW` the second.
+   Noise in the world says where puddles are; between them thirteen samples above each
+   other draw the picture out into streaks.
 
 Depth test is `less` with back-face culling (counter-clockwise front faces)
 unless `DOUBLE_SIDED` is set. `ANTIALIAS` draws the pass with four samples for
@@ -399,7 +423,7 @@ not specified yet; see `docs/backlog.md`.
 
 - **Major** changes break layout or meaning; readers reject other majors.
 - **Minor** changes may only give meaning to reserved fields, flags or pass
-  kinds that 2.0 rejects or skips. A 2.0 reader accepts packets with a higher
+  kinds that 3.0 rejects or skips. A 3.0 reader accepts packets with a higher
   minor version but will still reject non-zero reserved fields, so writers
   must only use new features when the reader advertises them.
 - **2.0** made the header of the 3D pass longer and added lamps, billboards, the
@@ -409,6 +433,8 @@ not specified yet; see `docs/backlog.md`.
 - **2.1** gave the finish pass the bars of cinematics.
 - **2.2** gave the 3D pass bones and the flag `BENT`
   ([ADR 0055](../docs/adr/0055-bodies-that-bend.md)).
+- **3.0** made the record of a draw longer for what shines by itself, and added wet ground, the other
+  side and trails ([ADR 0061](../docs/adr/0061-wet-ground-and-the-other-side.md)).
 - Changing any layout requires: updating this document, the Rust writer, the
   TypeScript reader, re-blessing the vectors deliberately
   (`R32_BLESS=1 cargo test -p retro32-frame-packet`), and the TypeScript

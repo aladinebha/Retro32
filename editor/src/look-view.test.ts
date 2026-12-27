@@ -3,7 +3,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { JsonObject, RObject } from '@retro32/commands';
-import { PassFlags, PassKind, type PassView, readFinish, readLights2DHeader, validatePacket } from '@retro32/protocol';
+import {
+  Draw3DFlags,
+  newDraw3D,
+  PassFlags,
+  PassKind,
+  type PassView,
+  readDraw3D,
+  readFinish,
+  readLights2DHeader,
+  readScene3DHeader,
+  validatePacket,
+} from '@retro32/protocol';
 import { GameCore } from '@retro32/runtime';
 import { Edits } from './edit.ts';
 import { visualsOf3, worldTransforms3 } from './geometry3d.ts';
@@ -115,6 +126,22 @@ test('the 3D view has the effects and the palette too, and knows whether the pic
       [PassKind.Scene3D],
     );
   }
+});
+
+test('the plain 3D view is dry and shows what is on the other side; the game look has it in the mirror', async () => {
+  const core = await GameCore.fromBytes(wasm);
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  core.load(readFileSync(new URL('../../tests/games/after-the-rain/project.json', import.meta.url), 'utf8'));
+  const base = core.packet(1).slice();
+  const seen = (look: boolean): [number, number[]] => {
+    const { pkt } = read(packetFor3D(base, { width: 640, height: 400, pixel: 1, view: identity, projection: identity, look }).packet);
+    const pass = pkt.passes[0] as PassView;
+    const { count, wet } = readScene3DHeader(pkt, pass);
+    const sides = Array.from({ length: count }, (_, i) => readDraw3D(pkt, pass, i, newDraw3D()).flags & (Draw3DFlags.OtherSide | Draw3DFlags.Window));
+    return [Math.round(wet.strength * 10), sides.filter((f) => f !== 0).sort()];
+  };
+  assert.deepEqual(seen(true), [8, [Draw3DFlags.Window, Draw3DFlags.OtherSide].sort()]);
+  assert.deepEqual(seen(false), [0, []]);
 });
 
 test('the look is changed for the game and for a scene as one change each; a lamp in a bright 2D scene makes it a night, once', async () => {

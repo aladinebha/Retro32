@@ -54,6 +54,35 @@ An entity with `Light` and `"kind": "lamp"` shines from where it is. It has a `r
 `ParticleEmitter` lets go of small pictures that fly and vanish. Eight are ready: fire, smoke, sparks, magic, dust, snow, rain and leaves (**Add** in the editor, or `particles.add`), and every
 number can be changed. At most 1,000 of one emitter and 4,000 in a scene. They are only to be seen: what must be hit is an entity.
 
+## After the rain
+
+A 3D scene can have a wet ground (`environment.wet`, **Wet ground** in the Inspector, or `look.set` with `wet`). It is darker and mirrors what stands on it: clearly in puddles, and on the stones
+between them drawn out into streaks, as lamps in a wet street are.
+
+```json
+{ "scene": "avenue", "wet": { "height": 0, "strength": 0.7, "puddles": 0.4, "streaks": 0.5, "ripples": 0.2 } }
+```
+
+Everything that looks up and lies within 0.3 m of `height` is wet, so a scene has one wet level and no wet stairs. Puddles are where a pattern in the world says; what covers how much of the
+ground is `puddles`. Dark joints in the texture of the ground mirror less than its stones.
+
+### Another place in a puddle
+
+A flat mesh with `"otherSide": "window"` lies on the ground, a centimetre above it so that the two do not fight, and shows another place where a puddle would show this one. Things with
+`"otherSide": "part"` are that place: they stand where they are, in the same scene, and are seen in windows and nowhere else. Put an old wall where the new house is, and the puddle has a memory.
+A texture of the window that fades out at its edges (between half and fully solid) makes the edge of the puddle soft.
+In the editor, switch **Game look** off to see and move the things of the other side; with it on they are only in the puddle, as in the game.
+
+## What shines by itself
+
+`glow` of a `MeshRenderer` is a second texture, laid on like the first one, that says what shines: lit windows, a screen, embers. Black shines not at all. It is as bright at night as by day, and lights
+nothing around it; a lamp in front of it does that. With `glowStrength` above 1.5 or so the `glow` of the look goes round it.
+
+## Trails
+
+`Trail` leaves a ribbon behind a line of the entity, from `from` to `to`: put it on a blade, with its two ends, and a blow is seen. It lasts `seconds`, is brightest at `to` and at the newest
+end, and adds light unless `blend` is `alpha`. `playing` switches it on and off, so that only a blow has one.
+
 ## Between scenes
 
 `"fade": { "seconds": 1, "color": "#000000" }` of the game or of a scene is how the game comes into a scene: the old one goes into the colour, and the new one comes out of it. The player cannot act
@@ -66,6 +95,9 @@ world.look.glow = 1.2; // also grain, vignette, fade, fadeColor
 world.environment.light = 0x182040ff; // night falls in a 2D scene
 this.entity.light!.intensity = 0.8 + rng.float() * 0.4; // a torch flickers
 this.entity.burst(20); // sparks, from its ParticleEmitter
+world.environment.wetness = 0.5; // it begins to rain in a 3D scene
+this.entity.mesh!.glowStrength = 0; // the light in the windows goes out
+blade.trail!.playing = true; // for as long as the blow lasts
 ```
 
 A scene begins again with what the project says. Numbers from `rng` belong to the game, so a torch that flickers with them is the same at every replay.
@@ -73,8 +105,8 @@ A scene begins again with what the project says. Numbers from `rng` belong to th
 ## How much it costs
 
 It was timed only with programs, on a computer without a graphics card: there `modern` took about six times as long as `ps1`. That says little about a phone. Shadows, smooth edges and glow are the dearest parts, because the scene or the picture is
-drawn again for them. A published game with the measuring page (`retro32 publish --measure`) times each look on your own device, also the modern one without these three.
+drawn again for them. A wet ground draws the scene once more in half its size, and a window to the other side draws that side too. A published game with the measuring page (`retro32 publish --measure`) times each look on your own device, also the modern one without these three.
 
 ## What is not there
 
-Shadows of lamps, reflections, blur by distance or movement, the curved glass of an old television, and textures that say how rough or shiny something is.
+Shadows of lamps, mirrors that are not a flat ground, blur by distance or movement, the curved glass of an old television, and textures that say how rough or shiny something is.

@@ -1,7 +1,7 @@
 {
   "name": "look.set",
   "title": "Change how a scene looks",
-  "description": "Changes how the pictures of a scene look, or, without `scene`, those of every scene that does not say anything else. Nothing of it changes how the game plays. `look` is a merge patch with a `preset` (\"modern\": as fine as the window, smooth textures, light on every pixel and soft shadows; \"ps1\": coarse pixels, textures that swim, corners that jump and few colours; \"game-boy\": coarse pixels in four greens) and single parts that can be set alone: output, lines, textures, antialias, lighting, shadows, fog, vertexSnap, affine, colorBits, dither, palette, glow, grain, vignette (project.schema with part \"look\" describes them). A patch with a preset begins anew: what was set before is gone. `fade` is how the game comes into a scene: {\"seconds\":1,\"color\":\"#000000\"}. `light`, only with `scene`, is what is left of a 2D picture where no lamp shines: \"#202840\" is a night, and an entity with {\"Light\":{\"kind\":\"lamp\",\"range\":80}} makes a light in it. null takes any of the three away.",
+  "description": "Changes how the pictures of a scene look, or, without `scene`, those of every scene that does not say anything else. Nothing of it changes how the game plays. `look` is a merge patch with a `preset` (\"modern\": as fine as the window, smooth textures, light on every pixel and soft shadows; \"ps1\": coarse pixels, textures that swim, corners that jump and few colours; \"game-boy\": coarse pixels in four greens) and single parts that can be set alone: output, lines, textures, antialias, lighting, shadows, fog, vertexSnap, affine, colorBits, dither, palette, glow, grain, vignette (project.schema with part \"look\" describes them). A patch with a preset begins anew: what was set before is gone. `fade` is how the game comes into a scene: {\"seconds\":1,\"color\":\"#000000\"}. `light`, only with `scene`, is what is left of a 2D picture where no lamp shines: \"#202840\" is a night, and an entity with {\"Light\":{\"kind\":\"lamp\",\"range\":80}} makes a light in it. `wet`, only with `scene`, is a ground after rain in a 3D scene, which mirrors what stands on it: {\"height\":0,\"strength\":0.6,\"puddles\":0.4,\"streaks\":0.5,\"ripples\":0.2}. null takes any of the four away.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -44,6 +44,17 @@
             "minLength": 7,
             "maxLength": 9,
             "description": "A colour such as #202840."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "wet": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "height, strength, puddles, streaks and ripples."
           },
           {
             "type": "null"
@@ -158,6 +169,15 @@
       "params": {
         "scene": "main",
         "light": "#202840"
+      }
+    },
+    {
+      "title": "A street after rain",
+      "params": {
+        "scene": "main",
+        "wet": {
+          "puddles": 0.5
+        }
       }
     }
   ]

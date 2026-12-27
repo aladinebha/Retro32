@@ -37,7 +37,7 @@ test('the members after a name are those of its type, with their signature and t
   assert.equal(membersAt(api, ['world'])?.find((m) => m.name === 'scene')?.kind, 'property');
   assert.deepEqual(names(['input']), ['down', 'pressed', 'released', 'axis', 'pointer']);
   assert.ok(names(['input', 'pointer']).includes('worldX'));
-  assert.deepEqual(names(['world', 'environment']), ['clearColor', 'fogColor', 'fogNear', 'fogFar', 'light']);
+  assert.deepEqual(names(['world', 'environment']), ['clearColor', 'fogColor', 'fogNear', 'fogFar', 'light', 'wetness']);
   assert.ok(names(['math']).includes('sin'));
   assert.ok(names(['rng']).includes('chance'));
   assert.deepEqual(names(['log']), ['info', 'warn', 'error']);

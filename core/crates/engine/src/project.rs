@@ -21,6 +21,7 @@ use crate::text::{Align, Font, MAX_CHARS, MAX_TEXT, Text2D};
 use crate::tiles::{
     CHUNK_REACH, CHUNK_TILES, Chunk, EMPTY, MAX_CHUNKS, Parallax2D, Rect, Solids, Tilemap2D,
 };
+use crate::trail::Trail;
 use crate::vars::{Declared, Vars};
 use alloc::borrow::ToOwned;
 use alloc::format;
@@ -333,6 +334,33 @@ pub struct Environment {
     pub fog_far: f32,
     /// What is left of a 2D picture where no lamp shines; white is all of it.
     pub light: u32,
+    pub wet: Wet,
+}
+
+/// The ground of a 3D scene after rain.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wet {
+    /// How high it lies, in metres.
+    pub height: f32,
+    /// How much it mirrors; 0 = it is dry.
+    pub strength: f32,
+    /// How much of it are puddles, in which the water is smooth.
+    pub puddles: f32,
+    /// How far what is mirrored is drawn out between them.
+    pub streaks: f32,
+    pub ripples: f32,
+}
+
+impl Default for Wet {
+    fn default() -> Self {
+        Wet {
+            height: 0.0,
+            strength: 0.0,
+            puddles: 0.4,
+            streaks: 0.5,
+            ripples: 0.2,
+        }
+    }
 }
 
 impl Default for Environment {
@@ -343,6 +371,7 @@ impl Default for Environment {
             fog_near: 10.0,
             fog_far: 40.0,
             light: rgba(255, 255, 255, 255),
+            wet: Wet::default(),
         }
     }
 }
@@ -373,6 +402,7 @@ pub struct ComponentDefs {
     pub camera3d: Option<Camera3D>,
     pub light: Option<Light>,
     pub particles: Option<Emitter>,
+    pub trail: Option<Trail>,
     pub collider3d: Option<Collider3D>,
     pub controller3d: Option<CharacterController3D>,
     pub animation: Option<(AnimationPlayer, StartTime)>,
@@ -2064,10 +2094,53 @@ fn check_bodies(path: &str, ents: &[EntityDef]) -> R<()> {
     Ok(())
 }
 
+fn load_trail(v: &Value, path: &str) -> R<Trail> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["from", "to", "seconds", "color", "blend", "playing"])?;
+    let place = |key: &str, default: Vec3| match o.get(key) {
+        Some(v) => vec3(v, &o.at(key)),
+        None => Ok(default),
+    };
+    Ok(Trail {
+        from: place("from", Vec3::ZERO)?,
+        to: place("to", Vec3::UP)?,
+        seconds: opt_float(&o, "seconds", 0.25, 0.02, 2.0)?,
+        color: tint_or_white(&o, "color")?,
+        additive: match o.get("blend") {
+            None => true,
+            Some(v) => match string(v, &o.at("blend"), 16)? {
+                "alpha" => false,
+                "additive" => true,
+                _ => return fail(&o.at("blend"), "must be one of \"alpha\", \"additive\""),
+            },
+        },
+        playing: opt_bool(&o, "playing", true)?,
+    })
+}
+
 fn load_environment(v: &Value, path: &str) -> R<Environment> {
     let o = Obj::new(v, path)?;
-    o.allow(&["clearColor", "fogColor", "fogNear", "fogFar", "light"])?;
+    o.allow(&[
+        "clearColor",
+        "fogColor",
+        "fogNear",
+        "fogFar",
+        "light",
+        "wet",
+    ])?;
     let mut env = Environment::default();
+    if let Some(v) = o.get("wet") {
+        let w = Obj::new(v, &o.at("wet"))?;
+        w.allow(&["height", "strength", "puddles", "streaks", "ripples"])?;
+        let dry = Wet::default();
+        env.wet = Wet {
+            height: opt_float(&w, "height", dry.height, -1.0e4, 1.0e4)?,
+            strength: opt_float(&w, "strength", 0.6, 0.0, 1.0)?,
+            puddles: opt_float(&w, "puddles", dry.puddles, 0.0, 1.0)?,
+            streaks: opt_float(&w, "streaks", dry.streaks, 0.0, 1.0)?,
+            ripples: opt_float(&w, "ripples", dry.ripples, 0.0, 1.0)?,
+        };
+    }
     if let Some(v) = o.get("clearColor") {
         env.clear_color = color(v, &o.at("clearColor"))?;
     }
@@ -2393,6 +2466,7 @@ fn load_components(
         "Camera3D",
         "Light",
         "ParticleEmitter",
+        "Trail",
         "Collider3D",
         "CharacterController3D",
         "AnimationPlayer",
@@ -2636,6 +2710,9 @@ fn load_components(
             "unlit",
             "doubleSided",
             "visible",
+            "glow",
+            "glowStrength",
+            "otherSide",
         ])?;
         let mesh = asset_ref(p, &s, "mesh", AssetKind::Mesh)?;
         c.mesh = Some(MeshRenderer {
@@ -2653,6 +2730,22 @@ fn load_components(
             texture_scale: match s.get("textureScale") {
                 Some(v) => float(v, &s.at("textureScale"), 0.01, 1.0e3)?,
                 None => 0.0,
+            },
+            glow: if s.get("glow").is_some() {
+                asset_ref(p, &s, "glow", AssetKind::Texture)?
+            } else {
+                0
+            },
+            glow_strength: opt_float(&s, "glowStrength", 1.0, 0.0, 4.0)?,
+            other_side: match s.get("otherSide") {
+                None => None,
+                Some(v) => match string(v, &s.at("otherSide"), 16)? {
+                    "part" => Some(OtherSide::Part),
+                    "window" => Some(OtherSide::Window),
+                    _ => {
+                        return fail(&s.at("otherSide"), "must be one of \"part\", \"window\"");
+                    }
+                },
             },
         });
     }
@@ -2694,6 +2787,13 @@ fn load_components(
             return fail(&path, "needs a Transform2D or a Transform3D");
         }
         c.particles = Some(particles::load_emitter(p, v, &path, flat)?);
+    }
+    if let Some(v) = o.get("Trail") {
+        let path = o.at("Trail");
+        if c.transform3d.is_none() {
+            return fail(&path, "needs a Transform3D");
+        }
+        c.trail = Some(load_trail(v, &path)?);
     }
     if let Some(v) = o.get("Collider3D") {
         let s = Obj::new(v, &o.at("Collider3D"))?;

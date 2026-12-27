@@ -269,11 +269,15 @@ pub const PROPS: &[PropDef] = &[
     rw("particles.playing", B, 0.0, 1.0),
     rw("particles.rate", F, 0.0, 1000.0),
     rw("particles.burst", I, 0.0, 1000.0),
+    // 106: Environment, 107: MeshRenderer, 108: Trail
+    rw("environment.wetness", F, 0.0, 1.0),
+    rw("mesh.glowStrength", F, 0.0, 4.0),
+    rw("trail.playing", B, 0.0, 1.0),
 ];
 
 /// The properties that belong to the scene and not to an entity.
 const fn of_the_scene(prop: usize) -> bool {
-    matches!(prop, 82..=85 | 95 | 98..=102)
+    matches!(prop, 82..=85 | 95 | 98..=102 | 106)
 }
 
 fn flag(v: bool) -> f64 {
@@ -408,6 +412,9 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
         104 => num(w.emitter.get(e)?.rate),
         // What it lets go of when it comes; a write asks for some more.
         105 => f64::from(w.emitter.get(e)?.burst),
+        106 => num(w.environment.wet.strength),
+        107 => num(w.mesh.get(e)?.glow_strength),
+        108 => flag(w.trail.get(e)?.playing),
         _ => return None,
     })
 }
@@ -547,6 +554,9 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
                 let emitter = *w.emitter.get(e)?;
                 w.particles.burst(e, &emitter, value as u32);
             }
+            106 => w.environment.wet.strength = x,
+            107 => w.mesh.get_mut(e)?.glow_strength = x,
+            108 => w.trail.get_mut(e)?.playing = on,
             _ => return None,
         }
         Some(())
@@ -1929,12 +1939,14 @@ mod tests {
             (102, "look.fadeColor"),
             (103, "particles.playing"),
             (105, "particles.burst"),
+            (106, "environment.wetness"),
+            (108, "trail.playing"),
             (92, "sound.playing"),
             (94, "sound.pitch"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 106);
+        assert_eq!(PROPS.len(), 109);
     }
 
     #[test]

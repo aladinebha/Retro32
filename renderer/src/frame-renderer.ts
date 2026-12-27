@@ -30,8 +30,27 @@ import { WebGl2Backend } from './backends/webgl2/webgl2-backend.ts';
 import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { BillboardBatcher } from './renderer-3d/billboard-batch.ts';
-import { BONE_FLOATS, castsShadows, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packBones, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
-import { type Backend, type BackendEvents, type BackendName, FINISH_UNIFORM_SIZE, type NdcRect, type Picture, type ScenePassDraw } from './shared/backend.ts';
+import {
+  BONE_FLOATS,
+  castsShadows,
+  DRAW_UNIFORM_STRIDE,
+  FRAME_UNIFORM_SIZE,
+  packBones,
+  packDrawUniforms,
+  packFrameUniforms,
+  packMirrored,
+  packWet,
+} from './renderer-3d/uniforms.ts';
+import {
+  type Backend,
+  type BackendEvents,
+  type BackendName,
+  FINISH_UNIFORM_SIZE,
+  type Mirrored,
+  type NdcRect,
+  type Picture,
+  type ScenePassDraw,
+} from './shared/backend.ts';
 import { type PresentLayout, presentLayout } from './shared/layout.ts';
 import {
   type AtlasDesc,
@@ -97,9 +116,11 @@ export interface Quality {
   shadows: boolean;
   glow: boolean;
   antialias: boolean;
+  /** Lines of the picture that a wet ground shows, at most. */
+  mirrorLines: number;
 }
 
-const FULL: Readonly<Quality> = { maxLines: 1440, shadows: true, glow: true, antialias: true };
+const FULL: Readonly<Quality> = { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540 };
 
 /** Two triangles that make a square around a light. */
 const CORNERS = [
@@ -128,6 +149,7 @@ export class Renderer {
   private atlasGrids = new Map<number, AtlasDesc['grid']>();
   private batcher = new SpriteBatcher();
   private frameUniforms = new Float32Array(FRAME_UNIFORM_SIZE / 4);
+  private mirrorUniforms = [new Float32Array(FRAME_UNIFORM_SIZE / 4), new Float32Array(FRAME_UNIFORM_SIZE / 4)] as const;
   private drawUniforms = new Float32Array(0);
   private draw = newDraw3D();
   /** For each mesh that bends what takes its corners to its bones, and the bones of one pass as the shaders take them. */
@@ -349,6 +371,8 @@ export class Renderer {
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
     if (this.drawUniforms.length < h.count * floatsPerDraw) this.drawUniforms = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
     this.sceneDraws.length = 0;
+    let windows = false;
+    let others = false;
     const bones = readBones(pkt, pass);
     let boneCount = 0;
     for (let i = 0; i < h.count; i++) {
@@ -366,14 +390,20 @@ export class Renderer {
         packBones(bones, first, rest, this.bones, boneCount * BONE_FLOATS);
         boneCount = needed;
       }
+      const beyond = (this.draw.flags & Draw3DFlags.OtherSide) !== 0;
+      if (beyond) others = true;
+      if (this.draw.flags & Draw3DFlags.Window) windows = true;
       this.sceneDraws.push({
         meshHandle: res.get('mesh', this.draw.meshId)?.handle ?? 0,
         textureHandle: this.draw.textureId ? (res.get('texture', this.draw.textureId)?.handle ?? 0) : 0,
         bent: rest !== undefined,
         doubleSided: (this.draw.flags & Draw3DFlags.DoubleSided) !== 0,
         casts: (this.draw.flags & Draw3DFlags.Unlit) === 0,
+        glowHandle: this.draw.glowId ? (res.get('texture', this.draw.glowId)?.handle ?? 0) : 0,
+        beyond,
       });
     }
+    packWet(this.frameUniforms, (pkt.frame % 216_000) / 60, windows && others);
     this.backend.scenePass({
       ...size,
       clear: pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined,
@@ -387,8 +417,19 @@ export class Renderer {
       smooth,
       antialias: this.quality.antialias && (h.flags & Scene3DFlags.Antialias) !== 0,
       shadowSize: castsShadows(h) ? h.shadowSize : 0,
+      mirrored: h.wet.strength > 0 || windows ? this.mirrored(h.wet.height, size, windows && others) : undefined,
       rect,
     });
+  }
+
+  /** The pictures that a wet ground shows: half as fine as the one that they are in, and not smaller than one of an old console. */
+  private mirrored(height: number, size: Size, beyond: boolean): Mirrored {
+    const lines = Math.min(size.height, Math.max(size.height / 2, 270), this.quality.mirrorLines);
+    const own = { width: Math.max(1, Math.round((size.width * lines) / size.height)), height: Math.max(1, Math.round(lines)) };
+    const [here, there] = this.mirrorUniforms;
+    packMirrored(this.frameUniforms, here, height, own, false);
+    if (beyond) packMirrored(this.frameUniforms, there, height, own, true);
+    return { ...own, here, beyond: beyond ? there : undefined };
   }
 
   private drawLights(pkt: PacketView, pass: PassView, size: Size, rect: NdcRect): number {

@@ -42,7 +42,7 @@ const BUDGET: usize = 48 * 1024;
 
 /// The components that can be filtered and selected, in output order. A bit of
 /// a `fields` mask is the index in this list.
-const COMPONENTS: [&str; 21] = [
+const COMPONENTS: [&str; 22] = [
     "Transform2D",
     "Transform3D",
     "SpriteRenderer",
@@ -64,6 +64,7 @@ const COMPONENTS: [&str; 21] = [
     "Bone",
     "SoundSource",
     "ParticleEmitter",
+    "Trail",
 ];
 const ALL: u32 = (1 << COMPONENTS.len()) - 1;
 
@@ -189,6 +190,7 @@ fn present(w: &World, e: Entity, index: usize) -> bool {
         18 => w.bone.contains(e),
         19 => w.sound.contains(e),
         20 => w.emitter.contains(e),
+        21 => w.trail.contains(e),
         _ => false,
     }
 }
@@ -422,6 +424,22 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             flag(out, m.double_sided);
             field(out, "visible");
             flag(out, m.visible);
+            if m.glow != 0 {
+                field(out, "glow");
+                asset_id(out, project, m.glow);
+                field(out, "glowStrength");
+                num(out, m.glow_strength);
+            }
+            if let Some(side) = m.other_side {
+                field(out, "otherSide");
+                write_string(
+                    out,
+                    match side {
+                        OtherSide::Part => "part",
+                        OtherSide::Window => "window",
+                    },
+                );
+            }
             out.push('}');
         }
         8 => {
@@ -645,6 +663,16 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             field(out, "alive");
             let cloud = w.particles.clouds.get(e);
             num(out, cloud.map_or(0, |c| c.all.len()) as f32);
+            out.push('}');
+        }
+        21 => {
+            let Some(t) = w.trail.get(e) else { return };
+            out.push_str("{\"playing\":");
+            flag(out, t.playing);
+            field(out, "seconds");
+            num(out, t.seconds);
+            field(out, "color");
+            colour(out, t.color);
             out.push('}');
         }
         _ => {}

@@ -41,6 +41,7 @@ pub mod state;
 pub mod story;
 pub mod text;
 pub mod tiles;
+pub mod trail;
 pub mod vars;
 pub mod world;
 

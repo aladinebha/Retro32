@@ -163,6 +163,7 @@ pub struct PacketBuilder {
     pub left_out: bool,
     draws: Vec<Draw3D>,
     bones: Vec<BoneRows>,
+    trails: Vec<TrailEdge>,
     lamps: Vec<Light2D>,
     billboards: Vec<Billboard>,
     /// Entities drawn without interpolation this frame, sorted.
@@ -224,16 +225,25 @@ impl PacketBuilder {
                 self.collect_draws(world, alpha);
                 let header = scene_header(world, looks, w, h, aspect, alpha);
                 self.collect_billboards(project, world, alpha, &header);
+                self.trails.clear();
+                for (e, path) in world.trail_paths.iter() {
+                    if let Some(trail) = world.trail.get(e) {
+                        trail.draw(path, alpha, world.dt, &mut self.trails);
+                    }
+                }
                 let lamps = lamps3d(world, alpha);
                 let mut desc = PassDesc::new(PassKind::Scene3D).clear(clear).clear_depth();
                 desc.flags |= marks;
                 self.writer.scene_3d(
                     desc,
                     &header,
-                    &self.draws,
-                    &lamps,
-                    &self.billboards,
-                    &self.bones,
+                    &Things3D {
+                        draws: &self.draws,
+                        lights: &lamps,
+                        billboards: &self.billboards,
+                        bones: &self.bones,
+                        trails: &self.trails,
+                    },
                 )?;
                 if project.kind == ProjectKind::Hybrid {
                     self.world_pass(project, own, None, marks)?;
@@ -812,6 +822,11 @@ impl PacketBuilder {
             if m.double_sided {
                 flags |= draw3d_flags::DOUBLE_SIDED;
             }
+            match m.other_side {
+                Some(OtherSide::Part) => flags |= draw3d_flags::OTHER_SIDE,
+                Some(OtherSide::Window) => flags |= draw3d_flags::WINDOW,
+                None => {}
+            }
             let model = if m.joints.is_empty() {
                 let Some(t) = self.seen3d(world, e, alpha) else {
                     continue;
@@ -848,6 +863,8 @@ impl PacketBuilder {
                 model,
                 tint: m.tint,
                 flags,
+                glow_id: m.glow,
+                glow: m.glow_strength,
             });
         }
     }
@@ -1086,5 +1103,13 @@ fn scene_header(
         shadow_strength,
         shadow_distance,
         shadow_size,
+        wet_height: env.wet.height,
+        wet: [
+            env.wet.strength,
+            env.wet.puddles,
+            env.wet.streaks,
+            env.wet.ripples,
+        ]
+        .map(|x| math::round(x * 255.0) as u8),
     }
 }

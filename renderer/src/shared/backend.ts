@@ -17,6 +17,24 @@ export interface ScenePassDraw {
   bent: boolean;
   /** Whether it stands in the light of the sun, so that there is a shadow behind it. */
   casts: boolean;
+  /** The texture that says what shines by itself; 0 = nothing does. */
+  glowHandle: number;
+  /** It is on the other side, and only drawn for what a window shows. */
+  beyond: boolean;
+}
+
+/** What of a scene is drawn: what the sun sees, what is here, or what is on the other side. */
+export type Part3D = 'sun' | 'here' | 'beyond';
+
+export const drawnIn = (part: Part3D, d: ScenePassDraw): boolean => (part === 'beyond' ? d.beyond : !d.beyond && (part !== 'sun' || d.casts));
+
+/** A picture of the scene upside down, which the wet ground shows: the first is of what is here, the second of the other side. */
+export interface Mirrored {
+  width: number;
+  height: number;
+  /** Frame uniforms of their own. */
+  here: Float32Array<ArrayBuffer>;
+  beyond: Float32Array<ArrayBuffer> | undefined;
 }
 
 /** How a pass that was drawn is laid on what is there: over it, or as light that falls on it. */
@@ -41,6 +59,8 @@ export interface ScenePassInput {
   antialias: boolean;
   /** Pixels on a side of the picture that the sun takes; 0 = no shadows. */
   shadowSize: number;
+  /** Drawn before the scene. Nothing where no ground mirrors. */
+  mirrored: Mirrored | undefined;
   rect: NdcRect;
 }
 

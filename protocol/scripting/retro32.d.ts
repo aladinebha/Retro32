@@ -151,6 +151,8 @@ declare module 'retro32' {
   export interface MeshAccess {
     tint: number;
     visible: boolean;
+    /** How strongly the parts shine that its `glow` texture says, 0 to 4. Windows go dark one after the other, a lamp flickers. */
+    glowStrength: number;
   }
 
   export interface Controller2DAccess {
@@ -284,6 +286,12 @@ declare module 'retro32' {
     rate: number;
   }
 
+  /** The ribbon that an entity with a `Trail` leaves behind it. */
+  export interface TrailAccess {
+    /** Whether it grows. What is there already goes on and vanishes. */
+    playing: boolean;
+  }
+
   /**
    * The sky and the fog of the scene that is running. A scene begins with what the project says. It changes only how things are drawn: weather, an
    * evening, a fog that lifts.
@@ -298,6 +306,8 @@ declare module 'retro32' {
     fogFar: number;
     /** In a 2D scene: what is left of the picture where no lamp shines. White is all of it. */
     light: number;
+    /** In a 3D scene: how wet the ground is, 0 to 1. Rain begins, a street dries. How it looks when it is wet is up to `wet` in the scene. */
+    wetness: number;
   }
 
   /** What is done to the whole picture of the scene that is running. A scene begins with what the project says. It changes only how things look. */
@@ -344,6 +354,7 @@ declare module 'retro32' {
     readonly camera3D: Camera3DAccess | undefined;
     readonly light: LightAccess | undefined;
     readonly particles: ParticlesAccess | undefined;
+    readonly trail: TrailAccess | undefined;
     /** Lets go of so many particles at once, 0 to 1000. Returns false if the entity has no `ParticleEmitter`. */
     burst(count: number): boolean;
     /** The nearest entity below this one with the name: `hero.find('Hand right')` is the hand of this hero and not of another one. */

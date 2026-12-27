@@ -9,12 +9,14 @@ import spriteSrc from '../../shaders/wgsl/sprite.wgsl';
 import {
   type Backend,
   type BackendEvents,
+  drawnIn,
   FINISH_UNIFORM_SIZE,
   type FinishPassInput,
   type Laid,
   LIGHT_VERTEX_STRIDE,
   type LightsPassInput,
   type NdcRect,
+  type Part3D,
   type Picture,
   rgbaToFloats,
   type ScenePassDraw,
@@ -28,8 +30,8 @@ interface GpuTexture {
   texture: GPUTexture;
   repeat: boolean;
   spriteGroup?: GPUBindGroup;
-  /** In the 3D pass: hard, and filtered. */
-  sceneGroups: (GPUBindGroup | undefined)[];
+  /** In the 3D pass: hard, and filtered, each with what shines by itself. */
+  sceneGroups: Map<number, GPUBindGroup>;
   boardGroups: (GPUBindGroup | undefined)[];
 }
 
@@ -53,7 +55,7 @@ interface Target {
 }
 
 /** What a target is for. Two passes that are drawn one after the other share one; a picture that is read while another is written does not. */
-type Role = 'pass' | 'scene' | 'many' | 'picture' | 'other' | 'glow' | 'blur';
+type Role = 'pass' | 'scene' | 'many' | 'mirror' | 'beyond' | 'picture' | 'other' | 'glow' | 'blur';
 
 const MAX_CACHED_TARGETS = 4;
 
@@ -99,6 +101,8 @@ export class WebGpuBackend implements Backend {
   private meshes = new Map<number, GpuMesh>();
   private targets = new Map<string, Target>();
   private white: GpuTexture;
+  /** What shines where nothing does, and what a ground shows that does not mirror. */
+  private black: GPUTexture;
   private nearestClamp: GPUSampler;
   private nearestRepeat: GPUSampler;
   private spritePipelines: GPURenderPipeline[];
@@ -141,7 +145,8 @@ export class WebGpuBackend implements Backend {
   private frame = 0;
   private spriteUniforms: GPUBuffer;
   private spriteUniformGroup: GPUBindGroup;
-  private frameUniforms: GPUBuffer;
+  /** Those of the scene, and those of its two mirrored pictures. */
+  private frameUniforms: GPUBuffer[];
   private frameGroup: GPUBindGroup;
   private drawUniforms: GrowableBuffer;
   private drawGroup: GPUBindGroup | undefined;
@@ -295,6 +300,9 @@ export class WebGpuBackend implements Backend {
         { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
         { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
       ],
     });
     this.frameLayout = frameLayout;
@@ -310,9 +318,16 @@ export class WebGpuBackend implements Backend {
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
       ],
     });
-    this.sceneTexLayout = texLayout;
+    this.boardTexLayout = texLayout;
+    this.meshTexLayout = device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+        { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+      ],
+    });
     this.drawLayout = drawLayout;
-    const sceneLayout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, texLayout, drawLayout] });
+    const sceneLayout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, this.meshTexLayout, drawLayout] });
     const boardLayout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, texLayout] });
     const meshBuffers: GPUVertexBufferLayout[] = [
       {
@@ -476,8 +491,6 @@ export class WebGpuBackend implements Backend {
     this.spriteUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.spriteUniformGroup = device.createBindGroup({ layout: spriteLayout0, entries: [{ binding: 0, resource: { buffer: this.spriteUniforms } }] });
     this.spriteTexLayout = spriteLayout1;
-    this.frameUniforms = device.createBuffer({ size: FRAME_UNIFORM_SIZE, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.frameGroup = this.frameWith(this.noShadow);
     this.drawUniforms = new GrowableBuffer(device, GPUBufferUsage.UNIFORM, 'draw-uniforms');
     this.bones = new GrowableBuffer(device, GPUBufferUsage.STORAGE, 'bones');
     this.compositeUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -486,21 +499,29 @@ export class WebGpuBackend implements Backend {
 
     const whiteTex = device.createTexture({ size: [1, 1], format: COLOR_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     device.queue.writeTexture({ texture: whiteTex }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4 }, [1, 1]);
-    this.white = { texture: whiteTex, repeat: false, sceneGroups: [], boardGroups: [] };
+    this.white = { texture: whiteTex, repeat: false, sceneGroups: new Map(), boardGroups: [] };
+    // It is made of zeros.
+    this.black = device.createTexture({ size: [1, 1], format: COLOR_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING });
+    this.frameUniforms = [0, 1, 2].map(() => device.createBuffer({ size: FRAME_UNIFORM_SIZE, usage: uniform }));
+    this.frameGroup = this.frameWith(this.noShadow);
   }
 
   private spriteTexLayout: GPUBindGroupLayout;
-  private sceneTexLayout: GPUBindGroupLayout;
+  private boardTexLayout: GPUBindGroupLayout;
+  private meshTexLayout: GPUBindGroupLayout;
   private drawLayout: GPUBindGroupLayout;
 
-  /** The numbers of a 3D pass, and the picture that the sun has taken. */
-  private frameWith(shadows: GPUTexture): GPUBindGroup {
+  /** The numbers of a 3D pass, the picture that the sun has taken, and those that a wet ground shows. */
+  private frameWith(shadows: GPUTexture, numbers = 0, here?: Target, beyond?: Target): GPUBindGroup {
     return this.device.createBindGroup({
       layout: this.frameLayout,
       entries: [
-        { binding: 0, resource: { buffer: this.frameUniforms } },
+        { binding: 0, resource: { buffer: this.frameUniforms[numbers]! } },
         { binding: 1, resource: shadows.createView() },
         { binding: 2, resource: this.shadowSampler },
+        { binding: 3, resource: here?.view ?? this.black.createView() },
+        { binding: 4, resource: beyond?.view ?? this.black.createView() },
+        { binding: 5, resource: this.linearClamp },
       ],
     });
   }
@@ -516,7 +537,7 @@ export class WebGpuBackend implements Backend {
     levels.forEach((one, mipLevel) => {
       this.device.queue.writeTexture({ texture, mipLevel }, one.data, { bytesPerRow: one.width * 4 }, [one.width, one.height]);
     });
-    this.textures.set(handle, { texture, repeat, sceneGroups: [], boardGroups: [] });
+    this.textures.set(handle, { texture, repeat, sceneGroups: new Map(), boardGroups: [] });
   }
 
   destroyTexture(handle: number): void {
@@ -567,7 +588,7 @@ export class WebGpuBackend implements Backend {
     const { RENDER_ATTACHMENT, TEXTURE_BINDING } = GPUTextureUsage;
     const usage = role === 'many' ? RENDER_ATTACHMENT : RENDER_ATTACHMENT | TEXTURE_BINDING;
     const color = device.createTexture({ size: [w, h], format: COLOR_FORMAT, sampleCount, usage });
-    const deep = role === 'many' || role === 'scene';
+    const deep = role === 'many' || role === 'scene' || role === 'mirror' || role === 'beyond';
     const depth = deep ? device.createTexture({ size: [w, h], format: DEPTH_FORMAT, sampleCount, usage: RENDER_ATTACHMENT }) : undefined;
     const view = color.createView();
     const composite = (sampler: GPUSampler) =>
@@ -706,7 +727,7 @@ export class WebGpuBackend implements Backend {
       this.scenePipelines.set(samples, pipelines);
     }
     const q = this.device.queue;
-    q.writeBuffer(this.frameUniforms, 0, input.frameUniforms);
+    q.writeBuffer(this.frameUniforms[0]!, 0, input.frameUniforms);
     const drawBytes = Math.max(DRAW_UNIFORM_STRIDE, input.draws.length * DRAW_UNIFORM_STRIDE);
     const db = this.drawUniforms.ensure(drawBytes);
     const boneBytes = input.boneCount * BONE_FLOATS * 4;
@@ -724,6 +745,7 @@ export class WebGpuBackend implements Backend {
     }
     const bends = input.draws.some((d) => d.bent);
     if (bends && !this.bentPipelines.has(samples)) this.bentPipelines.set(samples, this.makeBentPipelines(samples));
+    if (bends && input.mirrored && !this.bentPipelines.has(1)) this.bentPipelines.set(1, this.makeBentPipelines(1));
     const [bentClosed, bentTwoSided] = this.bentPipelines.get(samples) ?? [];
     if (input.draws.length > 0) q.writeBuffer(db, 0, input.drawUniforms.buffer, input.drawUniforms.byteOffset, input.draws.length * DRAW_UNIFORM_STRIDE);
     const encoder = this.device.createCommandEncoder({ label: 'scene3d' });
@@ -736,11 +758,33 @@ export class WebGpuBackend implements Backend {
       });
       sun.setBindGroup(0, this.frameGroup);
       if (bends) this.bentShadow ??= this.makeShadowPipeline(true);
-      this.drawMeshes(sun, input, (d) => (d.bent && this.bentShadow ? this.bentShadow : this.shadowPipeline), true);
+      this.drawMeshes(sun, input, (d) => (d.bent && this.bentShadow ? this.bentShadow : this.shadowPipeline), 'sun');
       sun.end();
       frameGroup = map.group;
     }
     const clearValue = this.clearValue(input.clear);
+    if (input.mirrored) {
+      const { width, height, here, beyond } = input.mirrored;
+      const shadow = input.shadowSize > 0 ? this.shadows(input.shadowSize).texture : this.noShadow;
+      const [, twoSides, ...onSide] = this.scenePipelines.get(1)!;
+      const [, bentTwoSides] = this.bentPipelines.get(1) ?? [];
+      const mirrored = (role: 'mirror' | 'beyond', which: number, numbers: Float32Array<ArrayBuffer>): Target => {
+        const to = this.target(role, width, height);
+        q.writeBuffer(this.frameUniforms[which]!, 0, numbers);
+        const upsideDown = encoder.beginRenderPass({
+          colorAttachments: [{ view: to.view, loadOp: 'clear', clearValue, storeOp: 'store' }],
+          depthStencilAttachment: { view: to.depth!.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
+        });
+        upsideDown.setBindGroup(0, this.frameWith(shadow, which));
+        // Both sides: seen from below, the far side of a thing closes the gap where it stands on the ground.
+        const both = (d: ScenePassDraw): GPURenderPipeline => (d.bent && bentTwoSides) || twoSides!;
+        this.drawMeshes(upsideDown, input, both, role === 'beyond' ? 'beyond' : 'here');
+        if (input.billboards && role === 'mirror') this.drawBillboards(upsideDown, input.billboards, input, onSide);
+        upsideDown.end();
+        return to;
+      };
+      frameGroup = this.frameWith(shadow, 0, mirrored('mirror', 1, here), beyond && mirrored('beyond', 2, beyond));
+    }
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         many
@@ -755,7 +799,7 @@ export class WebGpuBackend implements Backend {
       if (d.bent && bentClosed && bentTwoSided) return d.doubleSided ? bentTwoSided : bentClosed;
       return d.doubleSided ? twoSided : closed;
     };
-    this.drawMeshes(pass, input, pipelineFor, false);
+    this.drawMeshes(pass, input, pipelineFor, 'here');
     if (input.billboards) this.drawBillboards(pass, input.billboards, input, boards);
     pass.end();
     this.composite(encoder, target, input.rect);
@@ -774,25 +818,31 @@ export class WebGpuBackend implements Backend {
     return this.shadowMap;
   }
 
-  private drawMeshes(pass: GPURenderPassEncoder, input: ScenePassInput, pipelineFor: (d: ScenePassDraw) => GPURenderPipeline, forSun: boolean): void {
+  private drawMeshes(pass: GPURenderPassEncoder, input: ScenePassInput, pipelineFor: (d: ScenePassDraw) => GPURenderPipeline, part: Part3D): void {
     input.draws.forEach((d, i) => {
       const mesh = this.meshes.get(d.meshHandle);
-      if (!mesh || (forSun && !d.casts)) return;
+      if (!mesh || !drawnIn(part, d)) return;
       const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
       const filtered = input.smooth && tex !== this.white;
-      const which = filtered ? 1 : 0;
-      tex.sceneGroups[which] ??= this.device.createBindGroup({
-        layout: this.sceneTexLayout,
-        entries: [
-          { binding: 0, resource: tex.texture.createView() },
-          {
-            binding: 1,
-            resource: filtered ? (tex.repeat ? this.filteredRepeat : this.filteredClamp) : tex.repeat ? this.nearestRepeat : this.nearestClamp,
-          },
-        ],
-      });
+      const shines = d.glowHandle ? this.textures.get(d.glowHandle) : undefined;
+      const which = (shines ? d.glowHandle * 2 : 0) + (filtered ? 1 : 0);
+      let group = tex.sceneGroups.get(which);
+      if (!group) {
+        group = this.device.createBindGroup({
+          layout: this.meshTexLayout,
+          entries: [
+            { binding: 0, resource: tex.texture.createView() },
+            {
+              binding: 1,
+              resource: filtered ? (tex.repeat ? this.filteredRepeat : this.filteredClamp) : tex.repeat ? this.nearestRepeat : this.nearestClamp,
+            },
+            { binding: 2, resource: (shines?.texture ?? this.black).createView() },
+          ],
+        });
+        tex.sceneGroups.set(which, group);
+      }
       pass.setPipeline(pipelineFor(d));
-      pass.setBindGroup(1, tex.sceneGroups[which]);
+      pass.setBindGroup(1, group);
       pass.setBindGroup(2, this.drawGroup!, [i * DRAW_UNIFORM_STRIDE]);
       pass.setVertexBuffer(0, mesh.vertices);
       if (d.bent && mesh.skin) pass.setVertexBuffer(1, mesh.skin);
@@ -808,10 +858,10 @@ export class WebGpuBackend implements Backend {
     pass.setVertexBuffer(0, vb);
     const which = input.smooth ? 1 : 0;
     for (const b of boards.batches) {
-      const tex = this.textures.get(input.textureFor(b.atlasId));
+      const tex = b.atlasId === 0 ? this.white : this.textures.get(input.textureFor(b.atlasId));
       if (!tex) continue;
       tex.boardGroups[which] ??= this.device.createBindGroup({
-        layout: this.sceneTexLayout,
+        layout: this.boardTexLayout,
         entries: [
           { binding: 0, resource: tex.texture.createView() },
           { binding: 1, resource: which ? this.linearClamp : this.nearestClamp },

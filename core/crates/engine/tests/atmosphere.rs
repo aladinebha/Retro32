@@ -286,8 +286,72 @@ fn what_makes_no_sense_is_refused_where_it_stands() {
             thing(r#""Transform2D": {}, "ParticleEmitter": { "atlas": "dots", "life": [0, 1] }"#),
             "/life/0",
         ),
+        (
+            r#""environment": { "wet": { "puddles": 2 } }, "entities": []"#.to_string(),
+            "/environment/wet/puddles",
+        ),
+        (
+            thing(r#""Transform2D": {}, "Trail": {}"#),
+            "needs a Transform3D",
+        ),
+        (
+            thing(r#""Transform3D": {}, "Trail": { "seconds": 3 }"#),
+            "/seconds",
+        ),
     ] {
         let e = try_load("", &[&scene]).expect_err(&scene);
         assert!(e.contains(why), "{scene}: {e}");
     }
+}
+
+/// A wet street with a swinging bar, and the 3D pass that shows it: its
+/// header and its records.
+fn wet_street(more: &str) -> Engine {
+    engine(
+        "",
+        &[&format!(
+            r##""environment": {{ "wet": {{ "height": 0.5, "strength": 0.6 }} }}, "entities": [
+        {{ "id": 1, "name": "bar", "components": {{ "Transform3D": {{ "scale": [2, 2, 2] }},
+           "Trail": {{ "from": [0, 1, 0], "to": [0, 2, 0], "seconds": 0.1, "color": "#80a0ffff"{more} }} }} }} ]"##
+        )],
+    )
+}
+
+#[test]
+fn a_wet_scene_says_so_and_can_dry() {
+    let mut e = wet_street("");
+    run(&mut e, 1);
+    let at = |e: &mut Engine| {
+        let bytes = e.build_packet(1.0).unwrap();
+        let pass = u32::from_le_bytes(bytes[32 + 24..32 + 28].try_into().unwrap()) as usize;
+        let height = f32::from_le_bytes(bytes[pass + 216..pass + 220].try_into().unwrap());
+        (height, bytes[pass + 220], bytes[pass + 221])
+    };
+    assert_eq!(at(&mut e), (0.5, 153, 102));
+    let wetness = script::PROPS
+        .iter()
+        .position(|p| p.name == "environment.wetness")
+        .unwrap();
+    assert_eq!(e.script_set(Entity(0), wetness, 0.0), script::SET_OK);
+    assert_eq!(at(&mut e).1, 0);
+}
+
+#[test]
+fn a_trail_is_only_to_be_seen() {
+    let edges = |e: &mut Engine| {
+        let bytes = e.build_packet(1.0).unwrap();
+        let pass = u32::from_le_bytes(bytes[32 + 24..32 + 28].try_into().unwrap()) as usize;
+        u16::from_le_bytes([bytes[pass + 210], bytes[pass + 211]])
+    };
+    let mut e = wet_street("");
+    let mut off = wet_street(r#", "playing": false"#);
+    run(&mut e, 20);
+    run(&mut off, 20);
+    // It stays for a tenth of a second: six steps.
+    assert_eq!(edges(&mut e), 5 * 4 + 1);
+    assert_eq!(edges(&mut off), 0);
+    // How it looks is nothing that the game knows.
+    let mut long = wet_street(r#", "blend": "alpha""#);
+    run(&mut long, 20);
+    assert_eq!(e.state_hash(), long.state_hash());
 }

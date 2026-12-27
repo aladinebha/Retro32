@@ -20,12 +20,14 @@ import spriteSmoothVert from '../../shaders/glsl/sprite-smooth.vert';
 import {
   type Backend,
   type BackendEvents,
+  drawnIn,
   FINISH_UNIFORM_SIZE,
   type FinishPassInput,
   type Laid,
   LIGHT_VERTEX_STRIDE,
   type LightsPassInput,
   type NdcRect,
+  type Part3D,
   type Picture,
   rgbaToFloats,
   type ScenePassInput,
@@ -61,7 +63,7 @@ interface Target {
 }
 
 /** What a target is for. Two passes that are drawn one after the other share one; a picture that is read while another is written does not. */
-type Role = 'pass' | 'scene' | 'many' | 'picture' | 'other' | 'glow' | 'blur';
+type Role = 'pass' | 'scene' | 'many' | 'mirror' | 'beyond' | 'picture' | 'other' | 'glow' | 'blur';
 
 const MAX_CACHED_TARGETS = 4;
 /** Bones in a line of the picture that the shaders read them from (`scene3d.vert`). */
@@ -102,6 +104,8 @@ export class WebGl2Backend implements Backend {
   private meshes = new Map<number, GlMesh>();
   private targets = new Map<string, Target>();
   private white: GlTexture;
+  /** What shines where nothing does, and what a ground shows that does not mirror. */
+  private black: WebGLTexture;
   private spriteProg: WebGLProgram;
   private sceneProg: WebGLProgram;
   private smoothProg: WebGLProgram;
@@ -199,6 +203,9 @@ export class WebGl2Backend implements Backend {
       [this.smoothProg, 'uAtlas', 0],
       [this.sceneProg, 'uTex', 0],
       [this.sceneProg, 'uShadow', 1],
+      [this.sceneProg, 'uMirror', 3],
+      [this.sceneProg, 'uBeyond', 4],
+      [this.sceneProg, 'uGlow', 5],
       [this.shadowProg, 'uTex', 0],
       [this.boardProg, 'uTex', 0],
       [this.compositeProg, 'uSrc', 0],
@@ -275,6 +282,7 @@ export class WebGl2Backend implements Backend {
     // A shader that asks for shadows must be given a picture of them, also when there are none.
     this.noShadow = this.depthTexture(1);
 
+    this.black = this.uploadTexture({ width: 1, height: 1, data: new Uint8Array(4) }, false, false);
     this.white = { texture: this.uploadTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, false, false), repeat: false };
   }
 
@@ -290,6 +298,9 @@ export class WebGl2Backend implements Backend {
         ['uTex', 0],
         ['uShadow', 1],
         ['uBones', 2],
+        ['uMirror', 3],
+        ['uBeyond', 4],
+        ['uGlow', 5],
       ] as const)
         gl.uniform1i(gl.getUniformLocation(p, name), unit);
       return p;
@@ -343,6 +354,7 @@ export class WebGl2Backend implements Backend {
 
   private depthTexture(size: number): WebGLTexture {
     const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
     const depth = must(gl.createTexture(), 'texture');
     gl.bindTexture(gl.TEXTURE_2D, depth);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
@@ -441,6 +453,8 @@ export class WebGl2Backend implements Backend {
       return t;
     }
     const gl = this.gl;
+    // A picture that is made is bound to the unit in use. The first is bound anew for every draw; what the others have must stay.
+    gl.activeTexture(gl.TEXTURE0);
     const samples = role === 'many' ? Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number) : 0;
     const fbo = must(gl.createFramebuffer(), 'framebuffer');
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -465,7 +479,7 @@ export class WebGl2Backend implements Backend {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
     }
-    if (samples || role === 'scene') buffers.push(buffer(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT));
+    if (samples || role === 'scene' || role === 'mirror' || role === 'beyond') buffers.push(buffer(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT));
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('WebGL2: incomplete framebuffer');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     t = { fbo, color, buffers, width: w, height: h, used: this.frame };
@@ -631,6 +645,9 @@ export class WebGl2Backend implements Backend {
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.frameUniforms);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, this.frameUbo);
+    // What an earlier pass has shown must not be read while it is drawn again.
+    this.source(3, this.black, null);
+    this.source(4, this.black, null);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, this.drawUbo);
     if (input.boneCount > 0) this.writeBones(input.bones, input.boneCount);
     let shadow = this.noShadow;
@@ -641,17 +658,27 @@ export class WebGl2Backend implements Backend {
       gl.viewport(0, 0, map.size, map.size);
       gl.clearDepth(1);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawMeshes(input, true);
+      this.drawMeshes(input, 'sun');
       shadow = map.depth;
+    }
+    if (input.mirrored) {
+      const { width, height, here, beyond } = input.mirrored;
+      this.source(1, shadow, null);
+      const seen = [this.drawMirrored('mirror', width, height, here, input), beyond && this.drawMirrored('beyond', width, height, beyond, input)];
+      seen.forEach((it, i) => {
+        if (it?.color) this.source(3 + i, it.color, this.linear);
+      });
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.frameUniforms);
     }
     const t = this.target('scene', input.width, input.height);
     const to = input.antialias ? this.target('many', input.width, input.height) : t;
     this.bindTarget(to, input.clear, true);
     this.source(1, shadow, null);
-    this.drawMeshes(input, false);
+    this.drawMeshes(input, 'here');
     if (input.billboards) this.drawBillboards(input.billboards, input);
     gl.bindVertexArray(null);
-    gl.bindSampler(0, null);
+    for (const unit of [0, 3, 4, 5]) gl.bindSampler(unit, null);
     if (to !== t) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to.fbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.fbo);
@@ -661,25 +688,41 @@ export class WebGl2Backend implements Backend {
     this.composite(t, input.rect);
   }
 
-  private drawMeshes(input: ScenePassInput, forSun: boolean): void {
+  private drawMirrored(role: 'mirror' | 'beyond', width: number, height: number, uniforms: Float32Array<ArrayBuffer>, input: ScenePassInput): Target {
     const gl = this.gl;
+    const t = this.target(role, width, height);
+    this.bindTarget(t, input.clear, true);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uniforms);
+    // Both sides: seen from below, the far side of a thing closes the gap where it stands on the ground.
+    this.drawMeshes(input, role === 'beyond' ? 'beyond' : 'here', true);
+    if (input.billboards && role === 'mirror') this.drawBillboards(input.billboards, input);
+    return t;
+  }
+
+  private drawMeshes(input: ScenePassInput, part: Part3D, bothSides = part === 'sun'): void {
+    const gl = this.gl;
+    const forSun = part === 'sun';
     const stiff = forSun ? this.shadowProg : this.sceneProg;
     const bent = this.bent && (forSun ? this.bent.shadow : this.bent.scene);
     let used: WebGLProgram | undefined;
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
     input.draws.forEach((d, i) => {
       const mesh = this.meshes.get(d.meshHandle);
-      if (!mesh || (forSun && !d.casts)) return;
+      if (!mesh || !drawnIn(part, d)) return;
       const prog = d.bent && bent ? bent : stiff;
       if (prog !== used) gl.useProgram(prog);
       used = prog;
       const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
-      if (d.doubleSided || forSun) gl.disable(gl.CULL_FACE);
+      if (d.doubleSided || bothSides) gl.disable(gl.CULL_FACE);
       else gl.enable(gl.CULL_FACE);
       gl.bindBuffer(gl.UNIFORM_BUFFER, this.drawUbo);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.drawUniforms, i * floatsPerDraw, DRAW_UNIFORM_SIZE / 4);
       const filtered = input.smooth && tex !== this.white;
-      this.source(0, tex.texture, this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null);
+      const sampler = this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null;
+      const shines = (d.glowHandle && this.textures.get(d.glowHandle)?.texture) || this.black;
+      if (!forSun) this.source(5, shines, sampler);
+      this.source(0, tex.texture, sampler);
       gl.bindVertexArray(mesh.vao);
       gl.drawElements(gl.TRIANGLES, mesh.indexCount, mesh.indexType, 0);
     });
@@ -695,7 +738,7 @@ export class WebGl2Backend implements Backend {
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     for (const b of boards.batches) {
-      const tex = this.textures.get(input.textureFor(b.atlasId));
+      const tex = b.atlasId === 0 ? this.white : this.textures.get(input.textureFor(b.atlasId));
       if (!tex) continue;
       this.blend(b.blend);
       this.source(0, tex.texture, input.smooth ? this.linear : null);

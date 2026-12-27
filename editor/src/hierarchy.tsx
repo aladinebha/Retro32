@@ -31,6 +31,7 @@ export function describeEntity(components: { [name: string]: unknown }): string 
   if (components.Camera2D || components.Camera3D) parts.push('camera');
   if (components.Light) parts.push((components.Light as { kind?: string }).kind === 'lamp' ? 'lamp' : 'light');
   if (components.ParticleEmitter) parts.push('particles');
+  if (components.Trail) parts.push('trail');
   if (components.CharacterController2D || components.CharacterController3D) parts.push('character');
   else if (components.Collider2D || components.Collider3D) parts.push('collider');
   if (components.Parallax2D) parts.push('parallax');

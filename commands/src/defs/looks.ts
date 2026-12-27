@@ -41,7 +41,7 @@ function patchPart(ctx: Context, holder: string, key: string, patch: JsonObject 
   if (Object.keys(obj(tx.get(at)) ?? {}).length === 0) tx.remove(at);
 }
 
-export const lookSet = defineCommand<{ scene?: string; look?: JsonObject | null; fade?: JsonObject | null; light?: string | null }>({
+export const lookSet = defineCommand<{ scene?: string; look?: JsonObject | null; fade?: JsonObject | null; light?: string | null; wet?: JsonObject | null }>({
   name: 'look.set',
   title: 'Change how a scene looks',
   description:
@@ -49,7 +49,8 @@ export const lookSet = defineCommand<{ scene?: string; look?: JsonObject | null;
     `\`look\` is a merge patch with a \`preset\` (${LOOKS.map((l) => `"${l.id}": ${l.description.toLowerCase().replace(/\.$/, '')}`).join('; ')}) and single parts that can be set alone: ` +
     'output, lines, textures, antialias, lighting, shadows, fog, vertexSnap, affine, colorBits, dither, palette, glow, grain, vignette (project.schema with part "look" describes them). ' +
     'A patch with a preset begins anew: what was set before is gone. `fade` is how the game comes into a scene: {"seconds":1,"color":"#000000"}. ' +
-    '`light`, only with `scene`, is what is left of a 2D picture where no lamp shines: "#202840" is a night, and an entity with {"Light":{"kind":"lamp","range":80}} makes a light in it. null takes any of the three away.',
+    '`light`, only with `scene`, is what is left of a 2D picture where no lamp shines: "#202840" is a night, and an entity with {"Light":{"kind":"lamp","range":80}} makes a light in it. ' +
+    '`wet`, only with `scene`, is a ground after rain in a 3D scene, which mirrors what stands on it: {"height":0,"strength":0.6,"puddles":0.4,"streaks":0.5,"ripples":0.2}. null takes any of the four away.',
   scope: 'edit',
   transactional: true,
   params: S.obj(
@@ -59,6 +60,7 @@ export const lookSet = defineCommand<{ scene?: string; look?: JsonObject | null;
       look: S.oneOf(S.free('A merge patch for the look.'), { type: 'null' }),
       fade: S.oneOf(S.free('seconds and color.'), { type: 'null' }),
       light: S.oneOf(S.str({ min: 7, max: 9, description: 'A colour such as #202840.' }), { type: 'null' }),
+      wet: S.oneOf(S.free('height, strength, puddles, streaks and ripples.'), { type: 'null' }),
     },
   ),
   result: S.obj({}, { look: S.free('The look of the scene or the project now, as it is written there.') }),
@@ -66,15 +68,18 @@ export const lookSet = defineCommand<{ scene?: string; look?: JsonObject | null;
     { title: 'A level as on a PS1', params: { scene: 'main', look: { preset: 'ps1' } } },
     { title: 'Modern, but with the grain of an old film', params: { look: { preset: 'modern', grain: 0.15 } } },
     { title: 'Night', params: { scene: 'main', light: '#202840' } },
+    { title: 'A street after rain', params: { scene: 'main', wet: { puddles: 0.5 } } },
   ],
   handler: (ctx, p) => {
-    if (p.look === undefined && p.fade === undefined && p.light === undefined)
-      throw new CommandError('INVALID_PARAMS', 'give `look`, `fade` or `light` (look.list shows the looks there are)');
+    if (p.look === undefined && p.fade === undefined && p.light === undefined && p.wet === undefined)
+      throw new CommandError('INVALID_PARAMS', 'give `look`, `fade`, `light` or `wet` (look.list shows the looks there are)');
     if (p.light !== undefined && p.scene === undefined) throw new CommandError('INVALID_PARAMS', '`light` belongs to a scene: give `scene`');
+    if (p.wet !== undefined && p.scene === undefined) throw new CommandError('INVALID_PARAMS', '`wet` belongs to a scene: give `scene`');
     const holder = p.scene === undefined ? '/settings' : `/scenes/${findScene(ctx.project, p.scene).index}`;
     if (p.look !== undefined) patchPart(ctx, holder, 'look', p.look, typeof p.look?.preset === 'string');
     if (p.fade !== undefined) patchPart(ctx, holder, 'fade', p.fade);
     if (p.light !== undefined) patchPart(ctx, holder, 'environment', { light: p.light });
+    if (p.wet !== undefined) patchPart(ctx, holder, 'environment', { wet: p.wet });
     ctx.describe(p.scene === undefined ? 'change how the game looks' : `change how "${p.scene}" looks`);
     const now = obj(obj(needTx(ctx).get(holder))?.look);
     const result: JsonObject = {};

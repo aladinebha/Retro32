@@ -432,6 +432,7 @@ export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
   Camera3D: '3d',
   Light: 'any',
   ParticleEmitter: 'any',
+  Trail: '3d',
   Collider3D: '3d',
   CharacterController3D: '3d',
   Bone: '3d',
@@ -457,6 +458,7 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   Camera3D: 'The view of a 3D scene.',
   Light: 'The sun of a 3D scene, or a lamp that shines around it.',
   ParticleEmitter: 'Many small pictures that fly and vanish: fire, smoke, snow. They are only to be seen.',
+  Trail: 'A ribbon that it leaves behind as it moves: the light behind a blade.',
   Collider3D: 'A box or sphere for collisions and triggers.',
   CharacterController3D: 'Walking and jumping on the ground plane.',
   Bone: 'A joint of a character: what hangs from it turns with it.',
@@ -640,6 +642,10 @@ export function planAddComponent(project: RObject, scene: string, entity: Entity
       if (fire) steps.push(set('ParticleEmitter', { ...particlesOf(fire, sheet.atlas, flat), ...(flat ? { layer: 5 } : {}) }));
       break;
     }
+    case 'Trail':
+      needTransform3D();
+      steps.push(set('Trail', { from: [0, 0, 0], to: [0, 1, 0], color: '#a0c8ffff' }));
+      break;
     case 'Collider3D':
       needTransform3D();
       steps.push(set('Collider3D', { shape: 'box', size: [1, 1, 1] }));

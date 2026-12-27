@@ -28,6 +28,7 @@ use crate::sound::{SoundSource, Sounds, Track};
 use crate::story::{DialoguePlayer, Talk};
 use crate::text::Text2D;
 use crate::tiles::{MAX_CHANGED_CHUNKS, Parallax2D, SetError, Tilemap2D};
+use crate::trail::{Paths, Trail};
 use crate::vars::Vars;
 use alloc::rc::Rc;
 use alloc::string::String;
@@ -238,6 +239,9 @@ pub struct World {
     pub camera3d: Store<Camera3D>,
     pub light: Store<Light>,
     pub emitter: Store<Emitter>,
+    pub trail: Store<Trail>,
+    /// Where the trails were. Only to be seen, so not hashed.
+    pub(crate) trail_paths: Paths,
     /// What the emitters have let go of. Only to be seen, so not hashed.
     pub(crate) particles: Particles,
     pub collider3d: Store<Collider3D>,
@@ -350,6 +354,8 @@ impl World {
             camera3d: Store::default(),
             light: Store::default(),
             emitter: Store::default(),
+            trail: Store::default(),
+            trail_paths: Paths::default(),
             particles: Particles::new(project.simulation.seed),
             collider3d: Store::default(),
             controller3d: Store::default(),
@@ -607,6 +613,9 @@ impl World {
         if let Some(v) = c.particles {
             self.emitter.insert(e, v);
         }
+        if let Some(v) = c.trail {
+            self.trail.insert(e, v);
+        }
         if let Some(v) = c.collider3d {
             self.collider3d.insert(e, v);
         }
@@ -691,6 +700,8 @@ impl World {
         self.camera3d.clear();
         self.light.clear();
         self.emitter.clear();
+        self.trail.clear();
+        self.trail_paths.clear();
         self.collider3d.clear();
         self.controller3d.clear();
         self.animation.clear();
@@ -852,6 +863,8 @@ impl World {
         self.camera3d.retain(|e| !gone(e));
         self.light.retain(|e| !gone(e));
         self.emitter.retain(|e| !gone(e));
+        self.trail.retain(|e| !gone(e));
+        self.trail_paths.retain(|e| !gone(e));
         self.particles.clouds.retain(|e| !gone(e));
         self.collider3d.retain(|e| !gone(e));
         self.controller3d.retain(|e| !gone(e));
@@ -1060,6 +1073,25 @@ impl World {
         };
         particles.step(&self.emitter, &place, self.dt);
         self.particles = particles;
+    }
+
+    /// One step of all trails.
+    pub(crate) fn run_trails(&mut self) {
+        for (e, trail) in self.trail.iter() {
+            if self.trail_paths.get(e).is_none() {
+                self.trail_paths.insert(e, Default::default());
+            }
+            let ends = self.world3d.get(e).map(|t| {
+                let at = |p: Vec3| {
+                    let far = Vec3::new(p.x * t.scale.x, p.y * t.scale.y, p.z * t.scale.z);
+                    t.position + t.rotation.rotate(far)
+                };
+                (at(trail.from), at(trail.to))
+            });
+            if let Some(path) = self.trail_paths.get_mut(e) {
+                trail.step(path, ends, self.dt);
+            }
+        }
     }
 
     /// What is to be done now of what was asked for: a scene that fades goes

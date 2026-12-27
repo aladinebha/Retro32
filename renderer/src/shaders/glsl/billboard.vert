@@ -5,11 +5,13 @@ layout(location = 2) in vec4 aColor;
 out vec2 vUv;
 out vec4 vColor;
 out float vFog;
+out float vHigh;
 void main() {
   vec4 viewPos = view * vec4(aPos, 1.0);
   vec4 clip = proj * viewPos;
   vUv = aUv;
   vColor = aColor;
+  vHigh = wet2.y > 0.5 ? aPos.y - wet.x : 1.0;
   vFog = fogColor.w > 0.5 ? (-viewPos.z - fogParams.x) / (fogParams.y - fogParams.x) : 0.0;
   clip.z = clip.z * 2.0 - clip.w;
   gl_Position = clip;

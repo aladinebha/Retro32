@@ -8,6 +8,8 @@
  * as they do in the game.
  */
 import {
+  DRAW_3D_RECORD_SIZE,
+  Draw3DFlags,
   FINISH_HEADER_SIZE,
   HEADER_SIZE,
   LIGHTS_2D_HEADER_SIZE,
@@ -298,6 +300,12 @@ export function packetFor3D(base: Uint8Array, view: View3DParams): Packet3D {
     o.setUint8(at + 176, 0);
     o.setUint8(at + 177, 0);
     o.setFloat32(at + 180, 0, true);
+    // Nothing mirrors, and what is on the other side stands there to be worked on.
+    o.setUint8(at + 220, 0);
+    for (let i = 0; i < o.getUint32(at + 184, true); i++) {
+      const flags = at + SCENE_3D_HEADER_SIZE + i * DRAW_3D_RECORD_SIZE + 76;
+      o.setUint32(flags, o.getUint32(flags, true) & ~(Draw3DFlags.OtherSide | Draw3DFlags.Window), true);
+    }
   }
   return { packet: out, draws: o.getUint32(at + 184, true), picture: { width, height } };
 }

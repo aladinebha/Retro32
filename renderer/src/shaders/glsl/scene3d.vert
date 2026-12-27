@@ -32,6 +32,7 @@ out float vFog;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec3 vShadow;
+flat out vec2 vLook;
 // The place on a side of a thing in metres, seen from where the side looks. A block, which reaches from -0.5 to 0.5, begins with a whole picture at a corner.
 vec2 metres() {
   vec3 p = (aPos + 0.5) * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
@@ -65,17 +66,19 @@ void main() {
     clip.xy = (snapped / res * 2.0 - 1.0) * clip.w;
   }
   vWorld = world.xyz;
-  vNormal = vec3(0.0);
   vLit = vColor.rgb;
   vSun = vec3(0.0);
   vShadow = vec3(0.0);
-  if (ambient.w > 0.5 && drawFlags.x < 0.5) {
 #ifdef BENT
-    vec3 n = normalize(vec3(dot(r0.xyz, aNormal), dot(r1.xyz, aNormal), dot(r2.xyz, aNormal)));
+  vec3 n = normalize(vec3(dot(r0.xyz, aNormal), dot(r1.xyz, aNormal), dot(r2.xyz, aNormal)));
 #else
-    vec3 n = normalize((normalMat * vec4(aNormal, 0.0)).xyz);
+  vec3 n = normalize((normalMat * vec4(aNormal, 0.0)).xyz);
 #endif
-    vNormal = n;
+  vNormal = n;
+  bool window = drawFlags.x > 1.5;
+  bool lit = ambient.w > 0.5 && drawFlags.x - (window ? 2.0 : 0.0) < 0.5;
+  vLook = vec2((lit ? 1.0 : 0.0) + (window ? 2.0 : 0.0), drawFlags.w);
+  if (lit) {
     if (style2.w < 0.5) {
       vLit = vColor.rgb * (ambient.rgb + lampLight(world.xyz, n));
       vSun = vColor.rgb * lightColor.rgb * max(dot(n, lightDir.xyz), 0.0);

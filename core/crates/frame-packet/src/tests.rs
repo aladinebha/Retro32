@@ -60,6 +60,8 @@ pub fn vector_scene() -> (Scene3DHeader, [Draw3D; 1]) {
         shadow_strength: 0.0,
         shadow_distance: 0.0,
         shadow_size: 0,
+        wet_height: 0.0,
+        wet: [0; 4],
     };
     let draw = Draw3D {
         mesh_id: 3,
@@ -67,6 +69,8 @@ pub fn vector_scene() -> (Scene3DHeader, [Draw3D; 1]) {
         model,
         tint: rgba(255, 255, 255, 255),
         flags: 0,
+        glow_id: 0,
+        glow: 0.0,
     };
     (header, [draw])
 }
@@ -74,7 +78,19 @@ pub fn vector_scene() -> (Scene3DHeader, [Draw3D; 1]) {
 /// Everything that format 2.0 brought: a clear picture with a lamp, a flame
 /// and shadows, a lit 2D pass, and a picture in four colours that fades.
 fn write_atmosphere(w: &mut PacketWriter) {
-    let (mut ch, draws) = vector_scene();
+    let (mut ch, mut draws) = vector_scene();
+    ch.wet_height = 0.25;
+    ch.wet = [160, 100, 128, 50];
+    draws[0].flags |= draw3d_flags::WINDOW;
+    draws[0].glow_id = 9;
+    draws[0].glow = 1.5;
+    let trail = [0.0f32, 0.5, 1.0].map(|x| TrailEdge {
+        from: [x, 0.5, -4.0],
+        to: [x, 1.5, -4.0],
+        color_from: rgba(160, 200, 255, 0),
+        color_to: rgba(160, 200, 255, 200),
+        flags: trail_flags::ADDITIVE | if x == 0.0 { trail_flags::BEGINS } else { 0 },
+    });
     ch.flags |= scene3d_flags::PIXEL_LIGHT | scene3d_flags::ANTIALIAS | scene3d_flags::SOFT_SHADOW;
     ch.shadow_strength = 0.75;
     ch.shadow_distance = 30.0;
@@ -100,8 +116,18 @@ fn write_atmosphere(w: &mut PacketWriter) {
         .clear(rgba(40, 30, 60, 255))
         .clear_depth();
     desc.flags |= pass_flags::WINDOW | pass_flags::SMOOTH;
-    w.scene_3d(desc, &ch, &draws, &[lamp], &[flame], &[])
-        .unwrap();
+    w.scene_3d(
+        desc,
+        &ch,
+        &Things3D {
+            draws: &draws,
+            lights: &[lamp],
+            billboards: &[flame],
+            trails: &trail,
+            ..Things3D::default()
+        },
+    )
+    .unwrap();
     let (sh, sprites) = vector_sprites();
     w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &sprites)
         .unwrap();
@@ -164,10 +190,10 @@ fn build(name: &str) -> std::vec::Vec<u8> {
                     .clear(rgba(40, 30, 60, 255))
                     .clear_depth(),
                 &ch,
-                &draws,
-                &[],
-                &[],
-                &[],
+                &Things3D {
+                    draws: &draws,
+                    ..Things3D::default()
+                },
             )
             .unwrap(),
         "hybrid" => {
@@ -176,10 +202,10 @@ fn build(name: &str) -> std::vec::Vec<u8> {
                     .clear(rgba(40, 30, 60, 255))
                     .clear_depth(),
                 &ch,
-                &draws,
-                &[],
-                &[],
-                &[],
+                &Things3D {
+                    draws: &draws,
+                    ..Things3D::default()
+                },
             )
             .unwrap();
             w.sprites_2d(PassDesc::new(PassKind::Sprites2D), &sh, &sprites)
@@ -202,10 +228,11 @@ fn build(name: &str) -> std::vec::Vec<u8> {
             w.scene_3d(
                 PassDesc::new(PassKind::Scene3D),
                 &ch,
-                &bent,
-                &[],
-                &[],
-                &[still, turned],
+                &Things3D {
+                    draws: &bent,
+                    bones: &[still, turned],
+                    ..Things3D::default()
+                },
             )
             .unwrap()
         }
@@ -278,8 +305,15 @@ fn layout_sizes_and_alignment() {
     );
     let (ch, draws) = vector_scene();
     w.begin();
-    w.scene_3d(PassDesc::new(PassKind::Scene3D), &ch, &draws, &[], &[], &[])
-        .unwrap();
+    w.scene_3d(
+        PassDesc::new(PassKind::Scene3D),
+        &ch,
+        &Things3D {
+            draws: &draws,
+            ..Things3D::default()
+        },
+    )
+    .unwrap();
     let p = w.finish(0, 0, 0).unwrap();
     assert_eq!(
         p.len(),
@@ -380,7 +414,14 @@ fn writer_rejects_what_the_reader_rejects() {
 
     let scene_case = |w: &mut PacketWriter, h: Scene3DHeader, d: Draw3D| {
         w.begin();
-        w.scene_3d(PassDesc::new(PassKind::Scene3D), &h, &[d], &[], &[], &[])
+        w.scene_3d(
+            PassDesc::new(PassKind::Scene3D),
+            &h,
+            &Things3D {
+                draws: &[d],
+                ..Things3D::default()
+            },
+        )
     };
     let d0 = draws[0];
     assert!(scene_case(&mut w, ch, d0).is_ok());
@@ -453,10 +494,11 @@ fn writer_rejects_lights_and_effects_that_the_reader_rejects() {
         w.scene_3d(
             PassDesc::new(PassKind::Scene3D),
             &h,
-            &draws,
-            lights,
-            &[],
-            &[],
+            &Things3D {
+                draws: &draws,
+                lights,
+                ..Things3D::default()
+            },
         )
     };
     assert_eq!(scene(ch, &[lamp; MAX_LIGHTS_3D]), Ok(()));
@@ -504,7 +546,15 @@ fn a_mesh_bends_only_with_bones_that_are_there() {
             ..draws[0]
         };
         w.begin();
-        w.scene_3d(PassDesc::new(PassKind::Scene3D), &ch, &[d], &[], &[], bones)
+        w.scene_3d(
+            PassDesc::new(PassKind::Scene3D),
+            &ch,
+            &Things3D {
+                draws: &[d],
+                bones,
+                ..Things3D::default()
+            },
+        )
     };
     assert!(case(1, &[[0.0; 12]; 2]).is_ok());
     assert_eq!(
@@ -512,4 +562,54 @@ fn a_mesh_bends_only_with_bones_that_are_there() {
         Err(WriteError::Invalid("first bone"))
     );
     assert_eq!(case(0, &[[f32::NAN; 12]]), Err(WriteError::Invalid("bone")));
+}
+
+#[test]
+fn broken_trails_and_glows_are_refused() {
+    let mut w = PacketWriter::new();
+    let (ch, [d]) = vector_scene();
+    let edge = TrailEdge {
+        from: [0.0; 3],
+        to: [0.0, 1.0, 0.0],
+        color_from: 0,
+        color_to: u32::MAX,
+        flags: trail_flags::BEGINS,
+    };
+    let mut case = |h: Scene3DHeader, d: Draw3D, t: TrailEdge| {
+        w.begin();
+        let desc = PassDesc::new(PassKind::Scene3D);
+        w.scene_3d(
+            desc,
+            &h,
+            &Things3D {
+                draws: &[d],
+                trails: &[t],
+                ..Things3D::default()
+            },
+        )
+    };
+    let bad = |what| Err(WriteError::Invalid(what));
+    assert_eq!(case(ch, d, edge), Ok(()));
+    let nowhere = [f32::NAN, 0.0, 0.0];
+    assert_eq!(
+        case(
+            ch,
+            d,
+            TrailEdge {
+                to: nowhere,
+                ..edge
+            }
+        ),
+        bad("trail")
+    );
+    assert_eq!(
+        case(ch, d, TrailEdge { flags: 4, ..edge }),
+        bad("trail flags")
+    );
+    assert_eq!(case(ch, Draw3D { glow: -1.0, ..d }, edge), bad("glow"));
+    let high = Scene3DHeader {
+        wet_height: f32::INFINITY,
+        ..ch
+    };
+    assert_eq!(case(high, d, edge), bad("wet ground"));
 }

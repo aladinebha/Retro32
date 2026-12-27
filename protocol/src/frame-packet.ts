@@ -10,17 +10,18 @@
  */
 
 export const MAGIC = 0x46323352; // "R32F" little-endian
-export const VERSION_MAJOR = 2;
-export const VERSION_MINOR = 2;
+export const VERSION_MAJOR = 3;
+export const VERSION_MINOR = 0;
 export const HEADER_SIZE = 32;
 export const PASS_DESC_SIZE = 32;
 export const SPRITES_2D_HEADER_SIZE = 32;
 export const SPRITE_RECORD_SIZE = 56;
 export const SCENE_3D_HEADER_SIZE = 224;
-export const DRAW_3D_RECORD_SIZE = 80;
+export const DRAW_3D_RECORD_SIZE = 88;
 export const LIGHT_3D_RECORD_SIZE = 48;
 export const BILLBOARD_RECORD_SIZE = 48;
 export const BONE_RECORD_SIZE = 48;
+export const TRAIL_EDGE_RECORD_SIZE = 40;
 export const LIGHTS_2D_HEADER_SIZE = 32;
 export const LIGHT_2D_RECORD_SIZE = 24;
 export const FINISH_HEADER_SIZE = 48;
@@ -72,15 +73,20 @@ const SCENE3D_FLAGS_KNOWN = 0b11111;
 /**
  * Above bit 8 the flags of a draw say how many times the texture is repeated in a metre (16 binary places; see `drawRepeat`), or for a mesh that is
  * `Bent` by bones which one is its first (see `drawBone`).
+ * `OtherSide`: it is only seen in a `Window`, which mirrors the other side and not what is around it.
  */
-export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, Bent: 4, RepeatShift: 8 } as const;
-const DRAW3D_FLAGS_KNOWN = 0b111 | (-1 << Draw3DFlags.RepeatShift);
+export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, Bent: 4, OtherSide: 8, Window: 16, RepeatShift: 8 } as const;
+const DRAW3D_FLAGS_KNOWN = 0b11111 | (-1 << Draw3DFlags.RepeatShift);
 
 /** How many times the texture of a draw is repeated in a metre; 0 when the mesh says how it is laid on. */
 export const drawRepeat = (flags: number): number => (flags & Draw3DFlags.Bent ? 0 : (flags >>> Draw3DFlags.RepeatShift) / 65536);
 
 /** The number of the first bone of a draw in its pass; nothing for a mesh that does not bend. */
 export const drawBone = (flags: number): number | undefined => (flags & Draw3DFlags.Bent ? flags >>> Draw3DFlags.RepeatShift : undefined);
+
+/** `Begins`: the first edge of a ribbon. `Additive`: it is added to what is behind it. */
+export const TrailFlags = { Begins: 1, Additive: 2 } as const;
+const TRAIL_FLAGS_KNOWN = 0b11;
 
 /** How a picture is given the colours of a palette: from the first one for black to the last one for white, or the one that is most like it. */
 export const PaletteMode = { Brightness: 1, Nearest: 2 } as const;
@@ -308,6 +314,7 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
   if (affine < 0 || affine > 1) fail(`${where}: affine must be within [0, 1]`);
   if (v.getUint8(o + 176) > 8) fail(`${where}: color_bits > 8`);
   if (v.getUint8(o + 177) > 1) fail(`${where}: unknown dither mode`);
+  finite(v.getFloat32(o + 216, true), `${where}: wet ground`);
   if (v.getUint16(o + 178, true) !== 0) fail(`${where}: reserved field is not zero`);
   const count = v.getUint32(o + 184, true);
   if (v.getUint32(o + 188, true) & ~SCENE3D_FLAGS_KNOWN) fail(`${where}: unknown flags`);
@@ -322,13 +329,14 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
   if (shadow > MAX_SHADOW_SIZE) fail(`${where}: shadow size ${shadow} exceeds ${MAX_SHADOW_SIZE}`);
   if (shadow > 0 && !(distance > 0)) fail(`${where}: shadow distance must be > 0`);
   const bones = v.getUint32(o + 212, true);
-  if (v.getUint16(o + 210, true) || v.getUint32(o + 216, true) || v.getUint32(o + 220, true)) fail(`${where}: reserved field is not zero`);
+  const edges = v.getUint16(o + 210, true);
   if (lights > MAX_LIGHTS_3D) fail(`${where}: ${lights} lights exceed ${MAX_LIGHTS_3D}`);
   const lightsAt = o + SCENE_3D_HEADER_SIZE + count * DRAW_3D_RECORD_SIZE;
   const boardsAt = lightsAt + lights * LIGHT_3D_RECORD_SIZE;
   const bonesAt = boardsAt + boards * BILLBOARD_RECORD_SIZE;
-  if (p.length !== bonesAt - o + bones * BONE_RECORD_SIZE)
-    fail(`${where}: length does not match draw_count ${count}, light_count ${lights}, billboard_count ${boards}, bone_count ${bones}`);
+  const edgesAt = bonesAt + bones * BONE_RECORD_SIZE;
+  if (p.length !== edgesAt - o + edges * TRAIL_EDGE_RECORD_SIZE)
+    fail(`${where}: length does not match draw_count ${count}, light_count ${lights}, billboard_count ${boards}, bone_count ${bones}, trail_count ${edges}`);
   if (bones > ctx.limits.maxBonesPerPass) fail(`${where}: ${bones} bones exceed the budget of ${ctx.limits.maxBonesPerPass}`);
   if (boards > ctx.limits.maxBillboardsPerPass) fail(`${where}: ${boards} billboards exceed the budget of ${ctx.limits.maxBillboardsPerPass}`);
   if (count > ctx.limits.maxDrawsPerPass) fail(`${where}: ${count} draws exceed the budget of ${ctx.limits.maxDrawsPerPass}`);
@@ -342,6 +350,10 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
     for (let k = 8; k < 72; k += 4) finite(v.getFloat32(r + k, true), `${where}: draw ${i} model matrix`);
     const flags = v.getUint32(r + 76, true);
     if (flags & ~DRAW3D_FLAGS_KNOWN) fail(`${where}: draw ${i} unknown flags`);
+    const glow = v.getUint32(r + 80, true);
+    if (glow !== 0 && opts.hasResource && !opts.hasResource('texture', glow)) fail(`${where}: draw ${i} references missing texture ${glow}`);
+    if (!(v.getFloat32(r + 84, true) >= 0)) fail(`${where}: draw ${i} glow must be >= 0`);
+    finite(v.getFloat32(r + 84, true), `${where}: draw ${i} glow`);
     const first = drawBone(flags);
     if (first === undefined) continue;
     const needed = opts.meshBones?.(mesh) ?? 1;
@@ -349,6 +361,14 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
     if (first + needed > bones) fail(`${where}: draw ${i} needs bones ${first} to ${first + needed - 1} of ${bones}`);
   }
   for (let k = bonesAt; k < bonesAt + bones * BONE_RECORD_SIZE; k += 4) finite(v.getFloat32(k, true), `${where}: bone`);
+  for (let i = 0; i < edges; i++) {
+    const r = edgesAt + i * TRAIL_EDGE_RECORD_SIZE;
+    for (let k = 0; k < 24; k += 4) finite(v.getFloat32(r + k, true), `${where}: trail edge ${i}`);
+    const flags = v.getUint32(r + 32, true);
+    if (flags & ~TRAIL_FLAGS_KNOWN) fail(`${where}: trail edge ${i} unknown flags`);
+    if (i === 0 && !(flags & TrailFlags.Begins)) fail(`${where}: the first trail edge does not begin a ribbon`);
+    if (v.getUint32(r + 36, true) !== 0) fail(`${where}: trail edge ${i} reserved field is not zero`);
+  }
   for (let i = 0; i < lights; i++) {
     const r = lightsAt + i * LIGHT_3D_RECORD_SIZE;
     for (const k of [0, 4, 8, 12, 16, 20, 24, 28, 36]) finite(v.getFloat32(r + k, true), `${where}: light ${i} field @${k}`);
@@ -549,6 +569,9 @@ export interface Scene3DHeader {
   shadowDistance: number;
   shadowSize: number;
   boneCount: number;
+  trailCount: number;
+  /** The wet ground: how high it lies, and four numbers from 0 to 1. A strength of 0 is a dry one. */
+  wet: { height: number; strength: number; puddles: number; streaks: number; ripples: number };
 }
 
 function readMat4(v: DataView, o: number, out: Float32Array): Float32Array {
@@ -584,6 +607,14 @@ export function readScene3DHeader(pkt: PacketView, pass: PassView): Scene3DHeade
     shadowDistance: v.getFloat32(o + 204, true),
     shadowSize: v.getUint16(o + 208, true),
     boneCount: v.getUint32(o + 212, true),
+    trailCount: v.getUint16(o + 210, true),
+    wet: {
+      height: v.getFloat32(o + 216, true),
+      strength: v.getUint8(o + 220) / 255,
+      puddles: v.getUint8(o + 221) / 255,
+      streaks: v.getUint8(o + 222) / 255,
+      ripples: v.getUint8(o + 223) / 255,
+    },
   };
 }
 
@@ -593,10 +624,13 @@ export interface Draw3D {
   model: Float32Array;
   tint: number;
   flags: number;
+  /** The texture that says what shines by itself; 0 = nothing does. */
+  glowId: number;
+  glow: number;
 }
 
 export function newDraw3D(): Draw3D {
-  return { meshId: 0, textureId: 0, model: new Float32Array(16), tint: 0xffffffff, flags: 0 };
+  return { meshId: 0, textureId: 0, model: new Float32Array(16), tint: 0xffffffff, flags: 0, glowId: 0, glow: 0 };
 }
 
 export function readDraw3D(pkt: PacketView, pass: PassView, index: number, out: Draw3D): Draw3D {
@@ -607,6 +641,8 @@ export function readDraw3D(pkt: PacketView, pass: PassView, index: number, out: 
   readMat4(v, r + 8, out.model);
   out.tint = v.getUint32(r + 72, true);
   out.flags = v.getUint32(r + 76, true);
+  out.glowId = v.getUint32(r + 80, true);
+  out.glow = v.getFloat32(r + 84, true);
   return out;
 }
 
@@ -681,9 +717,32 @@ export function readBillboard(pkt: PacketView, pass: PassView, index: number, ou
 /** Where the bones of a 3D pass are in the world: 12 numbers for each, the upper three rows of its matrix, row by row. */
 export function readBones(pkt: PacketView, pass: PassView): Float32Array {
   const count = pkt.view.getUint32(pass.offset + 212, true);
-  const at = pass.offset + pass.length - count * BONE_RECORD_SIZE;
+  const trails = pkt.view.getUint16(pass.offset + 210, true) * TRAIL_EDGE_RECORD_SIZE;
+  const at = pass.offset + pass.length - trails - count * BONE_RECORD_SIZE;
   // The packet begins at a multiple of four, and so does everything in it.
   return new Float32Array(pkt.bytes.buffer, pkt.bytes.byteOffset + at, count * (BONE_RECORD_SIZE / 4));
+}
+
+/** One edge of a ribbon that something leaves behind it; it goes on to the next one, unless that one begins another ribbon. */
+export interface TrailEdge {
+  from: [number, number, number];
+  to: [number, number, number];
+  colorFrom: number;
+  colorTo: number;
+  flags: number;
+}
+
+export function readTrailEdge(pkt: PacketView, pass: PassView, index: number): TrailEdge {
+  const v = pkt.view;
+  const r = pass.offset + pass.length - (v.getUint16(pass.offset + 210, true) - index) * TRAIL_EDGE_RECORD_SIZE;
+  const f = (k: number): number => v.getFloat32(r + k, true);
+  return {
+    from: [f(0), f(4), f(8)],
+    to: [f(12), f(16), f(20)],
+    colorFrom: v.getUint32(r + 24, true),
+    colorTo: v.getUint32(r + 28, true),
+    flags: v.getUint32(r + 32, true),
+  };
 }
 
 /** The lights of a 2D picture: what has been drawn so far is multiplied by them. The size and the camera are those of the sprites that are lit. */

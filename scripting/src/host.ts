@@ -133,7 +133,7 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   dialogue: { playing: 'dialogue.playing', freeze: 'dialogue.freeze' },
   sound: { playing: 'sound.playing', volume: 'sound.volume', pitch: 'sound.pitch' },
   animation: { playing: 'animation.playing', time: 'animation.time', speed: 'animation.speed', blend: 'animation.blend' },
-  mesh: { tint: 'mesh.tint', visible: 'mesh.visible' },
+  mesh: { tint: 'mesh.tint', visible: 'mesh.visible', glowStrength: 'mesh.glowStrength' },
   controller2D: {
     enabled: 'controller2d.enabled',
     velocityX: 'controller2d.velocity.x',
@@ -177,6 +177,7 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     intensity: 'light.intensity',
   },
   particles: { playing: 'particles.playing', rate: 'particles.rate' },
+  trail: { playing: 'trail.playing' },
 };
 
 /** The fields of `world.environment`. They belong to the scene, so they are read and written without an entity. */
@@ -186,6 +187,7 @@ const ENVIRONMENT: Record<keyof R32.EnvironmentApi, string> = {
   fogNear: 'environment.fogNear',
   fogFar: 'environment.fogFar',
   light: 'environment.light',
+  wetness: 'environment.wetness',
 };
 
 /** The fields of `world.look`, which belong to the scene too. */

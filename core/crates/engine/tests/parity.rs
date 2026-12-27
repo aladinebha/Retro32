@@ -614,6 +614,12 @@ const EXPECTED: &[(&str, &str)] = &[
         "emitter-life.json",
         "/ParticleEmitter/life/0: must be between 0.02 and 60",
     ),
+    ("trail-without-place.json", "/Trail: needs a Transform3D"),
+    ("glow-without-texture.json", "/MeshRenderer/glow"),
+    (
+        "wet-too-strong.json",
+        "/environment/wet/strength: must be between 0 and 1",
+    ),
     (
         "cinematic-missing-scene.json",
         "/cinematics/0/scene: scene \"moon\" does not exist",

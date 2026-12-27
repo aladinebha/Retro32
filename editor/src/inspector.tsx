@@ -491,7 +491,7 @@ function ProjectInspector({
             value={isObject(scene.environment) ? scene.environment : undefined}
             scope="environment"
             ctx={ctx}
-            skip={kind === '2d' ? ['fogColor', 'fogNear', 'fogFar'] : kind === '3d' ? ['light'] : []}
+            skip={kind === '2d' ? ['fogColor', 'fogNear', 'fogFar', 'wet'] : kind === '3d' ? ['light'] : []}
             commit={(patch) => void edits.updateScene(scene.id, { environment: patch as JsonObject })}
           />
           <Fields

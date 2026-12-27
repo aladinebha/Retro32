@@ -607,7 +607,7 @@ fn bent(e: &mut Engine, alpha: f32) -> (Vec<u32>, Vec<[f32; 3]>) {
     let (draws, bones) = (word(pass + 184) as usize, word(pass + 212) as usize);
     let end = pass + word(60) as usize;
     (
-        (0..draws).map(|i| word(pass + 224 + i * 80 + 76)).collect(),
+        (0..draws).map(|i| word(pass + 224 + i * 88 + 76)).collect(),
         (0..bones)
             .map(|i| end - (bones - i) * 48)
             .map(|b| [number(b + 12), number(b + 28), number(b + 44)])

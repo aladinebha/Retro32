@@ -12,10 +12,11 @@ import {
   readScene3DHeader,
   Scene3DFlags,
   type Scene3DHeader,
+  type TrailEdge,
   validatePacket,
 } from '@retro32/protocol';
 import { BILLBOARD_VERTEX_STRIDE, BillboardBatcher } from './renderer-3d/billboard-batch.ts';
-import { castsShadows, FRAME_UNIFORM_SIZE, packFrameUniforms } from './renderer-3d/uniforms.ts';
+import { castsShadows, FRAME_UNIFORM_SIZE, packFrameUniforms, packMirrored, packWet } from './renderer-3d/uniforms.ts';
 import { smallerOnes } from './shared/mipmaps.ts';
 
 const near = (a: number | undefined, b: number, eps = 1e-4): void => assert.ok(Math.abs((a ?? Number.NaN) - b) <= eps, `${a} is not within ${eps} of ${b}`);
@@ -80,10 +81,10 @@ test('lamps: place, range, direction of length 1, cone, and colour times intensi
   assert.deepEqual([u[52], u[57], u[58], u[59]], [4, 1280, 960, 1]);
 });
 
-function boardsOf(records: Partial<Billboard>[]): { pkt: PacketView; pass: PassView; header: Scene3DHeader } {
-  const { count: _, lightCount: __, billboardCount: ___, ...header } = headerOf({});
+function boardsOf(records: Partial<Billboard>[], trails: TrailEdge[] = []): { pkt: PacketView; pass: PassView; header: Scene3DHeader } {
+  const { count: _, lightCount: __, billboardCount: ___, boneCount: ____, trailCount: _____, ...header } = headerOf({});
   const billboards = records.map((r) => ({ ...newBillboard(), atlasId: 1, srcX: 16, srcW: 16, srcH: 16, ...r }));
-  const checked = validatePacket(encodePacket({ passes: [{ desc: { kind: PassKind.Scene3D }, scene: { header, draws: [], billboards } }] }));
+  const checked = validatePacket(encodePacket({ passes: [{ desc: { kind: PassKind.Scene3D }, scene: { header, draws: [], billboards, trails } }] }));
   if (!checked.ok) throw new Error(checked.error);
   const pass = checked.packet.passes[0] as PassView;
   return { pkt: checked.packet, pass, header: readScene3DHeader(checked.packet, pass) };
@@ -123,6 +124,53 @@ test('billboards of one sheet and one way to blend are one batch; the order stay
   assert.equal(new BillboardBatcher().build(none.pkt, none.pass, none.header, sheet, false), undefined);
   // Filtered, half a pixel at the edges stays out of it.
   near(new BillboardBatcher().build(pkt, pass, header, sheet, true)?.vertices[3], 16.5 / 64);
+});
+
+test('trails: a square between each edge and the next, but not from one ribbon to another, after the billboards', () => {
+  const edge = (x: number, flags: number): TrailEdge => ({ from: [x, 0, 0], to: [x, 1, 0], colorFrom: 0x11223344, colorTo: 0xffffffff, flags });
+  const { pkt, pass, header } = boardsOf([{}], [edge(0, 3), edge(1, 2), edge(2, 2), edge(9, 1), edge(10, 0)]);
+  const made = new BillboardBatcher().build(pkt, pass, header, sheet, false);
+  assert.deepEqual(
+    made?.batches.map((b) => [b.atlasId, b.blend, b.firstIndex, b.indexCount]),
+    [
+      [1, 0, 0, 6],
+      [0, 1, 6, 12],
+      [0, 0, 18, 6],
+    ],
+  );
+  const words = BILLBOARD_VERTEX_STRIDE / 4;
+  const place = (i: number): number[] => [...(made?.vertices.subarray(i * words, i * words + 3) ?? [])];
+  assert.deepEqual(
+    [place(6), place(7), place(8), place(11)],
+    [
+      [0, 0, 0],
+      [0, 1, 0],
+      [1, 1, 0],
+      [1, 0, 0],
+    ],
+  );
+  assert.deepEqual(place(18), [9, 0, 0]);
+  assert.equal(new Uint32Array(made?.vertices.buffer ?? new ArrayBuffer(0))[6 * words + 5], 0x11223344);
+});
+
+test('wet ground: the scene is seen from below it, upside down, in another size, without hard corners', () => {
+  const wet = { height: 0.5, strength: 0.75, puddles: 0.25, streaks: 0.5, ripples: 0 };
+  const u = uniforms(headerOf({ wet, snapPrecision: 1, colorBits: 5, shadowStrength: 0.5, shadowDistance: 20, shadowSize: 512, flags: Scene3DFlags.Lighting }));
+  packWet(u, 2, true);
+  assert.deepEqual(
+    [...u.subarray(180)].map((x) => x + 0),
+    [0.5, 0.75, 0.25, 0.5, 0, 0, 2, 1, 0, 0, 10, 0],
+  );
+  const m = new Float32Array(u.length);
+  packMirrored(u, m, 0.5, { width: 160, height: 120 }, false);
+  // What is 2 m above the ground, at 2.5, is seen where something 2 m below it would be, at -1.5.
+  const seen = (v: Float32Array, y: number): number => (v[5] ?? 0) * y + (v[13] ?? 0);
+  near(seen(m, 2.5), seen(u, -1.5));
+  near(seen(m, 0.5), seen(u, 0.5));
+  assert.deepEqual([m[52], m[54], m[57], m[58], m[185]], [0, 0, 160, 120, 1]);
+  assert.deepEqual([...m.subarray(60, 180)], [...u.subarray(60, 180)], 'lamps and shadows stay where they are');
+  packMirrored(u, m, 0.5, { width: 160, height: 120 }, true);
+  assert.equal(m[60], 0, 'the other side does not stand in the shadows of this one');
 });
 
 test('smaller textures: down to one pixel, the middle of four, and a pixel that nobody sees does not colour the others', () => {

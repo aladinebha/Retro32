@@ -662,6 +662,43 @@
             "light": {
               "$ref": "#/$defs/color",
               "description": "2D: what is left of the picture where no lamp shines. White, the default, is all of it; #202840ff is a night."
+            },
+            "wet": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "3D: a ground after rain. It mirrors what stands on it. The scene is drawn once more for that. Without it the ground is dry.",
+              "properties": {
+                "height": {
+                  "type": "number",
+                  "minimum": -10000,
+                  "maximum": 10000,
+                  "description": "How high the wet ground lies, in metres. Default 0. What looks up within 0.3 m of it is wet."
+                },
+                "strength": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How wet: 0 is dry. Default 0.6."
+                },
+                "puddles": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How much of the ground is covered by puddles, which show everything clearly. Default 0.4."
+                },
+                "streaks": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How long the lights are drawn out on the stones between the puddles. Default 0.5."
+                },
+                "ripples": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How much the water moves. Default 0.2."
+                }
+              }
             }
           }
         },
@@ -1095,6 +1132,20 @@
             },
             "visible": {
               "type": "boolean"
+            },
+            "glow": {
+              "$ref": "#/$defs/assetId",
+              "description": "A texture that says what shines by itself, laid on like the other one: windows with light in them, a screen, embers. Black shines not at all. It is as bright at night, but it lights nothing else: that is what a Light is for."
+            },
+            "glowStrength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4,
+              "description": "How strongly that shines. Default 1; from about 1.5 on the glow of the look goes round it."
+            },
+            "otherSide": {
+              "enum": ["part", "window"],
+              "description": "A place that is only seen in the mirror. part: it belongs to the other side and is not seen itself. window: it lies on the ground, at the height of the scene's wet ground, and shows the other side as a puddle would mirror it."
             }
           }
         },
@@ -1462,6 +1513,38 @@
             "warm": {
               "type": "boolean",
               "description": "The scene begins as if they had come for a while already: for snow and fog. Default false."
+            }
+          }
+        },
+        "Trail": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A ribbon that a line of the entity leaves behind it as it moves: a trail of light behind a blade, the tail of a comet. 3D, needs a Transform3D. It is only to be seen.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/vec3",
+              "description": "One end of the line, from the entity: where a blade begins. Default [0, 0, 0]."
+            },
+            "to": {
+              "$ref": "#/$defs/vec3",
+              "description": "The other end: its tip. Default [0, 1, 0]. The ribbon is brightest here."
+            },
+            "seconds": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 2,
+              "description": "How long it stays. Default 0.25."
+            },
+            "color": {
+              "$ref": "#/$defs/color"
+            },
+            "blend": {
+              "enum": ["alpha", "additive"],
+              "description": "additive, the default: it makes what is behind it brighter, as light does."
+            },
+            "playing": {
+              "type": "boolean",
+              "description": "Whether it grows. Default true. A script switches it on for a blow."
             }
           }
         },

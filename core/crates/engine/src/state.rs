@@ -200,6 +200,17 @@ impl World {
             if m.texture_scale > 0.0 {
                 h.f32(m.texture_scale);
             }
+            // The same for those from before things shone by themselves.
+            if m.glow != 0 {
+                h.u32(m.glow);
+                h.f32(m.glow_strength);
+            }
+            if let Some(side) = m.other_side {
+                h.u8(match side {
+                    OtherSide::Part => b'P',
+                    OtherSide::Window => b'W',
+                });
+            }
         }
         h.usize(self.camera3d.len());
         for (e, c) in self.camera3d.iter() {
@@ -225,6 +236,14 @@ impl World {
                 h.f32(l.range);
                 h.f32(l.intensity);
                 h.f32(l.cone);
+            }
+        }
+        if !self.trail.is_empty() {
+            h.u8(b'T');
+            h.usize(self.trail.len());
+            for (e, t) in self.trail.iter() {
+                h.u32(e.0);
+                h.bool(t.playing);
             }
         }
         h.usize(self.collider3d.len());

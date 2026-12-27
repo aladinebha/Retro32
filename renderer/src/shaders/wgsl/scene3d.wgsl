@@ -14,18 +14,25 @@ struct Frame {
   shadow2: vec4f, // how much nearer it counts, a pixel of the shadow picture, lamps, 0
   shadowMat: mat4x4f,
   lamps: array<vec4f, 24>,
+  wet: vec4f,     // height, strength, puddles, streaks
+  wet2: vec4f,    // ripples, whether this is a mirrored picture, seconds, whether the other side has a picture
+  eye: vec4f,
 };
 struct Draw {
   model: mat4x4f,
   normalMat: mat4x4f,
   tint: vec4f,
-  flags: vec4f, // unlit, repeats of the texture in a metre, first bone
+  flags: vec4f, // 1 unlit + 2 a window, repeats of the texture in a metre, first bone, how strongly it shines by itself
 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var shadowTex: texture_depth_2d;
 @group(0) @binding(2) var shadowSampler: sampler_comparison;
+@group(0) @binding(3) var mirrorTex: texture_2d<f32>;
+@group(0) @binding(4) var beyondTex: texture_2d<f32>;
+@group(0) @binding(5) var mirrorSampler: sampler;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var texSampler: sampler;
+@group(1) @binding(2) var glowTex: texture_2d<f32>;
 @group(2) @binding(0) var<uniform> draw: Draw;
 @group(2) @binding(1) var<storage, read> bones: array<mat3x4f>;
 
@@ -40,6 +47,8 @@ struct VsOut {
   @location(6) world: vec3f,
   @location(7) normal: vec3f,
   @location(8) shadow: vec3f,
+  // 1 it is lit, 2 it is a window; and how strongly it shines by itself.
+  @location(9) @interpolate(flat) look: vec2f,
 };
 
 // What the lamps add: (reach) x (cone) x (how much a side is turned to them).
@@ -119,13 +128,15 @@ fn corner(position: vec3f, normal: vec3f, uv: vec2f, vcolor: vec4f, world: vec4f
   var o: VsOut;
   o.color = vec4f(vcolor.rgb * draw.tint.rgb, vcolor.a * draw.tint.a);
   o.world = world.xyz;
-  o.normal = vec3f(0.0);
+  let n = normalize(facing);
+  o.normal = n;
+  let window = select(0.0, 2.0, draw.flags.x > 1.5);
+  let isLit = frame.ambient.w > 0.5 && draw.flags.x - window < 0.5;
+  o.look = vec2f(select(0.0, 1.0, isLit) + window, draw.flags.w);
   o.lit = o.color.rgb;
   o.sun = vec3f(0.0);
   o.shadow = vec3f(0.0);
-  if (frame.ambient.w > 0.5 && draw.flags.x < 0.5) {
-    let n = normalize(facing);
-    o.normal = n;
+  if (isLit) {
     if (frame.style2.w < 0.5) {
       o.lit = o.color.rgb * (frame.ambient.rgb + lampLight(world.xyz, n));
       o.sun = o.color.rgb * frame.lightColor.rgb * max(dot(n, frame.lightDir.xyz), 0.0);
@@ -177,22 +188,87 @@ fn sunHere(at: vec3f) -> f32 {
   return 1.0 - (1.0 - open) * frame.shadow.y * (1.0 - smoothstep(0.8, 1.0, far));
 }
 
+fn scatter(p: vec2i) -> f32 {
+  var h = bitcast<u32>(p.x) * 374761393u + bitcast<u32>(p.y) * 668265263u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  return f32((h ^ (h >> 16u)) & 0xffffu) / 65535.0;
+}
+
+fn hills(p: vec2f) -> f32 {
+  let whole = floor(p);
+  var f = p - whole;
+  f = f * f * (3.0 - 2.0 * f);
+  let c = vec2i(whole);
+  let a = mix(scatter(c), scatter(c + vec2i(1, 0)), f.x);
+  let b = mix(scatter(c + vec2i(0, 1)), scatter(c + vec2i(1, 1)), f.x);
+  return mix(a, b, f.y);
+}
+
+// What a wet ground looks like: darker, and it shows what stands on it. In puddles clearly, on the stones between them drawn out to streaks.
+fn wetted(c: vec3f, t: vec3f, solid: f32, i: VsOut) -> vec3f {
+  let window = i.look.x > 1.5;
+  if (frame.wet2.y > 0.5) {
+    return c;
+  }
+  if (!window && (frame.wet.y <= 0.0 || i.normal.y < 0.9 * length(i.normal) || abs(i.world.y - frame.wet.x) > 0.3)) {
+    return c;
+  }
+  let p = i.world.xz;
+  var pool = 1.0;
+  var through = 0.0;
+  var strength = 1.0;
+  if (window) {
+    through = smoothstep(0.5, 1.0, solid) * frame.wet2.w;
+  } else {
+    pool = smoothstep(0.0, 0.07, frame.wet.z - hills(p * 0.45) * 0.65 - hills(p * 1.7) * 0.35);
+    strength = frame.wet.y;
+  }
+  let to = frame.eye.xyz - i.world;
+  let far = max(length(to), 0.01);
+  let slant = 1.0 - clamp(to.y / far, 0.0, 1.0);
+  let shine = 0.35 + 0.65 * slant * slant * slant;
+  let moved = vec2f(hills(p * 3.0 + vec2f(0.7, 0.4) * frame.wet2.z), hills(p * 3.0 + vec2f(17.0, 5.0) - vec2f(0.3, 0.6) * frame.wet2.z)) - 0.5;
+  // Down is up here, unlike in WebGL2.
+  let at = i.pos.xy / frame.style2.yz + vec2f(moved.x, -moved.y) * frame.wet2.x * 0.25 / max(far, 2.0);
+  let spread = frame.wet.w * (1.0 - pool) * 0.16;
+  let jitter = bayer4(vec2u(i.pos.xy)) - 0.5;
+  var seen = vec4f(0.0);
+  var sum = 0.0;
+  for (var s = -6; s <= 6; s++) {
+    let k = (f32(s) + jitter) / 6.0;
+    let much = 1.0 - abs(k) * 0.85;
+    let m = textureSampleLevel(mirrorTex, mirrorSampler, at - vec2f(0.0, k * spread), 0.0);
+    let bright = max(m.r, max(m.g, m.b));
+    seen += vec4f(m.rgb * (1.0 + 1.5 * bright * bright * (1.0 - pool)), m.a) * much;
+    sum += much;
+  }
+  seen = mix(seen / sum, textureSampleLevel(beyondTex, mirrorSampler, at, 0.0), through);
+  let stones = mix(0.45, 1.0, smoothstep(0.05, 0.4, dot(t, vec3f(0.3, 0.6, 0.1))));
+  var amount = strength * shine * mix(stones * 0.7, 1.0, pool);
+  amount = mix(amount, max(amount, 0.9), through);
+  let dark = 1.0 - strength * mix(0.35, 0.6, pool);
+  return c * dark * (1.0 - amount * seen.a) + seen.rgb * amount;
+}
+
 @fragment
 fn fs(i: VsOut) -> @location(0) vec4f {
   let uvAffine = i.uvw.xy / i.uvw.z;
   let uv = mix(i.uvp, uvAffine, frame.style.y);
   let t = textureSample(tex, texSampler, uv);
+  let glow = textureSample(glowTex, texSampler, uv).rgb * i.look.y;
   let a = t.a * i.color.a;
-  if (a < 0.5) {
+  // A mirrored picture has only what stands above the ground.
+  if (a < 0.5 || (frame.wet2.y > 0.5 && i.world.y < frame.wet.x + 0.02)) {
     discard;
   }
   var lit = i.lit + i.sun * sunHere(i.shadow);
-  if (frame.style2.w > 0.5 && dot(i.normal, i.normal) > 0.0) {
+  if (frame.style2.w > 0.5 && i.look.x % 2.0 > 0.5) {
     let n = normalize(i.normal);
     let sun = max(dot(n, frame.lightDir.xyz), 0.0);
     lit = i.color.rgb * (frame.ambient.rgb + lampLight(i.world, n) + frame.lightColor.rgb * sun * sunHere(i.shadow));
   }
-  var c = mix(t.rgb * lit, frame.fogColor.rgb, clamp(i.fog, 0.0, 1.0));
+  var c = wetted(t.rgb * lit, t.rgb, a, i) + glow;
+  c = mix(c, frame.fogColor.rgb, clamp(i.fog, 0.0, 1.0));
   let bits = frame.style.z;
   if (bits > 0.5) {
     let levels = exp2(bits) - 1.0;
@@ -250,6 +326,7 @@ struct BoardOut {
   @location(0) uv: vec2f,
   @location(1) color: vec4f,
   @location(2) fog: f32,
+  @location(3) high: f32,
 };
 
 @vertex
@@ -259,6 +336,7 @@ fn boardVs(@location(0) position: vec3f, @location(1) uv: vec2f, @location(2) co
   o.pos = frame.proj * viewPos;
   o.uv = uv;
   o.color = color;
+  o.high = select(1.0, position.y - frame.wet.x, frame.wet2.y > 0.5);
   o.fog = select(0.0, (-viewPos.z - frame.fogParams.x) / (frame.fogParams.y - frame.fogParams.x), frame.fogColor.w > 0.5);
   return o;
 }
@@ -266,7 +344,7 @@ fn boardVs(@location(0) position: vec3f, @location(1) uv: vec2f, @location(2) co
 @fragment
 fn boardFs(i: BoardOut) -> @location(0) vec4f {
   let t = textureSample(tex, texSampler, i.uv) * i.color;
-  if (t.a <= 0.0) {
+  if (t.a <= 0.0 || i.high < 0.0) {
     discard;
   }
   // What is far away in the fog is not seen, whichever way it is laid on.

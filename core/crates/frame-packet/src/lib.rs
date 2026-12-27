@@ -12,8 +12,8 @@ use alloc::vec::Vec;
 
 /// `"R32F"` read as a little-endian `u32`.
 pub const MAGIC: u32 = u32::from_le_bytes(*b"R32F");
-pub const VERSION_MAJOR: u16 = 2;
-pub const VERSION_MINOR: u16 = 2;
+pub const VERSION_MAJOR: u16 = 3;
+pub const VERSION_MINOR: u16 = 0;
 
 pub const HEADER_SIZE: usize = 32;
 pub const PASS_DESC_SIZE: usize = 32;
@@ -21,10 +21,11 @@ pub const PASS_DESC_SIZE: usize = 32;
 pub const SPRITES_2D_HEADER_SIZE: usize = 32;
 pub const SPRITE_RECORD_SIZE: usize = 56;
 pub const SCENE_3D_HEADER_SIZE: usize = 224;
-pub const DRAW_3D_RECORD_SIZE: usize = 80;
+pub const DRAW_3D_RECORD_SIZE: usize = 88;
 pub const LIGHT_3D_RECORD_SIZE: usize = 48;
 pub const BILLBOARD_RECORD_SIZE: usize = 48;
 pub const BONE_RECORD_SIZE: usize = 48;
+pub const TRAIL_EDGE_RECORD_SIZE: usize = 40;
 pub const LIGHTS_2D_HEADER_SIZE: usize = 32;
 pub const LIGHT_2D_RECORD_SIZE: usize = 24;
 pub const FINISH_HEADER_SIZE: usize = 48;
@@ -101,11 +102,16 @@ pub mod draw3d_flags {
     /// The mesh bends with bones. Bits 8 to 31 are then the number of its first
     /// bone in the pass, and its own model matrix is not used.
     pub const BENT: u32 = 1 << 2;
+    /// It belongs to the other side: it is only seen in a `WINDOW`.
+    pub const OTHER_SIDE: u32 = 1 << 3;
+    /// What it mirrors is the other side, and not what is around it.
+    pub const WINDOW: u32 = 1 << 4;
     /// Bits 8 to 31: how many times the texture is repeated in a metre, a
     /// fixed-point number with 16 binary places. 0 leaves the texture
     /// coordinates to the mesh.
     pub const REPEAT_SHIFT: u32 = 8;
-    pub const KNOWN: u32 = UNLIT | DOUBLE_SIDED | BENT | (u32::MAX << REPEAT_SHIFT);
+    pub const KNOWN: u32 =
+        UNLIT | DOUBLE_SIDED | BENT | OTHER_SIDE | WINDOW | (u32::MAX << REPEAT_SHIFT);
 
     /// The bits for a mesh whose bones begin at `first`.
     pub const fn bent(first: u32) -> u32 {
@@ -117,6 +123,14 @@ pub mod draw3d_flags {
         let most = u32::MAX >> REPEAT_SHIFT;
         ((65536.0 / metres + 0.5) as u32).clamp(1, most) << REPEAT_SHIFT
     }
+}
+
+pub mod trail_flags {
+    /// The first edge of a ribbon.
+    pub const BEGINS: u32 = 1 << 0;
+    /// It is added to what is behind it, like light.
+    pub const ADDITIVE: u32 = 1 << 1;
+    pub const KNOWN: u32 = BEGINS | ADDITIVE;
 }
 
 /// Packs an RGBA colour so that bytes in memory are `r, g, b, a`.
@@ -242,6 +256,12 @@ pub struct Scene3DHeader {
     pub shadow_distance: f32,
     /// Pixels on a side of the picture in which the sun looks for shadows; 0 = no shadows.
     pub shadow_size: u16,
+    /// How high the wet ground lies, in metres. What is flat and near that
+    /// height mirrors what stands on it.
+    pub wet_height: f32,
+    /// Each 0 to 255: how much it mirrors (0 = it is dry), how much of it are
+    /// puddles, how far lights are drawn out, how uneven the water is.
+    pub wet: [u8; 4],
 }
 
 /// A light at a place in a 3D scene.
@@ -348,6 +368,33 @@ pub struct Draw3D {
     pub model: Mat4,
     pub tint: u32,
     pub flags: u32,
+    /// The texture that says what shines by itself; 0 = nothing does.
+    pub glow_id: u32,
+    pub glow: f32,
+}
+
+/// One edge of a ribbon that something leaves behind it. It goes on to the
+/// next one, unless that one begins another ribbon.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrailEdge {
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    /// RGBA8 at the two ends of the edge.
+    pub color_from: u32,
+    pub color_to: u32,
+    /// The bits of [`trail_flags`].
+    pub flags: u32,
+}
+
+/// What there is in a 3D pass.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Things3D<'a> {
+    pub draws: &'a [Draw3D],
+    pub lights: &'a [Light3D],
+    /// From the farthest to the nearest.
+    pub billboards: &'a [Billboard],
+    pub bones: &'a [BoneRows],
+    pub trails: &'a [TrailEdge],
 }
 
 /// Where a bone is in the world: the upper three rows of its matrix, row by row.
@@ -458,10 +505,12 @@ fn check_scene(h: &Scene3DHeader, draws: &[Draw3D]) -> Result<(), WriteError> {
         h.shadow_size == 0 || h.shadow_distance > 0.0,
         "shadow distance",
     )?;
+    finite(&[h.wet_height], "wet ground")?;
     for d in draws {
         check(d.mesh_id != 0, "draw mesh id")?;
         finite(&d.model, "model matrix")?;
         check(d.flags & !draw3d_flags::KNOWN == 0, "draw flags")?;
+        check(d.glow.is_finite() && d.glow >= 0.0, "glow")?;
     }
     Ok(())
 }
@@ -587,13 +636,23 @@ impl PacketWriter {
         &mut self,
         desc: PassDesc,
         header: &Scene3DHeader,
-        draws: &[Draw3D],
-        lights: &[Light3D],
-        billboards: &[Billboard],
-        bones: &[BoneRows],
+        things: &Things3D,
     ) -> Result<(), WriteError> {
+        let &Things3D {
+            draws,
+            lights,
+            billboards,
+            bones,
+            trails,
+        } = things;
         check_desc(&desc)?;
         check_scene(header, draws)?;
+        for t in trails {
+            finite(&t.from, "trail")?;
+            finite(&t.to, "trail")?;
+            check(t.flags & !trail_flags::KNOWN == 0, "trail flags")?;
+        }
+        let edges = u16::try_from(trails.len()).map_err(|_| WriteError::TooLarge)?;
         for d in draws.iter().filter(|d| d.flags & draw3d_flags::BENT != 0) {
             let first = d.flags >> draw3d_flags::REPEAT_SHIFT;
             check((first as usize) < bones.len(), "first bone")?;
@@ -613,7 +672,8 @@ impl PacketWriter {
                 + draws.len() * DRAW_3D_RECORD_SIZE
                 + lights.len() * LIGHT_3D_RECORD_SIZE
                 + billboards.len() * BILLBOARD_RECORD_SIZE
-                + bones.len() * BONE_RECORD_SIZE,
+                + bones.len() * BONE_RECORD_SIZE
+                + trails.len() * TRAIL_EDGE_RECORD_SIZE,
         );
         put_mat4(b, &header.view);
         put_mat4(b, &header.projection);
@@ -640,20 +700,21 @@ impl PacketWriter {
         put_f32(b, header.shadow_strength);
         put_f32(b, header.shadow_distance);
         put_u16(b, header.shadow_size);
-        put_u16(b, 0); // reserved
+        put_u16(b, edges);
         put_u32(
             b,
             u32::try_from(bones.len()).map_err(|_| WriteError::TooLarge)?,
         );
-        for _ in 0..2 {
-            put_u32(b, 0); // reserved
-        }
+        put_f32(b, header.wet_height);
+        b.extend_from_slice(&header.wet);
         for d in draws {
             put_u32(b, d.mesh_id);
             put_u32(b, d.texture_id);
             put_mat4(b, &d.model);
             put_u32(b, d.tint);
             put_u32(b, d.flags);
+            put_u32(b, d.glow_id);
+            put_f32(b, d.glow);
         }
         for l in lights {
             for v in l.position {
@@ -686,6 +747,15 @@ impl PacketWriter {
         }
         for v in bones.iter().flatten() {
             put_f32(b, *v);
+        }
+        for t in trails {
+            for v in t.from.iter().chain(&t.to) {
+                put_f32(b, *v);
+            }
+            put_u32(b, t.color_from);
+            put_u32(b, t.color_to);
+            put_u32(b, t.flags);
+            put_u32(b, 0); // reserved
         }
         self.push_pass(desc, start);
         Ok(())

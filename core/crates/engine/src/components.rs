@@ -233,6 +233,20 @@ pub struct MeshRenderer {
     /// The names of the bones that it bends with, from its mesh; empty when it
     /// does not.
     pub joints: Rc<[String]>,
+    /// The texture that says what shines by itself; 0 = nothing does.
+    pub glow: AssetHandle,
+    pub glow_strength: f32,
+    pub other_side: Option<OtherSide>,
+}
+
+/// There can be another place on the other side of the water, which is only
+/// seen when somebody looks into it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OtherSide {
+    /// A thing of the other place.
+    Part,
+    /// A surface in which the other place is mirrored.
+    Window,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

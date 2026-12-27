@@ -29,6 +29,8 @@ import {
   SPRITES_2D_HEADER_SIZE,
   type Sprite2D,
   type Sprites2DHeader,
+  TRAIL_EDGE_RECORD_SIZE,
+  type TrailEdge,
   VERSION_MAJOR,
   VERSION_MINOR,
 } from './frame-packet.ts';
@@ -48,17 +50,19 @@ export type PassInput =
   | { desc: PassDescInput; finish: Finish };
 
 /** What a 3D pass counts itself, and what most of them do without. */
-type Counted = 'count' | 'lightCount' | 'billboardCount' | 'boneCount';
-type Shadow = 'shadowStrength' | 'shadowDistance' | 'shadowSize';
-export type SceneHeaderInput = Omit<Scene3DHeader, Counted | Shadow> & Partial<Pick<Scene3DHeader, Shadow>>;
+type Counted = 'count' | 'lightCount' | 'billboardCount' | 'boneCount' | 'trailCount';
+type Extra = 'shadowStrength' | 'shadowDistance' | 'shadowSize' | 'wet';
+export type SceneHeaderInput = Omit<Scene3DHeader, Counted | Extra> & Partial<Pick<Scene3DHeader, Extra>>;
+export type DrawInput = Omit<Draw3D, 'glowId' | 'glow'> & Partial<Draw3D>;
 
 export interface SceneInput {
   header: SceneHeaderInput;
-  draws: readonly Draw3D[];
+  draws: readonly DrawInput[];
   lights?: readonly Light3D[];
   billboards?: readonly Billboard[];
   /** Twelve numbers for each: the upper three rows of its matrix. */
   bones?: readonly (readonly number[])[];
+  trails?: readonly TrailEdge[];
 }
 
 export interface PacketInput {
@@ -72,13 +76,14 @@ function payloadSize(p: PassInput): number {
   if ('sprites' in p) return SPRITES_2D_HEADER_SIZE + p.sprites.records.length * SPRITE_RECORD_SIZE;
   if ('lights' in p) return LIGHTS_2D_HEADER_SIZE + p.lights.records.length * LIGHT_2D_RECORD_SIZE;
   if ('finish' in p) return FINISH_HEADER_SIZE + p.finish.palette.length * 4;
-  const { draws, lights = [], billboards = [], bones = [] } = p.scene;
+  const { draws, lights = [], billboards = [], bones = [], trails = [] } = p.scene;
   return (
     SCENE_3D_HEADER_SIZE +
     draws.length * DRAW_3D_RECORD_SIZE +
     lights.length * LIGHT_3D_RECORD_SIZE +
     billboards.length * BILLBOARD_RECORD_SIZE +
-    bones.length * BONE_RECORD_SIZE
+    bones.length * BONE_RECORD_SIZE +
+    trails.length * TRAIL_EDGE_RECORD_SIZE
   );
 }
 
@@ -187,7 +192,7 @@ function writeFinish(v: DataView, o: number, h: Finish): void {
   });
 }
 
-function writeScene(v: DataView, o: number, { header: h, draws, lights = [], billboards = [], bones = [] }: SceneInput): void {
+function writeScene(v: DataView, o: number, { header: h, draws, lights = [], billboards = [], bones = [], trails = [] }: SceneInput): void {
   h.view.forEach((x, k) => {
     v.setFloat32(o + k * 4, x, true);
   });
@@ -218,7 +223,14 @@ function writeScene(v: DataView, o: number, { header: h, draws, lights = [], bil
   v.setFloat32(o + 200, h.shadowStrength ?? 0, true);
   v.setFloat32(o + 204, h.shadowDistance ?? 0, true);
   v.setUint16(o + 208, h.shadowSize ?? 0, true);
+  v.setUint16(o + 210, trails.length, true);
   v.setUint32(o + 212, bones.length, true);
+  if (h.wet) {
+    v.setFloat32(o + 216, h.wet.height, true);
+    [h.wet.strength, h.wet.puddles, h.wet.streaks, h.wet.ripples].forEach((x, k) => {
+      v.setUint8(o + 220 + k, Math.round(x * 255));
+    });
+  }
   draws.forEach((d, i) => {
     const r = o + SCENE_3D_HEADER_SIZE + i * DRAW_3D_RECORD_SIZE;
     v.setUint32(r, d.meshId, true);
@@ -228,6 +240,8 @@ function writeScene(v: DataView, o: number, { header: h, draws, lights = [], bil
     });
     v.setUint32(r + 72, d.tint >>> 0, true);
     v.setUint32(r + 76, d.flags, true);
+    v.setUint32(r + 80, d.glowId ?? 0, true);
+    v.setFloat32(r + 84, d.glow ?? 0, true);
   });
   const lightsAt = o + SCENE_3D_HEADER_SIZE + draws.length * DRAW_3D_RECORD_SIZE;
   lights.forEach((l, i) => {
@@ -254,6 +268,16 @@ function writeScene(v: DataView, o: number, { header: h, draws, lights = [], bil
   const bonesAt = boardsAt + billboards.length * BILLBOARD_RECORD_SIZE;
   bones.flat().forEach((x, k) => {
     v.setFloat32(bonesAt + k * 4, x, true);
+  });
+  const edgesAt = bonesAt + bones.length * BONE_RECORD_SIZE;
+  trails.forEach((t, i) => {
+    const r = edgesAt + i * TRAIL_EDGE_RECORD_SIZE;
+    [...t.from, ...t.to].forEach((x, k) => {
+      v.setFloat32(r + k * 4, x, true);
+    });
+    v.setUint32(r + 24, t.colorFrom >>> 0, true);
+    v.setUint32(r + 28, t.colorTo >>> 0, true);
+    v.setUint32(r + 32, t.flags, true);
   });
 }
 

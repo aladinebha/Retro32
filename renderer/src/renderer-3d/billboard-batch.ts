@@ -1,10 +1,21 @@
 /**
  * Pictures that look at the camera, as corners in the world for both backends. The core writes them from the
  * farthest to the nearest; neighbours with the same sheet and the same way to be laid on are drawn at once.
+ * After them come the ribbons that things leave behind, which have colours but no sheet (`atlasId` 0).
  *
  * Vertex layout (24 bytes): x, y, z in metres, u, v, rgba8 colour.
  */
-import { newBillboard, type PacketView, type PassView, readBillboard, type Scene3DHeader, SpriteFlags } from '@retro32/protocol';
+import {
+  newBillboard,
+  type PacketView,
+  type PassView,
+  readBillboard,
+  readTrailEdge,
+  type Scene3DHeader,
+  SpriteFlags,
+  type TrailEdge,
+  TrailFlags,
+} from '@retro32/protocol';
 import type { AtlasSizeLookup, SpriteBatch } from '../renderer-2d/sprite-batch.ts';
 
 export const BILLBOARD_VERTEX_STRIDE = 24;
@@ -26,9 +37,10 @@ export class BillboardBatcher {
 
   build(pkt: PacketView, pass: PassView, header: Scene3DHeader, atlasSize: AtlasSizeLookup, smooth: boolean): BillboardBatch | undefined {
     const n = header.billboardCount;
-    if (n === 0) return undefined;
-    if (this.vertices.length < n * 6 * WORDS) {
-      const buffer = new ArrayBuffer(Math.max(64, n) * 6 * BILLBOARD_VERTEX_STRIDE);
+    const room = n + header.trailCount;
+    if (room === 0) return undefined;
+    if (this.vertices.length < room * 6 * WORDS) {
+      const buffer = new ArrayBuffer(Math.max(64, room) * 6 * BILLBOARD_VERTEX_STRIDE);
       this.vertices = new Float32Array(buffer);
       this.words = new Uint32Array(buffer);
     }
@@ -43,6 +55,11 @@ export class BillboardBatcher {
     const uz = m[9]!;
     const batches: SpriteBatch[] = [];
     let at = 0;
+    const drawn = (atlasId: number, blend: number): void => {
+      const last = batches.at(-1);
+      if (last && last.atlasId === atlasId && last.blend === blend) last.indexCount += 6;
+      else batches.push({ atlasId, blend, firstIndex: at / WORDS - 6, indexCount: 6 });
+    };
     for (let i = 0; i < n; i++) {
       const b = readBillboard(pkt, pass, i, this.one);
       const size = atlasSize(b.atlasId);
@@ -55,7 +72,6 @@ export class BillboardBatcher {
       const u1 = (b.srcX + b.srcW - inset) / size.width;
       const v0 = (b.srcY + inset) / size.height;
       const v1 = (b.srcY + b.srcH - inset) / size.height;
-      const first = at / WORDS;
       for (const corner of TURN) {
         const right = corner === 1 || corner === 2;
         const low = corner >= 2;
@@ -71,10 +87,29 @@ export class BillboardBatcher {
         this.words[at + 5] = b.tint >>> 0;
         at += WORDS;
       }
-      const blend = b.flags >>> SpriteFlags.BlendShift;
-      const last = batches.at(-1);
-      if (last && last.atlasId === b.atlasId && last.blend === blend) last.indexCount += 6;
-      else batches.push({ atlasId: b.atlasId, blend, firstIndex: first, indexCount: 6 });
+      drawn(b.atlasId, b.flags >>> SpriteFlags.BlendShift);
+    }
+    let before: TrailEdge | undefined;
+    for (let i = 0; i < header.trailCount; i++) {
+      const edge = readTrailEdge(pkt, pass, i);
+      if (before && !(edge.flags & TrailFlags.Begins)) {
+        const corners = [
+          [before.from, before.colorFrom],
+          [before.to, before.colorTo],
+          [edge.to, edge.colorTo],
+          [edge.from, edge.colorFrom],
+        ] as const;
+        for (const corner of TURN) {
+          const [place, color] = corners[corner]!;
+          v.set(place, at);
+          v[at + 3] = 0.5;
+          v[at + 4] = 0.5;
+          this.words[at + 5] = color >>> 0;
+          at += WORDS;
+        }
+        drawn(0, edge.flags & TrailFlags.Additive ? SpriteFlags.BlendAdditive : 0);
+      }
+      before = edge;
     }
     return batches.length > 0 ? { vertices: v, vertexCount: at / WORDS, batches } : undefined;
   }

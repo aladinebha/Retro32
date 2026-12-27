@@ -261,6 +261,7 @@ impl Engine {
         w.update_world_transforms();
         w.update_cameras(&self.project);
         w.run_particles();
+        w.run_trails();
         w.run_sounds(&self.project);
         // Before the game is saved, so that a save has what this step has done.
         self.project.progress.follow(&mut w.vars);

@@ -71,6 +71,7 @@ const COMPONENTS = [
   'Camera3D',
   'Light',
   'ParticleEmitter',
+  'Trail',
   'Collider3D',
   'CharacterController3D',
   'AnimationPlayer',

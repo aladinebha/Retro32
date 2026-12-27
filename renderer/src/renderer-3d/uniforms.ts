@@ -26,6 +26,9 @@ export const DRAW_UNIFORM_SIZE = 160;
  *   vec4 shadow2    (how much nearer it counts, a pixel of the shadow picture, lamps, 0)
  *   mat4 shadowMat  (world to the picture that the sun takes)
  *   vec4 lamps[24]  (three for each: place and range; direction and cone; colour)
+ *   vec4 wet        (height, strength, puddles, streaks of the wet ground)
+ *   vec4 wet2       (ripples, whether this is a mirrored picture, seconds, whether the other side has a picture)
+ *   vec4 eye        (xyz)
  */
 export function packFrameUniforms(
   h: Scene3DHeader,
@@ -64,6 +67,39 @@ export function packFrameUniforms(
     out.set([color[0] * l.intensity, color[1] * l.intensity, color[2] * l.intensity, 0], o + 8);
   });
   out[66] = Math.min(lights.length, MAX_LIGHTS_3D);
+  const { wet, view: m } = h;
+  out.set([wet.height, wet.strength, wet.puddles, wet.streaks, wet.ripples], WET);
+  out.set(
+    [0, 1, 2].map((k) => -(m[k * 4]! * m[12]! + m[k * 4 + 1]! * m[13]! + m[k * 4 + 2]! * m[14]!)),
+    WET + 8,
+  );
+}
+
+const WET = 180;
+
+/** What moves in the wet ground, and whether there is a picture of the other side. */
+export function packWet(out: Float32Array, seconds: number, beyond: boolean): void {
+  out[WET + 6] = seconds;
+  out[WET + 7] = beyond ? 1 : 0;
+}
+
+/**
+ * The same for a picture of the scene upside down below the ground at `height`, which the wet ground shows. Only where things
+ * land in the picture changes; light and shadows stay as they are. Its size is its own, and it has no hard corners or colours.
+ */
+export function packMirrored(from: Float32Array, out: Float32Array, height: number, size: { width: number; height: number }, beyond: boolean): void {
+  out.set(from);
+  for (let row = 0; row < 4; row++) {
+    const up = from[4 + row]!;
+    out[4 + row] = -up;
+    out[12 + row] = from[12 + row]! + 2 * height * up;
+  }
+  out[52] = 0;
+  out[54] = 0;
+  out.set([size.width, size.height], 57);
+  // What stands on the other side is not in the shadow of what stands here.
+  if (beyond) out[60] = 0;
+  out[WET + 5] = 1;
 }
 
 /** Whether the sun takes a picture for shadows: only when somebody sees them. */
@@ -113,14 +149,15 @@ function shadowMatrix(h: Scene3DHeader, out: Float32Array, o: number): number {
  * Draw block:
  *   mat4 model; mat4 normalMatrix;
  *   vec4 tint;
- *   vec4 flags (unlit, repeats of the texture in a metre, 0, 0)
+ *   vec4 flags (1 unlit + 2 a window, repeats of the texture in a metre, first bone, how strongly it shines by itself)
  */
 export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0, bone = 0): void {
   out.set(d.model, offsetFloats);
   normalMatrix(d.model, out, offsetFloats + 16);
   const t = unpackRgba(d.tint);
   out.set(t, offsetFloats + 32);
-  out.set([d.flags & Draw3DFlags.Unlit ? 1 : 0, drawRepeat(d.flags), bone, 0], offsetFloats + 36);
+  const kind = (d.flags & Draw3DFlags.Unlit ? 1 : 0) + (d.flags & Draw3DFlags.Window ? 2 : 0);
+  out.set([kind, drawRepeat(d.flags), bone, d.glowId ? d.glow : 0], offsetFloats + 36);
 }
 
 /** Numbers of one bone as the shaders take it: three rows of four. */

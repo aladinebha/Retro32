@@ -27,6 +27,7 @@ export const COMPONENT_NAMES = [
   'Camera3D',
   'Light',
   'ParticleEmitter',
+  'Trail',
   'Collider3D',
   'CharacterController3D',
   'AnimationPlayer',
@@ -43,6 +44,7 @@ export const ASSET_FIELDS = [
   { component: 'ParticleEmitter', field: 'atlas', kind: 'atlas' },
   { component: 'MeshRenderer', field: 'mesh', kind: 'mesh' },
   { component: 'MeshRenderer', field: 'texture', kind: 'texture' },
+  { component: 'MeshRenderer', field: 'glow', kind: 'texture' },
   { component: 'Script', field: 'script', kind: 'script' },
   { component: 'SoundSource', field: 'sound', kind: 'sound' },
 ] as const;

@@ -14,6 +14,7 @@ import {
   readScene3DHeader,
   readSprite,
   readSprites2DHeader,
+  readTrailEdge,
   validatePacket,
 } from './frame-packet.ts';
 
@@ -46,14 +47,16 @@ export function dumpPacket(bytes: Uint8Array): string {
     } else if (pass.kind === PassKind.Scene3D) {
       const h = readScene3DHeader(p, pass);
       out.push(
-        `      internal=${h.internalWidth}x${h.internalHeight} aspect=${h.displayAspect.join(':')} fog=${hex(h.fogColor)} ${f(h.fogNear)}..${f(h.fogFar)} snap=${f(h.snapPrecision)} affine=${f(h.affine)} bits=${h.colorBits} dither=${h.dither}/${f(h.ditherStrength)} flags=${h.flags} draws=${h.count} lights=${h.lightCount} billboards=${h.billboardCount} bones=${h.boneCount} shadow=${h.shadowSize}px/${f(h.shadowDistance)}m/${f(h.shadowStrength)}`,
+        `      internal=${h.internalWidth}x${h.internalHeight} aspect=${h.displayAspect.join(':')} fog=${hex(h.fogColor)} ${f(h.fogNear)}..${f(h.fogFar)} snap=${f(h.snapPrecision)} affine=${f(h.affine)} bits=${h.colorBits} dither=${h.dither}/${f(h.ditherStrength)} flags=${h.flags} draws=${h.count} lights=${h.lightCount} billboards=${h.billboardCount} bones=${h.boneCount} trail=${h.trailCount} wet=${f(h.wet.height)}m/${f(h.wet.strength)}/${f(h.wet.puddles)}/${f(h.wet.streaks)}/${f(h.wet.ripples)} shadow=${h.shadowSize}px/${f(h.shadowDistance)}m/${f(h.shadowStrength)}`,
       );
       out.push(`      view=[${Array.from(h.view, f).join(' ')}]`);
       out.push(`      proj=[${Array.from(h.projection, f).join(' ')}]`);
       const d = newDraw3D();
       for (let i = 0; i < h.count; i++) {
         readDraw3D(p, pass, i, d);
-        out.push(`      draw ${i}: mesh=${d.meshId} tex=${d.textureId} tint=${hex(d.tint)} flags=${d.flags} model=[${Array.from(d.model, f).join(' ')}]`);
+        out.push(
+          `      draw ${i}: mesh=${d.meshId} tex=${d.textureId} tint=${hex(d.tint)} flags=${d.flags} glow=${d.glowId}/${f(d.glow)} model=[${Array.from(d.model, f).join(' ')}]`,
+        );
       }
       for (let i = 0; i < h.lightCount; i++) {
         const l = readLight3D(p, pass, i);
@@ -70,6 +73,12 @@ export function dumpPacket(bytes: Uint8Array): string {
       }
       const bones = readBones(p, pass);
       for (let i = 0; i < h.boneCount; i++) out.push(`      bone ${i}: [${Array.from(bones.subarray(i * 12, i * 12 + 12), f).join(' ')}]`);
+      for (let i = 0; i < h.trailCount; i++) {
+        const t = readTrailEdge(p, pass, i);
+        out.push(
+          `      trail edge ${i}: from=(${t.from.map(f).join(',')}) to=(${t.to.map(f).join(',')}) colors=${hex(t.colorFrom)},${hex(t.colorTo)} flags=${t.flags}`,
+        );
+      }
     } else if (pass.kind === PassKind.Lights2D) {
       const h = readLights2DHeader(p, pass);
       out.push(

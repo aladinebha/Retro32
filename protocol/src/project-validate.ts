@@ -352,6 +352,7 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
   if (mesh) {
     ref(mesh, 'MeshRenderer', 'mesh', 'mesh', 'a');
     if (mesh.texture !== undefined) ref(mesh, 'MeshRenderer', 'texture', 'texture', 'a');
+    if (mesh.glow !== undefined) ref(mesh, 'MeshRenderer', 'glow', 'texture', 'a');
   }
   const cam2 = c.Camera2D;
   const bounds = cam2?.bounds as number[] | undefined;
@@ -417,6 +418,7 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
   needs(!c.Collider2D || t2, 'Collider2D', 'Transform2D');
   needs(!mesh || t3, 'MeshRenderer', 'Transform3D');
   needs(!cam3 || t3, 'Camera3D', 'Transform3D');
+  needs(!c.Trail || t3, 'Trail', 'Transform3D');
   needs(!c.Collider3D || t3, 'Collider3D', 'Transform3D');
   needs(!anim || t2 || t3, 'AnimationPlayer', 'a transform');
   needs(!c.Bone || t3, 'Bone', 'Transform3D');
