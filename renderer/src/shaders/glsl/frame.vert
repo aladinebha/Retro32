@@ -12,7 +12,7 @@ layout(std140) uniform Frame {
   vec4 shadow;
   vec4 shadow2;
   mat4 shadowMat;
-  vec4 lamps[24];
+  vec4 lamps[48];
   vec4 wet;
   vec4 wet2;
   vec4 eye;

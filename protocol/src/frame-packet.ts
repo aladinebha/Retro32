@@ -28,7 +28,7 @@ export const FINISH_HEADER_SIZE = 48;
 export const MAX_PASSES = 64;
 export const MAX_TARGET_DIMENSION = 4096;
 /** Lights of one 3D pass besides the sun: a shader has a fixed number of places for them. */
-export const MAX_LIGHTS_3D = 8;
+export const MAX_LIGHTS_3D = 16;
 export const MAX_LIGHTS_2D = 256;
 export const MAX_PALETTE = 32;
 export const MAX_SHADOW_SIZE = 4096;

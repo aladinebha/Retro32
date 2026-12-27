@@ -5,6 +5,7 @@ import { dumpPacket } from './dump.ts';
 import { encodePacket, IDENTITY, type PacketInput, type PassInput, rgba, type SceneHeaderInput } from './encode.ts';
 import {
   type Billboard,
+  DRAW_3D_RECORD_SIZE,
   type Draw3D,
   Draw3DFlags,
   drawBone,
@@ -27,7 +28,6 @@ import {
   readSprite,
   readSprites2DHeader,
   readTrailEdge,
-  DRAW_3D_RECORD_SIZE,
   SCENE_3D_HEADER_SIZE,
   type Sprite2D,
   SpriteFlags,
@@ -234,7 +234,17 @@ test('atmosphere vector decodes to the Rust inputs', () => {
   const [scene, , lights, end] = p.passes;
   assert.ok(scene && lights && end);
   assert.equal(scene.flags, 0b1111);
-  assert.deepEqual(readScene3DHeader(p, scene), { ...clearHeader, wet, ground, haze: 0.5, count: 1, lightCount: 1, billboardCount: 1, boneCount: 0, trailCount: 3 });
+  assert.deepEqual(readScene3DHeader(p, scene), {
+    ...clearHeader,
+    wet,
+    ground,
+    haze: 0.5,
+    count: 1,
+    lightCount: 1,
+    billboardCount: 1,
+    boneCount: 0,
+    trailCount: 3,
+  });
   assert.deepEqual(readDraw3D(p, scene, 0, newDraw3D()), pane);
   assert.deepEqual(
     [0, 1, 2].map((i) => readTrailEdge(p, scene, i)),
@@ -408,7 +418,7 @@ const atmosphereMutations: Mutation[] = [
   ['trail flags', (v) => void v.setUint32(A.trail + 40 + 32, 4, true), /trail edge 1 unknown flags/],
   ['trail reserved field', (v) => void v.setUint32(A.trail + 36, 1, true), /trail edge 0 reserved/],
   ['NaN trail', (v) => void v.setFloat32(A.trail + 80 + 20, Number.NaN, true), /trail edge 2/],
-  ['too many lights', (v) => void v.setUint32(A.scene + 192, 9, true), /9 lights exceed 8/],
+  ['too many lights', (v) => void v.setUint32(A.scene + 192, 17, true), /17 lights exceed 16/],
   ['light_count mismatch', (v) => void v.setUint32(A.scene + 192, 2, true), /light_count 2/],
   ['billboard_count mismatch', (v) => void v.setUint32(A.scene + 196, 0, true), /billboard_count 0/],
   ['light without a range', (v) => void v.setFloat32(A.light + 12, 0, true), /range/],

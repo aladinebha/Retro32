@@ -39,6 +39,7 @@ import {
   mirroredView,
   packBones,
   packDrawUniforms,
+  packFar,
   packFrameUniforms,
   packMirrored,
   packWet,
@@ -123,9 +124,24 @@ export interface Quality {
   antialias: boolean;
   /** Lines of the picture that a wet ground shows, at most. */
   mirrorLines: number;
+  /** Rays of the sun between shadows, where a scene has light in its air. */
+  rays: boolean;
+  /** Darker corners, and shade where things touch, on surfaces that have depth. */
+  contact: boolean;
+  /** How many times finer the picture is that the sun takes. */
+  finer: number;
+  /** Lamps that shine at once, at most. */
+  lamps: number;
 }
 
-const FULL: Readonly<Quality> = { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540 };
+/** `light` is for phones, `full` for most computers, and `top` for one with a graphics card of its own. */
+export const QUALITY = {
+  light: { maxLines: 1080, shadows: true, glow: true, antialias: true, mirrorLines: 360, rays: false, contact: false, finer: 1, lamps: 8 },
+  full: { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: true, contact: true, finer: 1, lamps: 16 },
+  top: { maxLines: 2160, shadows: true, glow: true, antialias: true, mirrorLines: 1080, rays: true, contact: true, finer: 2, lamps: 16 },
+} as const satisfies Record<string, Quality>;
+/** The largest picture that the sun takes, in pixels on a side. */
+const LARGEST_SHADOW = 4096;
 
 /** Two triangles that make a square around a light. */
 const CORNERS = [
@@ -157,6 +173,7 @@ export class Renderer {
   private atlasGrids = new Map<number, AtlasDesc['grid']>();
   private batcher = new SpriteBatcher();
   private frameUniforms = new Float32Array(FRAME_UNIFORM_SIZE / 4);
+  private farUniforms = new Float32Array(FRAME_UNIFORM_SIZE / 4);
   private mirrorUniforms = [new Float32Array(FRAME_UNIFORM_SIZE / 4), new Float32Array(FRAME_UNIFORM_SIZE / 4)] as const;
   private drawUniforms = new Float32Array(0);
   private draw = newDraw3D();
@@ -181,7 +198,7 @@ export class Renderer {
   /** Whether the picture is as large as the canvas allows, instead of as large as whole pixels allow: the project's `render2d.scaling`. A host sets it. */
   fit = false;
   /** What this device is asked to draw. */
-  quality: Quality = { ...FULL };
+  quality: Quality = { ...QUALITY.full };
 
   private constructor(
     backend: Backend,
@@ -381,9 +398,9 @@ export class Renderer {
   private drawScene(pkt: PacketView, pass: PassView, h: Scene3DHeader, size: Size, rect: NdcRect): number {
     const res = this.resources;
     const smooth = (pass.flags & PassFlags.Smooth) !== 0;
-    const lights = Array.from({ length: h.lightCount }, (_, i) => readLight3D(pkt, pass, i));
-    if (!this.quality.shadows) h.shadowSize = 0;
-    packFrameUniforms(h, this.frameUniforms, size.width, size.height, lights);
+    const lights = Array.from({ length: Math.min(h.lightCount, this.quality.lamps) }, (_, i) => readLight3D(pkt, pass, i));
+    h.shadowSize = this.quality.shadows ? Math.max(h.shadowSize, Math.min(h.shadowSize * this.quality.finer, LARGEST_SHADOW)) : 0;
+    packFrameUniforms(h, this.frameUniforms, size.width, size.height, lights, this.quality.rays);
     const sunny = castsShadows(h);
     const sides = {
       here: sidesOf(h.projection, h.view),
@@ -396,6 +413,7 @@ export class Renderer {
     this.sceneDraws.length = 0;
     let windows = false;
     let others = false;
+    let deep = false;
     const bones = readBones(pkt, pass);
     let boneCount = 0;
     for (let i = 0; i < h.count; i++) {
@@ -415,6 +433,7 @@ export class Renderer {
       }
       const beyond = (this.draw.flags & Draw3DFlags.OtherSide) !== 0;
       if (beyond) others = true;
+      else if (this.draw.skin & 255) deep = true;
       if (this.draw.flags & Draw3DFlags.Window) windows = true;
       const ball = this.balls.get(this.draw.meshId);
       const seenBy = (it: Sides | undefined): boolean => !ball || !it || mayBeSeen(it, ball, this.draw.model);
@@ -432,6 +451,9 @@ export class Renderer {
       });
     }
     packWet(this.frameUniforms, (pkt.frame % 216_000) / 60, windows && others);
+    const contact = this.quality.contact && deep && (h.flags & Scene3DFlags.PixelLight) !== 0 && (h.flags & Scene3DFlags.Lighting) !== 0;
+    this.frameUniforms[47] = contact ? 1 : 0;
+    if (contact) packFar(this.frameUniforms, this.farUniforms);
     this.backend.scenePass({
       ...size,
       clear: pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined,
@@ -445,6 +467,7 @@ export class Renderer {
       smooth,
       antialias: this.quality.antialias && (h.flags & Scene3DFlags.Antialias) !== 0,
       shadowSize: sunny ? h.shadowSize : 0,
+      far: contact ? this.farUniforms : undefined,
       mirrored: h.wet.strength > 0 || windows ? this.mirrored(h.wet.height, size, windows && others) : undefined,
       rect,
     });

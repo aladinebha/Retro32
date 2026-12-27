@@ -44,7 +44,7 @@ Glow and dark corners do not touch what stands on the screen, so texts stay clea
 
 An entity with `Light` and `"kind": "lamp"` shines from where it is. It has a `range`, a `color`, an `intensity`, and in 3D a `cone` for a torch.
 
-- **In 3D** lamps add to the sun. The eight nearest to the camera shine. They throw no shadows.
+- **In 3D** lamps add to the sun. The sixteen nearest to the camera shine, and eight on a phone. They throw no shadows.
 - **In 2D** a lamp can be seen where the scene is dark: set the `light` of the scene to a colour such as `#202840` for a night. Up to 256 shine at once.
 
 **Add, Lamp** in the editor does both.
@@ -76,7 +76,10 @@ A `MeshRenderer` says what its surface is like, each with a number from 0 to 1:
 
 The first three need `lighting: pixel`. They use the texture that is there, so nothing else has to be drawn or loaded. A wet ground also stands in the low parts of a picture with relief.
 
-`haze` in the environment of a 3D scene is light that hangs in the air: a glow around the lamps, and towards the sun.
+`haze` in the environment of a 3D scene is light that hangs in the air: a glow around the lamps, and towards the sun. Where the sun throws shadows, its rays are seen between them.
+
+Surfaces with `relief` also get darker corners and shade where things touch. A player of a published 3D game chooses under **Picture** how much of this is drawn: *Light, for phones*, *Normal* or *Top, for
+a strong graphics card*. Without a choice a phone gets *Light* and everything else *Normal*. A `runtime.screenshot` is always drawn with *Top*.
 
 ## Particles
 

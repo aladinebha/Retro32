@@ -1,4 +1,4 @@
-# ADR 0063: Surfaces with depth
+# 0063: Surfaces with depth, and three qualities of picture
 
 - Status: accepted
 - Date: 2026-12-27
@@ -15,6 +15,9 @@ avenue already uses most of the pixels that a project may have, and a page has t
 3. **Haze is worked out and not sampled**: for each lamp there is a formula for the light along a line, so it needs no steps and no picture.
 4. **Wind moves the corners in the shader**, by their height above the foot of the mesh, for the picture and for its shadow. Colliders stay.
 5. **Format 5.0 of the frame packet**: four bytes more for a draw.
+6. **Rays** are sixteen looks at the picture of the sun along the line to the eye. **Contact shadows** are twelve looks at a picture of how far away everything is, which is taken beforehand with the pass
+   that the sun has already. They are only drawn when something in the picture has relief.
+7. **Three qualities**, `light`, `full` and `top`, chosen by the player in the menu; a phone begins with `light`. What a game does is the same in all of them. Up to sixteen lamps shine, on `light` eight.
 
 ## Consequences
 

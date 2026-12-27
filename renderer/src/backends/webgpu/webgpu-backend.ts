@@ -129,6 +129,7 @@ export class WebGpuBackend implements Backend {
   private shadowSampler: GPUSampler;
   private shadowMap: { texture: GPUTexture; group: GPUBindGroup } | undefined;
   private noShadow: GPUTexture;
+  private farMap: GPUTexture | undefined;
   private compositeLayout: GPUBindGroupLayout;
   private sourceLayout: GPUBindGroupLayout;
   private frameLayout: GPUBindGroupLayout;
@@ -145,7 +146,7 @@ export class WebGpuBackend implements Backend {
   private frame = 0;
   private spriteUniforms: GPUBuffer;
   private spriteUniformGroup: GPUBindGroup;
-  /** Those of the scene, and those of its two mirrored pictures. */
+  /** Those of the scene, those of its two mirrored pictures, and those of the picture of how far away everything is. */
   private frameUniforms: GPUBuffer[];
   private frameGroup: GPUBindGroup;
   private drawUniforms: GrowableBuffer;
@@ -303,6 +304,7 @@ export class WebGpuBackend implements Backend {
         { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+        { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
       ],
     });
     this.frameLayout = frameLayout;
@@ -502,7 +504,7 @@ export class WebGpuBackend implements Backend {
     this.white = { texture: whiteTex, repeat: false, sceneGroups: new Map(), boardGroups: [] };
     // It is made of zeros.
     this.black = device.createTexture({ size: [1, 1], format: COLOR_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING });
-    this.frameUniforms = [0, 1, 2].map(() => device.createBuffer({ size: FRAME_UNIFORM_SIZE, usage: uniform }));
+    this.frameUniforms = [0, 1, 2, 3].map(() => device.createBuffer({ size: FRAME_UNIFORM_SIZE, usage: uniform }));
     this.frameGroup = this.frameWith(this.noShadow);
   }
 
@@ -512,7 +514,7 @@ export class WebGpuBackend implements Backend {
   private drawLayout: GPUBindGroupLayout;
 
   /** The numbers of a 3D pass, the picture that the sun has taken, and those that a wet ground shows. */
-  private frameWith(shadows: GPUTexture, numbers = 0, here?: Target, beyond?: Target): GPUBindGroup {
+  private frameWith(shadows: GPUTexture, numbers = 0, here?: Target, beyond?: Target, far = this.noShadow): GPUBindGroup {
     return this.device.createBindGroup({
       layout: this.frameLayout,
       entries: [
@@ -522,6 +524,7 @@ export class WebGpuBackend implements Backend {
         { binding: 3, resource: here?.view ?? this.black.createView() },
         { binding: 4, resource: beyond?.view ?? this.black.createView() },
         { binding: 5, resource: this.linearClamp },
+        { binding: 6, resource: far.createView() },
       ],
     });
   }
@@ -750,22 +753,36 @@ export class WebGpuBackend implements Backend {
     if (input.draws.length > 0) q.writeBuffer(db, 0, input.drawUniforms.buffer, input.drawUniforms.byteOffset, input.draws.length * DRAW_UNIFORM_STRIDE);
     const encoder = this.device.createCommandEncoder({ label: 'scene3d' });
     let frameGroup = this.frameGroup;
+    const drawDepth = (to: GPUTexture, numbers: GPUBindGroup, part: 'sun' | 'far'): void => {
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [],
+        depthStencilAttachment: { view: to.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' },
+      });
+      pass.setBindGroup(0, numbers);
+      if (bends) this.bentShadow ??= this.makeShadowPipeline(true);
+      this.drawMeshes(pass, input, (d) => (d.bent && this.bentShadow ? this.bentShadow : this.shadowPipeline), part);
+      pass.end();
+    };
     if (input.shadowSize > 0) {
       const map = this.shadows(input.shadowSize);
-      const sun = encoder.beginRenderPass({
-        colorAttachments: [],
-        depthStencilAttachment: { view: map.texture.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' },
-      });
-      sun.setBindGroup(0, this.frameGroup);
-      if (bends) this.bentShadow ??= this.makeShadowPipeline(true);
-      this.drawMeshes(sun, input, (d) => (d.bent && this.bentShadow ? this.bentShadow : this.shadowPipeline), 'sun');
-      sun.end();
+      drawDepth(map.texture, this.frameGroup, 'sun');
       frameGroup = map.group;
+    }
+    const shadow = input.shadowSize > 0 ? this.shadows(input.shadowSize).texture : this.noShadow;
+    let far = this.noShadow;
+    if (input.far) {
+      if (this.farMap?.width !== input.width || this.farMap.height !== input.height) {
+        this.farMap?.destroy();
+        this.farMap = this.device.createTexture({ size: [input.width, input.height], format: DEPTH_FORMAT, usage: this.noShadow.usage });
+      }
+      far = this.farMap;
+      q.writeBuffer(this.frameUniforms[3]!, 0, input.far);
+      drawDepth(far, this.frameWith(this.noShadow, 3), 'far');
+      frameGroup = this.frameWith(shadow, 0, undefined, undefined, far);
     }
     const clearValue = this.clearValue(input.clear);
     if (input.mirrored) {
       const { width, height, here, beyond } = input.mirrored;
-      const shadow = input.shadowSize > 0 ? this.shadows(input.shadowSize).texture : this.noShadow;
       const [, twoSides, ...onSide] = this.scenePipelines.get(1)!;
       const [, bentTwoSides] = this.bentPipelines.get(1) ?? [];
       const mirrored = (role: 'mirror' | 'beyond', which: number, numbers: Float32Array<ArrayBuffer>): Target => {
@@ -783,7 +800,7 @@ export class WebGpuBackend implements Backend {
         upsideDown.end();
         return to;
       };
-      frameGroup = this.frameWith(shadow, 0, mirrored('mirror', 1, here), beyond && mirrored('beyond', 2, beyond));
+      frameGroup = this.frameWith(shadow, 0, mirrored('mirror', 1, here), beyond && mirrored('beyond', 2, beyond), far);
     }
     const pass = encoder.beginRenderPass({
       colorAttachments: [

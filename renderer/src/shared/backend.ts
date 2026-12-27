@@ -25,12 +25,12 @@ export interface ScenePassDraw {
   seen: { here: boolean; sun: boolean; mirror: boolean };
 }
 
-/** What of a scene is drawn: what the sun sees, what is here, the same in a wet ground, or what is on the other side of that. */
-export type Part3D = 'sun' | 'here' | 'mirror' | 'beyond';
+/** What of a scene is drawn: what the sun sees, how far away it is from the camera, what is here, the same in a wet ground, or what is on the other side of that. */
+export type Part3D = 'sun' | 'far' | 'here' | 'mirror' | 'beyond';
 
 export const drawnIn = (part: Part3D, d: ScenePassDraw): boolean => {
   if (part === 'beyond') return d.beyond && d.seen.mirror;
-  return !d.beyond && d.seen[part] && (part !== 'sun' || d.casts);
+  return !d.beyond && d.seen[part === 'far' ? 'here' : part] && ((part !== 'sun' && part !== 'far') || d.casts);
 };
 
 /** A picture of the scene upside down, which the wet ground shows: the first is of what is here, the second of the other side. */
@@ -64,6 +64,8 @@ export interface ScenePassInput {
   antialias: boolean;
   /** Pixels on a side of the picture that the sun takes; 0 = no shadows. */
   shadowSize: number;
+  /** Frame uniforms for a picture of how far away everything is, which is taken before the scene. Nothing where nobody asks for it. */
+  far: Float32Array<ArrayBuffer> | undefined;
   /** Drawn before the scene. Nothing where no ground mirrors. */
   mirrored: Mirrored | undefined;
   rect: NdcRect;

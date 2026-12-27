@@ -158,7 +158,7 @@ test('wet ground: the scene is seen from below it, upside down, in another size,
   const u = uniforms(headerOf({ wet, snapPrecision: 1, colorBits: 5, shadowStrength: 0.5, shadowDistance: 20, shadowSize: 512, flags: Scene3DFlags.Lighting }));
   packWet(u, 2, true);
   assert.deepEqual(
-    [...u.subarray(180, 192)].map((x) => x + 0),
+    [...u.subarray(276, 288)].map((x) => x + 0),
     [0.5, 0.75, 0.25, 0.5, 0, 0, 2, 1, 0, 0, 10, 0],
   );
   const m = new Float32Array(u.length);
@@ -167,8 +167,8 @@ test('wet ground: the scene is seen from below it, upside down, in another size,
   const seen = (v: Float32Array, y: number): number => (v[5] ?? 0) * y + (v[13] ?? 0);
   near(seen(m, 2.5), seen(u, -1.5));
   near(seen(m, 0.5), seen(u, 0.5));
-  assert.deepEqual([m[52], m[54], m[57], m[58], m[185]], [0, 0, 160, 120, 1]);
-  assert.deepEqual([...m.subarray(60, 180)], [...u.subarray(60, 180)], 'lamps and shadows stay where they are');
+  assert.deepEqual([m[52], m[54], m[57], m[58], m[281]], [0, 0, 160, 120, 1]);
+  assert.deepEqual([...m.subarray(60, 276)], [...u.subarray(60, 276)], 'lamps and shadows stay where they are');
   packMirrored(u, m, 0.5, { width: 160, height: 120 }, true);
   assert.equal(m[60], 0, 'the other side does not stand in the shadows of this one');
 });

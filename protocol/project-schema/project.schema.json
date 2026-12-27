@@ -1407,7 +1407,7 @@
         "Light": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The sun of a 3D scene (of several, the one with the lowest ID shines), or a lamp. The eight lamps nearest to the camera shine in 3D, and up to 256 in 2D.",
+          "description": "The sun of a 3D scene (of several, the one with the lowest ID shines), or a lamp. The sixteen lamps nearest to the camera shine in 3D, and up to 256 in 2D.",
           "properties": {
             "kind": {
               "enum": ["sun", "lamp"],

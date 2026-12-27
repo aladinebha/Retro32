@@ -63,6 +63,13 @@ interface Target {
 }
 
 /** What a target is for. Two passes that are drawn one after the other share one; a picture that is read while another is written does not. */
+interface DepthPicture {
+  fbo: WebGLFramebuffer;
+  depth: WebGLTexture;
+  width: number;
+  height: number;
+}
+
 type Role = 'pass' | 'scene' | 'many' | 'mirror' | 'beyond' | 'picture' | 'other' | 'glow' | 'blur';
 
 const MAX_CACHED_TARGETS = 4;
@@ -129,7 +136,8 @@ export class WebGl2Backend implements Backend {
   /** For textures: hard and laid once, hard and repeated, filtered and laid once, filtered and repeated. */
   private samplers: WebGLSampler[];
   private linear: WebGLSampler;
-  private shadowMap: { fbo: WebGLFramebuffer; depth: WebGLTexture; size: number } | undefined;
+  private shadowMap: DepthPicture | undefined;
+  private farMap: DepthPicture | undefined;
   private noShadow: WebGLTexture;
   private picture: Picture | undefined;
   /** Which of the two targets of a frame has the picture so far. */
@@ -206,6 +214,7 @@ export class WebGl2Backend implements Backend {
       [this.sceneProg, 'uMirror', 3],
       [this.sceneProg, 'uBeyond', 4],
       [this.sceneProg, 'uGlow', 5],
+      [this.sceneProg, 'uFar', 6],
       [this.shadowProg, 'uTex', 0],
       [this.boardProg, 'uTex', 0],
       [this.compositeProg, 'uSrc', 0],
@@ -283,7 +292,7 @@ export class WebGl2Backend implements Backend {
     this.samplers = [sampler(false, false, false), sampler(false, true, false), sampler(true, false, true), sampler(true, true, true)];
     this.linear = sampler(true, false, false);
     // A shader that asks for shadows must be given a picture of them, also when there are none.
-    this.noShadow = this.depthTexture(1);
+    this.noShadow = this.depthTexture(1, 1, true);
 
     this.black = this.uploadTexture({ width: 1, height: 1, data: new Uint8Array(4) }, false, false);
     this.white = { texture: this.uploadTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, false, false), repeat: false };
@@ -304,6 +313,7 @@ export class WebGl2Backend implements Backend {
         ['uMirror', 3],
         ['uBeyond', 4],
         ['uGlow', 5],
+        ['uFar', 6],
       ] as const)
         gl.uniform1i(gl.getUniformLocation(p, name), unit);
       return p;
@@ -355,16 +365,17 @@ export class WebGl2Backend implements Backend {
     return tex;
   }
 
-  private depthTexture(size: number): WebGLTexture {
+  private depthTexture(width: number, height: number, compared: boolean): WebGLTexture {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0);
     const depth = must(gl.createTexture(), 'texture');
     gl.bindTexture(gl.TEXTURE_2D, depth);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, compared ? gl.LINEAR : gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, compared ? gl.LINEAR : gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (!compared) return depth;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
     return depth;
@@ -426,20 +437,23 @@ export class WebGl2Backend implements Backend {
   }
 
   /** A place for the shadows, as large as they are to be. There is one, and it is made anew when the size changes. */
-  private shadows(size: number): { fbo: WebGLFramebuffer; depth: WebGLTexture; size: number } {
-    if (this.shadowMap?.size === size) return this.shadowMap;
+  private shadows(size: number): DepthPicture {
+    if (this.shadowMap?.width !== size) this.shadowMap = this.depthPicture(this.shadowMap, size, size, true);
+    return this.shadowMap;
+  }
+
+  private depthPicture(old: DepthPicture | undefined, width: number, height: number, compared: boolean): DepthPicture {
     const gl = this.gl;
-    if (this.shadowMap) {
-      gl.deleteFramebuffer(this.shadowMap.fbo);
-      gl.deleteTexture(this.shadowMap.depth);
+    if (old) {
+      gl.deleteFramebuffer(old.fbo);
+      gl.deleteTexture(old.depth);
     }
-    const depth = this.depthTexture(size);
+    const depth = this.depthTexture(width, height, compared);
     const fbo = must(gl.createFramebuffer(), 'framebuffer');
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('WebGL2: incomplete framebuffer for shadows');
-    this.shadowMap = { fbo, depth, size };
-    return this.shadowMap;
+    return { fbo, depth, width, height };
   }
 
   /**
@@ -657,12 +671,19 @@ export class WebGl2Backend implements Backend {
     if (input.shadowSize > 0) {
       const map = this.shadows(input.shadowSize);
       this.source(1, this.noShadow, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, map.fbo);
-      gl.viewport(0, 0, map.size, map.size);
-      gl.clearDepth(1);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawMeshes(input, 'sun');
+      this.drawDepth(map, input, 'sun');
       shadow = map.depth;
+    }
+    this.source(6, this.black, null);
+    if (input.far) {
+      if (this.farMap?.width !== input.width || this.farMap.height !== input.height)
+        this.farMap = this.depthPicture(this.farMap, input.width, input.height, false);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.far);
+      this.drawDepth(this.farMap, input, 'far');
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
+      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.frameUniforms);
+      this.source(6, this.farMap.depth, null);
     }
     if (input.mirrored) {
       const { width, height, here, beyond } = input.mirrored;
@@ -681,7 +702,7 @@ export class WebGl2Backend implements Backend {
     this.drawMeshes(input, 'here');
     if (input.billboards) this.drawBillboards(input.billboards, input);
     gl.bindVertexArray(null);
-    for (const unit of [0, 3, 4, 5]) gl.bindSampler(unit, null);
+    for (const unit of [0, 3, 4, 5, 6]) gl.bindSampler(unit, null);
     if (to !== t) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, to.fbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.fbo);
@@ -689,6 +710,15 @@ export class WebGl2Backend implements Backend {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     }
     this.composite(t, input.rect);
+  }
+
+  private drawDepth(to: DepthPicture, input: ScenePassInput, part: 'sun' | 'far'): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
+    gl.viewport(0, 0, to.width, to.height);
+    gl.clearDepth(1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    this.drawMeshes(input, part);
   }
 
   private drawMirrored(role: 'mirror' | 'beyond', width: number, height: number, uniforms: Float32Array<ArrayBuffer>, input: ScenePassInput): Target {
@@ -705,9 +735,9 @@ export class WebGl2Backend implements Backend {
 
   private drawMeshes(input: ScenePassInput, part: Part3D, bothSides = part === 'sun'): void {
     const gl = this.gl;
-    const forSun = part === 'sun';
-    const stiff = forSun ? this.shadowProg : this.sceneProg;
-    const bent = this.bent && (forSun ? this.bent.shadow : this.bent.scene);
+    const depth = part === 'sun' || part === 'far';
+    const stiff = depth ? this.shadowProg : this.sceneProg;
+    const bent = this.bent && (depth ? this.bent.shadow : this.bent.scene);
     let used: WebGLProgram | undefined;
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
     input.draws.forEach((d, i) => {
@@ -724,7 +754,7 @@ export class WebGl2Backend implements Backend {
       const filtered = input.smooth && tex !== this.white;
       const sampler = this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null;
       const shines = (d.glowHandle && this.textures.get(d.glowHandle)?.texture) || this.black;
-      if (!forSun) this.source(5, shines, sampler);
+      if (!depth) this.source(5, shines, sampler);
       this.source(0, tex.texture, sampler);
       gl.bindVertexArray(mesh.vao);
       gl.drawElements(gl.TRIANGLES, mesh.indexCount, mesh.indexType, 0);

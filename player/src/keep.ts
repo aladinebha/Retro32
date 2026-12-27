@@ -13,12 +13,17 @@ export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** `refused`: the browser keeps nothing for this page. `full`: there was no room for the last thing. */
 export type KeepTrouble = 'refused' | 'full';
 
+export const PICTURES = ['light', 'full', 'top'] as const;
+export type Picture = (typeof PICTURES)[number];
+
 /** What the player has set. */
 export interface Wishes {
   /** 0 to 1. */
   volume?: number;
   /** Groups of sounds that are to be less loud, 0 to 1. */
   levels?: Record<string, number>;
+  /** How much is drawn for the eye alone; without it the page chooses by the device. */
+  picture?: Picture;
   /** The language of the game, as its id. */
   language?: string;
 }
@@ -116,9 +121,11 @@ export class Keep {
     } catch {
       return {};
     }
-    const { volume, levels, language } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
+    const { volume, levels, language, picture } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
     const wishes: Wishes = {};
     if (isPart(volume)) wishes.volume = volume;
+    const known = PICTURES.find((p) => p === picture);
+    if (known) wishes.picture = known;
     if (typeof levels === 'object' && levels !== null) wishes.levels = Object.fromEntries(Object.entries(levels).filter(([, v]) => isPart(v)));
     if (typeof language === 'string') wishes.language = language;
     return wishes;

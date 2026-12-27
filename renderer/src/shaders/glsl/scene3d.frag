@@ -10,6 +10,7 @@ uniform highp sampler2DShadow uShadow;
 uniform sampler2D uGlow;
 uniform sampler2D uMirror;
 uniform sampler2D uBeyond;
+uniform highp sampler2D uFar;
 in vec3 vUvw;
 in vec3 vLit;
 in vec3 vSun;
@@ -29,6 +30,24 @@ float bayer4(ivec2 p) {
   return (m[i] + 0.5) / 16.0;
 }
 
+// The pixel, counted from the top left as WebGPU does, so that both backends have the same patterns.
+ivec2 pixel() {
+  return ivec2(int(gl_FragCoord.x), int(style2.z) - 1 - int(gl_FragCoord.y));
+}
+
+// How much of the sun gets through the air between the eye and here: a few looks at its picture, not at the same places in neighbouring pixels.
+float sunBetween(vec3 way, float far) {
+  float reach = min(far, fogParams.z);
+  float open = 0.0;
+  float first = fract(52.9829189 * fract(dot(vec2(pixel()), vec2(0.06711056, 0.00583715))));
+  for (int i = 0; i < 16; i++) {
+    vec4 at = shadowMat * vec4(eye.xyz + way * (reach * (float(i) + first) / 16.0), 1.0);
+    bool inside = max(abs(at.x), abs(at.y)) < 1.0 && at.z < 1.0;
+    open += inside ? textureLod(uShadow, vec3(at.xy * 0.5 + 0.5, at.z), 0.0) : 1.0;
+  }
+  return open / 16.0;
+}
+
 // How much of the sun arrives here: 1 all of it. Outside of the picture that the sun has taken there is no shadow, and it fades towards its edge.
 float sunHere() {
   if (shadow.x < 0.5) return 1.0;
@@ -44,11 +63,6 @@ float sunHere() {
     free = step(0.5, texture(uShadow, at));
   }
   return 1.0 - (1.0 - free) * shadow.y * (1.0 - smoothstep(0.8, 1.0, far));
-}
-
-// The pixel, counted from the top left as WebGPU does, so that both backends have the same patterns.
-ivec2 pixel() {
-  return ivec2(int(gl_FragCoord.x), int(style2.z) - 1 - int(gl_FragCoord.y));
 }
 
 float scatter(ivec2 p) {
@@ -129,6 +143,28 @@ vec3 spark(vec3 n, vec3 v, vec3 l, float dull, vec3 own) {
   return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
 }
 
+// How much of the light from all around reaches a place. What stands close to it takes some away: it is looked for in a picture of how far away everything is.
+float openHere(vec3 n) {
+  if (lightDir.w < 0.5) return 1.0;
+  float far = -(view * vec4(vWorld, 1.0)).z;
+  float reach = clamp(far * 0.06, 0.5, 5.0);
+  float turn = 6.2832 * fract(52.9829189 * fract(dot(vec2(pixel()), vec2(0.06711056, 0.00583715))));
+  vec3 a = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+  vec3 b = cross(n, a);
+  float closed = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float k = (float(i) + 0.5) / 12.0;
+    float w = float(i) * 2.39996 + turn;
+    vec3 to = (a * cos(w) + b * sin(w)) * sqrt(k) + n * sqrt(1.0 - k);
+    vec4 at = proj * view * vec4(vWorld + to * reach * (0.2 + 0.8 * fract(k * 7.0 + 0.3)), 1.0);
+    vec2 uv = at.xy / at.w * 0.5 + 0.5;
+    if (at.w <= 0.0 || min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) >= 1.0) continue;
+    float gap = at.w - proj[3].z / (texelFetch(uFar, ivec2(uv * style2.yz), 0).r + proj[2].z);
+    if (gap > 0.02 + far * 0.004) closed += 1.0 - smoothstep(reach, reach * 2.0, gap);
+  }
+  return 1.0 - closed / 12.0;
+}
+
 // All the light on a surface with depth and gloss: what it scatters in its own colour, and what it throws back.
 vec3 surface(vec3 own, vec3 n, float bright, float sunny) {
   vec3 v = normalize(eye.xyz - vWorld);
@@ -137,7 +173,8 @@ vec3 surface(vec3 own, vec3 n, float bright, float sunny) {
   float dull = 1.0 - gloss;
   vec3 back = mix(vec3(0.04), own, vSkin.z);
   vec3 soft = own * (1.0 - vSkin.z * 0.85);
-  vec3 sum = soft * (shade(n) + lampLight(vWorld, n)) + lightColor.rgb * sunny * (soft * max(dot(n, lightDir.xyz), 0.0) + (gloss > 0.0 ? spark(n, v, lightDir.xyz, dull, back) : vec3(0.0)));
+  float open = openHere(n);
+  vec3 sum = soft * (shade(n) * open + lampLight(vWorld, n) * (0.4 + 0.6 * open)) + lightColor.rgb * sunny * (soft * max(dot(n, lightDir.xyz), 0.0) + (gloss > 0.0 ? spark(n, v, lightDir.xyz, dull, back) : vec3(0.0)));
   if (gloss <= 0.0) return sum;
   int count = int(shadow2.z);
   for (int i = 0; i < count; i++) {
@@ -152,7 +189,7 @@ vec3 surface(vec3 own, vec3 n, float bright, float sunny) {
   }
   // The sky and the ground in it, more of them where it is seen aslant.
   float edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
-  return sum + shade(reflect(-v, n)) * (back + (max(vec3(gloss), back) - back) * edge) * gloss * bright * 1.6;
+  return sum + shade(reflect(-v, n)) * (back + (max(vec3(gloss), back) - back) * edge) * gloss * bright * 1.6 * open;
 }
 
 // What the air shows of the light between the eye and here: lamps with a glow around them, and a brighter side towards the sun.
@@ -161,6 +198,11 @@ vec3 air() {
   float far = length(to);
   vec3 way = to / max(far, 1e-4);
   vec3 sum = lightColor.rgb * pow(max(dot(way, lightDir.xyz), 0.0), 6.0) * (1.0 - exp(-far * 0.008)) * 0.6;
+  if (fogParams.w > 0.5 && shadow.x > 0.5) {
+    float open = sunBetween(way, far);
+    float side = 0.12 + 0.88 * pow(max(dot(way, lightDir.xyz), 0.0), 3.0);
+    sum = sum * mix(0.35, 1.0, open) + lightColor.rgb * open * side * (1.0 - exp(-min(far, fogParams.z) * 0.022)) * 0.55;
+  }
   int count = int(shadow2.z);
   for (int i = 0; i < count; i++) {
     vec4 place = lamps[i * 3];

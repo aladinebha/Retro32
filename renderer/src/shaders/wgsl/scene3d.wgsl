@@ -13,7 +13,7 @@ struct Frame {
   shadow: vec4f,  // on, strength, soft, how far a side is moved towards where it looks
   shadow2: vec4f, // how much nearer it counts, a pixel of the shadow picture, lamps, how much the air shows
   shadowMat: mat4x4f,
-  lamps: array<vec4f, 24>,
+  lamps: array<vec4f, 48>,
   wet: vec4f,     // height, strength, puddles, streaks
   wet2: vec4f,    // ripples, whether this is a mirrored picture, seconds, whether the other side has a picture
   eye: vec4f,
@@ -32,6 +32,7 @@ struct Draw {
 @group(0) @binding(3) var mirrorTex: texture_2d<f32>;
 @group(0) @binding(4) var beyondTex: texture_2d<f32>;
 @group(0) @binding(5) var mirrorSampler: sampler;
+@group(0) @binding(6) var farTex: texture_depth_2d;
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var texSampler: sampler;
 @group(1) @binding(2) var glowTex: texture_2d<f32>;
@@ -186,6 +187,22 @@ fn free(uv: vec2f, depth: f32) -> f32 {
   return textureSampleCompareLevel(shadowTex, shadowSampler, uv, depth);
 }
 
+// How much of the sun gets through the air between the eye and here: a few looks at its picture, not at the same places in neighbouring pixels.
+fn sunBetween(way: vec3f, far: f32, pixel: vec2f) -> f32 {
+  let reach = min(far, frame.fogParams.z);
+  var open = 0.0;
+  let first = fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715))));
+  for (var i = 0; i < 16; i++) {
+    let at = frame.shadowMat * vec4f(frame.eye.xyz + way * (reach * (f32(i) + first) / 16.0), 1.0);
+    if (max(abs(at.x), abs(at.y)) < 1.0 && at.z < 1.0) {
+      open += free(vec2f(at.x * 0.5 + 0.5, 0.5 - at.y * 0.5), at.z);
+    } else {
+      open += 1.0;
+    }
+  }
+  return open / 16.0;
+}
+
 // How much of the sun arrives here: 1 all of it. Outside of the picture that the sun has taken there is no shadow, and it fades towards its edge.
 fn sunHere(at: vec3f) -> f32 {
   if (frame.shadow.x < 0.5) {
@@ -303,15 +320,43 @@ fn spark(n: vec3f, v: vec3f, l: vec3f, dull: f32, own: vec3f) -> vec3f {
   return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
 }
 
+// How much of the light from all around reaches a place. What stands close to it takes some away: it is looked for in a picture of how far away everything is.
+fn openHere(n: vec3f, world: vec3f, pixel: vec2f) -> f32 {
+  if (frame.lightDir.w < 0.5) {
+    return 1.0;
+  }
+  let far = -(frame.view * vec4f(world, 1.0)).z;
+  let reach = clamp(far * 0.06, 0.5, 5.0);
+  let turn = 6.2832 * fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715))));
+  let a = normalize(select(cross(n, vec3f(1.0, 0.0, 0.0)), cross(n, vec3f(0.0, 1.0, 0.0)), abs(n.y) < 0.9));
+  let b = cross(n, a);
+  var closed = 0.0;
+  for (var i = 0; i < 12; i++) {
+    let k = (f32(i) + 0.5) / 12.0;
+    let w = f32(i) * 2.39996 + turn;
+    let to = (a * cos(w) + b * sin(w)) * sqrt(k) + n * sqrt(1.0 - k);
+    let at = frame.proj * frame.view * vec4f(world + to * reach * (0.2 + 0.8 * fract(k * 7.0 + 0.3)), 1.0);
+    let uv = vec2f(at.x / at.w * 0.5 + 0.5, 0.5 - at.y / at.w * 0.5);
+    if (at.w <= 0.0 || min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) >= 1.0) {
+      continue;
+    }
+    let gap = at.w - frame.proj[3].z / (textureLoad(farTex, vec2i(uv * frame.style2.yz), 0) + frame.proj[2].z);
+    if (gap > 0.02 + far * 0.004) {
+      closed += 1.0 - smoothstep(reach, reach * 2.0, gap);
+    }
+  }
+  return 1.0 - closed / 12.0;
+}
+
 // All the light on a surface with depth and gloss: what it scatters in its own colour, and what it throws back.
-fn surface(own: vec3f, n: vec3f, bright: f32, sunny: f32, world: vec3f, skin: vec4f) -> vec3f {
+fn surface(own: vec3f, n: vec3f, bright: f32, sunny: f32, world: vec3f, skin: vec4f, open: f32) -> vec3f {
   let v = normalize(frame.eye.xyz - world);
   let wetness = frame.wet.y * 0.3 * clamp(n.y * 0.5 + 0.7, 0.0, 1.0);
   let gloss = clamp(skin.y * mix(0.7, 1.1, bright) + select(0.0, wetness, skin.y > 0.0), 0.0, 0.92);
   let dull = 1.0 - gloss;
   let back = mix(vec3f(0.04), own, skin.z);
   let soft = own * (1.0 - skin.z * 0.85);
-  var sum = soft * (shade(n) + lampLight(world, n)) + frame.lightColor.rgb * sunny * (soft * max(dot(n, frame.lightDir.xyz), 0.0) + select(vec3f(0.0), spark(n, v, frame.lightDir.xyz, dull, back), gloss > 0.0));
+  var sum = soft * (shade(n) * open + lampLight(world, n) * (0.4 + 0.6 * open)) + frame.lightColor.rgb * sunny * (soft * max(dot(n, frame.lightDir.xyz), 0.0) + select(vec3f(0.0), spark(n, v, frame.lightDir.xyz, dull, back), gloss > 0.0));
   if (gloss <= 0.0) {
     return sum;
   }
@@ -333,15 +378,20 @@ fn surface(own: vec3f, n: vec3f, bright: f32, sunny: f32, world: vec3f, skin: ve
   }
   // The sky and the ground in it, more of them where it is seen aslant.
   let edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
-  return sum + shade(reflect(-v, n)) * (back + (max(vec3f(gloss), back) - back) * edge) * gloss * bright * 1.6;
+  return sum + shade(reflect(-v, n)) * (back + (max(vec3f(gloss), back) - back) * edge) * gloss * bright * 1.6 * open;
 }
 
 // What the air shows of the light between the eye and here: lamps with a glow around them, and a brighter side towards the sun.
-fn air(world: vec3f) -> vec3f {
+fn air(world: vec3f, pixel: vec2f) -> vec3f {
   let to = world - frame.eye.xyz;
   let far = length(to);
   let way = to / max(far, 1e-4);
   var sum = frame.lightColor.rgb * pow(max(dot(way, frame.lightDir.xyz), 0.0), 6.0) * (1.0 - exp(-far * 0.008)) * 0.6;
+  if (frame.fogParams.w > 0.5 && frame.shadow.x > 0.5) {
+    let open = sunBetween(way, far, pixel);
+    let side = 0.12 + 0.88 * pow(max(dot(way, frame.lightDir.xyz), 0.0), 3.0);
+    sum = sum * mix(0.35, 1.0, open) + frame.lightColor.rgb * open * side * (1.0 - exp(-min(far, frame.fogParams.z) * 0.022)) * 0.55;
+  }
   let count = i32(frame.shadow2.z);
   for (var i = 0; i < count; i++) {
     let place = frame.lamps[i * 3];
@@ -381,7 +431,7 @@ fn fs(i: VsOut) -> @location(0) vec4f {
       if (i.skin.x > 0.0) {
         n = rough(n, uv, bright, vec2f(textureDimensions(tex)), ux, uy, px, py, i.skin.x);
       }
-      lit = surface(t.rgb * i.color.rgb, n, bright, sunHere(i.shadow), i.world, i.skin);
+      lit = surface(t.rgb * i.color.rgb, n, bright, sunHere(i.shadow), i.world, i.skin, openHere(n, i.world, floor(i.pos.xy)));
       worked = true;
     } else {
       let sun = max(dot(n, frame.lightDir.xyz), 0.0);
@@ -391,7 +441,7 @@ fn fs(i: VsOut) -> @location(0) vec4f {
   var c = wetted(select(t.rgb * lit, lit, worked), t.rgb, a, i) + glow;
   c = mix(c, frame.fogColor.rgb, clamp(i.fog, 0.0, 1.0));
   if (frame.shadow2.w > 0.0 && frame.wet2.y < 0.5) {
-    c += air(i.world);
+    c += air(i.world, floor(i.pos.xy));
   }
   let bits = frame.style.z;
   if (bits > 0.5) {
@@ -405,7 +455,7 @@ fn fs(i: VsOut) -> @location(0) vec4f {
   return vec4f(c, 1.0);
 }
 
-// The picture that the sun takes: only how far away everything is.
+// The picture that the sun takes, and the one that the camera takes beforehand: only how far away everything is.
 struct SeenOut {
   @builtin(position) pos: vec4f,
   @location(0) uv: vec2f,
@@ -415,7 +465,7 @@ struct SeenOut {
 @vertex
 fn seen(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> SeenOut {
   var o: SeenOut;
-  o.pos = vec4f((frame.shadowMat * blown(draw.model * vec4f(position, 1.0), position.y * length(draw.model[1].xyz))).xyz, 1.0);
+  o.pos = frame.shadowMat * blown(draw.model * vec4f(position, 1.0), position.y * length(draw.model[1].xyz));
   o.uv = laidOn(position, normal, uv);
   o.alpha = vcolor.a * draw.tint.a;
   return o;
@@ -431,7 +481,7 @@ fn bentSeen(
   @location(5) weights: vec4f,
 ) -> SeenOut {
   var o: SeenOut;
-  o.pos = vec4f((frame.shadowMat * vec4f(vec4f(position, 1.0) * bend(which, weights), 1.0)).xyz, 1.0);
+  o.pos = frame.shadowMat * vec4f(vec4f(position, 1.0) * bend(which, weights), 1.0);
   o.uv = uv;
   o.alpha = vcolor.a * draw.tint.a;
   return o;

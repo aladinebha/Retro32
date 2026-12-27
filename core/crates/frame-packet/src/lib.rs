@@ -34,7 +34,7 @@ pub const FINISH_HEADER_SIZE: usize = 48;
 pub const MAX_PASSES: usize = 64;
 pub const MAX_TARGET_DIMENSION: u16 = 4096;
 /// Lights of one 3D pass besides the sun: a shader has a fixed number of places for them.
-pub const MAX_LIGHTS_3D: usize = 8;
+pub const MAX_LIGHTS_3D: usize = 16;
 /// Lights of one 2D light pass.
 pub const MAX_LIGHTS_2D: usize = 256;
 pub const MAX_PALETTE: usize = 32;

@@ -190,7 +190,7 @@ fn particles_have_a_limit_for_each_emitter_and_for_all() {
 }
 
 #[test]
-fn a_picture_has_the_eight_lamps_that_are_nearest() {
+fn a_picture_has_the_sixteen_lamps_that_are_nearest() {
     let lamps: Vec<String> = (1..=20)
         .map(|i| {
             format!(
@@ -203,7 +203,7 @@ fn a_picture_has_the_eight_lamps_that_are_nearest() {
     let bytes = e.build_packet(1.0).unwrap();
     let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
     let payload = word(32 + 24) as usize;
-    assert_eq!(word(payload + 192), 8);
+    assert_eq!(word(payload + 192), 16);
 }
 
 #[test]

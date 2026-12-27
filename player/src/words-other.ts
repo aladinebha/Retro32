@@ -13,6 +13,7 @@ const FRENCH: PageWords = {
     newGame: 'Nouvelle partie',
     keys: 'Touches',
     sound: 'Son',
+    picture: 'Image',
     language: 'Langue',
     full: 'Plein écran',
     notFull: 'Quitter le plein écran',
@@ -29,6 +30,7 @@ const FRENCH: PageWords = {
     copied: 'Copié',
     away: 'Le navigateur a perdu l’image et la récupère…',
   },
+  picture: { light: 'Légère, pour les téléphones', full: 'Normale', top: 'Maximale, pour une carte graphique puissante' },
   loudness: { Music: 'Musique', Effects: 'Effets', Voices: 'Voix', Surroundings: 'Ambiance' },
   ask: {
     newGame: {
@@ -123,6 +125,7 @@ const GERMAN: PageWords = {
     newGame: 'Neues Spiel',
     keys: 'Tasten',
     sound: 'Ton',
+    picture: 'Bild',
     language: 'Sprache',
     full: 'Vollbild',
     notFull: 'Vollbild verlassen',
@@ -139,6 +142,7 @@ const GERMAN: PageWords = {
     copied: 'Kopiert',
     away: 'Der Browser hat das Bild verloren und holt es zurück …',
   },
+  picture: { light: 'Leicht, für Handys', full: 'Normal', top: 'Beste, für eine starke Grafikkarte' },
   loudness: { Music: 'Musik', Effects: 'Geräusche', Voices: 'Stimmen', Surroundings: 'Umgebung' },
   ask: {
     newGame: {
@@ -236,6 +240,7 @@ const SPANISH: PageWords = {
     newGame: 'Partida nueva',
     keys: 'Teclas',
     sound: 'Sonido',
+    picture: 'Imagen',
     language: 'Idioma',
     full: 'Pantalla completa',
     notFull: 'Salir de pantalla completa',
@@ -252,6 +257,7 @@ const SPANISH: PageWords = {
     copied: 'Copiado',
     away: 'El navegador ha perdido la imagen y la está recuperando…',
   },
+  picture: { light: 'Ligera, para móviles', full: 'Normal', top: 'Máxima, para una tarjeta gráfica potente' },
   loudness: { Music: 'Música', Effects: 'Efectos', Voices: 'Voces', Surroundings: 'Ambiente' },
   ask: {
     newGame: {
@@ -346,6 +352,7 @@ const ITALIAN: PageWords = {
     newGame: 'Nuova partita',
     keys: 'Tasti',
     sound: 'Audio',
+    picture: 'Immagine',
     language: 'Lingua',
     full: 'Schermo intero',
     notFull: 'Esci da schermo intero',
@@ -362,6 +369,7 @@ const ITALIAN: PageWords = {
     copied: 'Copiato',
     away: 'Il browser ha perso l’immagine e la sta recuperando…',
   },
+  picture: { light: 'Leggera, per telefoni', full: 'Normale', top: 'Massima, per una scheda grafica potente' },
   loudness: { Music: 'Musica', Effects: 'Effetti', Voices: 'Voci', Surroundings: 'Ambiente' },
   ask: {
     newGame: {
@@ -451,6 +459,7 @@ const PORTUGUESE: PageWords = {
     newGame: 'Novo jogo',
     keys: 'Teclas',
     sound: 'Som',
+    picture: 'Imagem',
     language: 'Idioma',
     full: 'Ecrã inteiro',
     notFull: 'Sair do ecrã inteiro',
@@ -467,6 +476,7 @@ const PORTUGUESE: PageWords = {
     copied: 'Copiado',
     away: 'O navegador perdeu a imagem e está a recuperá-la…',
   },
+  picture: { light: 'Leve, para telemóveis', full: 'Normal', top: 'Máxima, para uma placa gráfica potente' },
   loudness: { Music: 'Música', Effects: 'Efeitos', Voices: 'Vozes', Surroundings: 'Ambiente' },
   ask: {
     newGame: {

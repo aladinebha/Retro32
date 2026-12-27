@@ -16,7 +16,7 @@
  * exceptions: a call returns `{ ok: false, failure }` and the page stays
  * usable (for the logs, say) until it is closed.
  */
-import { Renderer } from '@retro32/renderer';
+import { QUALITY, Renderer } from '@retro32/renderer';
 import { GameScreen, type PointerSample, type ProjectFile, parseProject, SceneMap, type StepInput } from '@retro32/runtime';
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
@@ -281,6 +281,8 @@ async function screenshot(): Promise<Outcome<{ width: number; height: number; pn
       make: Renderer.create,
       onWarning: (m) => console.warn(`retro32: ${m}`),
     });
+    // It is one picture to look at, so it may take its time.
+    screen.quality = QUALITY.top;
     if (shown !== s) {
       // What the picture shows is found by drawing it; which scene the game is in does not matter for that.
       await screen.show(artOf(s.id, s.project, new SceneMap(s.project)));

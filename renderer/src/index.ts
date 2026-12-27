@@ -2,6 +2,7 @@ export {
   type BackendPreference,
   type Diagnostics,
   type FrameStats,
+  QUALITY,
   type Quality,
   Renderer,
   type RendererOptions,

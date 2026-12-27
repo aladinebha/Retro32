@@ -9,7 +9,7 @@
  */
 
 import { withTexts } from '@retro32/protocol/texts';
-import { Renderer } from '@retro32/renderer';
+import { QUALITY, Renderer } from '@retro32/renderer';
 import {
   attachFingers,
   browserGamepads,
@@ -33,7 +33,7 @@ import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { button, byId, h, icon } from './dom.ts';
 import { FilesBeside, FilesInside, FileTrouble, type GameFiles } from './files.ts';
 import { FILES, type GameInfo, scriptFile } from './info.ts';
-import { Keep } from './keep.ts';
+import { Keep, PICTURES, type Picture } from './keep.ts';
 import { keyLines } from './keys.ts';
 import { chooseLanguage, type GameLanguage, type LanguageFile, ownName } from './language.ts';
 import { ENGLISH, LOUDNESS, type PageWords, type Problem, playedFor } from './words.ts';
@@ -172,7 +172,11 @@ function showKeys(back: () => void): void {
 /** Half way on the slider is half as loud for the ear, which is less than half for the loudspeaker. */
 const loudnessOf = (place: number): number => place * place;
 
+/** A phone draws less, so that it stays cool and quick; whoever plays may ask for something else. */
+const pictureNow = (): Picture => keep.wishes.picture ?? (isTouch() ? 'light' : 'full');
+
 function applyWishes(): void {
+  screen.quality = QUALITY[pictureNow()];
   sound.volume = loudnessOf(keep.wishes.volume ?? 1);
   const levels = keep.wishes.levels ?? {};
   sound.levels = Object.fromEntries(LOUDNESS.flatMap(({ name, groups }) => groups.map((g) => [g, loudnessOf(levels[name] ?? 1)])));
@@ -186,6 +190,17 @@ function slider(name: string, value: number, onChange: (value: number) => void):
     applyWishes();
   });
   return h('label', '', h('span', '', name), input);
+}
+
+function showPicture(back: () => void): void {
+  const now = pictureNow();
+  const one = (picture: Picture): HTMLElement =>
+    button(lang.picture[picture], picture === now ? 'first' : 'second', () => {
+      keep.setWishes({ picture });
+      applyWishes();
+      back();
+    });
+  showOver([h('h2', '', lang.words.picture), h('div', 'column', ...PICTURES.map(one))], back);
 }
 
 function showSound(back: () => void): void {
@@ -278,7 +293,7 @@ function languageButton({ id }: GameLanguage): HTMLElement {
 
 /** The small buttons that the title and the menu both have. */
 function tools(back: () => void, ...more: (HTMLElement | false)[]): HTMLElement {
-  const tool = (name: 'keys' | 'sound', show: (back: () => void) => void): HTMLButtonElement => {
+  const tool = (name: 'keys' | 'sound' | 'picture', show: (back: () => void) => void): HTMLButtonElement => {
     const element = button(lang.words[name], 'tool', () => show(back));
     element.prepend(icon(name));
     return element;
@@ -289,6 +304,8 @@ function tools(back: () => void, ...more: (HTMLElement | false)[]): HTMLElement 
     // Who plays with their fingers sees the stick and the buttons.
     !isTouch() && tool('keys', showKeys),
     groupsOf(parts.project).size > 0 && tool('sound', showSound),
+    // Only a game with light and shadows has something to leave out.
+    parts.text.includes('"Camera3D"') && tool('picture', showPicture),
     canBeFull() && fullButton(),
     ...more,
   );

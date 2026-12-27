@@ -271,9 +271,9 @@ test('3D uniform packing matches the documented block layout', () => {
   assert.deepEqual(Array.from(frame.subarray(36, 38)), [4, 20]);
   assert.equal(frame[35], 1, 'fog enabled');
   assert.equal(frame[43], 1, 'lighting enabled');
-  assert.deepEqual(frame.subarray(192, 195), frame.subarray(40, 43), 'the shade is the same from above and from below');
+  assert.deepEqual(frame.subarray(288, 291), frame.subarray(40, 43), 'the shade is the same from above and from below');
   packFrameUniforms({ ...h, ground: 0xff8000ff }, frame);
-  assert.deepEqual([frame[192], frame[193]], [1, 0]);
+  assert.deepEqual([frame[288], frame[289]], [1, 0]);
   assert.deepEqual(Array.from(frame.subarray(44, 47)), [-0, 1, -0], 'light vector points towards the light');
   assert.deepEqual(Array.from(frame.subarray(52, 60)), [1, 0.75, 5, 1, 1, 320, 240, 0]);
   const draws = new Float32Array(DRAW_UNIFORM_STRIDE / 4);

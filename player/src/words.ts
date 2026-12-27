@@ -24,12 +24,31 @@ interface Question extends Problem {
 }
 
 type Word =
-  | ('loading' | 'slow' | 'play' | 'goOn' | 'newGame' | 'keys' | 'sound' | 'language' | 'full' | 'notFull' | 'paused' | 'title' | 'back' | 'done' | 'menu')
+  | (
+      | 'loading'
+      | 'slow'
+      | 'play'
+      | 'goOn'
+      | 'newGame'
+      | 'keys'
+      | 'sound'
+      | 'picture'
+      | 'language'
+      | 'full'
+      | 'notFull'
+      | 'paused'
+      | 'title'
+      | 'back'
+      | 'done'
+      | 'menu'
+    )
   | ('saved' | 'everything' | 'again' | 'details' | 'copy' | 'copied' | 'away');
 
 export interface PageWords {
   words: Record<Word, string>;
   loudness: Record<(typeof LOUDNESS)[number]['name'], string>;
+  /** How much is drawn for the eye alone. */
+  picture: Record<'light' | 'full' | 'top', string>;
   /** What is asked before something is lost. */
   ask: Record<'newGame' | 'leave', Question>;
   /** What went wrong, why, and what a player can do about it. */
@@ -57,6 +76,7 @@ export const ENGLISH: PageWords = {
     newGame: 'New game',
     keys: 'Keys',
     sound: 'Sound',
+    picture: 'Picture',
     language: 'Language',
     full: 'Full screen',
     notFull: 'Leave full screen',
@@ -73,6 +93,7 @@ export const ENGLISH: PageWords = {
     copied: 'Copied',
     away: 'The browser has lost the picture and is getting it back…',
   },
+  picture: { light: 'Light, for phones', full: 'Normal', top: 'Top, for a strong graphics card' },
   loudness: { Music: 'Music', Effects: 'Effects', Voices: 'Voices', Surroundings: 'Surroundings' },
   ask: {
     newGame: {

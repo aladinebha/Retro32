@@ -65,7 +65,7 @@ void main() {
   vColor = vec4(aColor.rgb * tint.rgb, aColor.a * tint.a);
 #ifdef SHADOW
   vec4 seen = shadowMat * world;
-  gl_Position = vec4(seen.xy, seen.z * 2.0 - 1.0, 1.0);
+  gl_Position = vec4(seen.xy, seen.z * 2.0 - seen.w, seen.w);
 #else
   vec4 viewPos = view * world;
   vec4 clip = proj * viewPos;

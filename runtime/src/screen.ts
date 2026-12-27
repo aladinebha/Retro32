@@ -7,7 +7,7 @@
  * browser. So a new canvas takes the place of the old one, with a new renderer on it that is made as the first one was (WebGPU, and WebGL2
  * when that does not work), and the page puts the art of the game into it again.
  */
-import type { BackendPreference, FrameStats, ImageData8, Renderer, RenderResult } from '@retro32/renderer';
+import type { BackendPreference, FrameStats, ImageData8, Quality, Renderer, RenderResult } from '@retro32/renderer';
 import type { ResourceKind } from '@retro32/renderer/resources';
 
 /** `shown`: the game is drawn. `away`: the graphics are gone and are being made again. `gone`: that has failed, until somebody calls `retry()`. */
@@ -92,6 +92,8 @@ export class GameScreen {
   private closed = false;
   /** When the graphics were lost, in the last minute. */
   private losses: number[] = [];
+  /** How much is drawn, as it was asked for last; a renderer that comes after a loss gets it too. */
+  private wanted: Readonly<Quality> | undefined;
   /** Frames that the browser has not finished; one that has lost the graphics may never do it. */
   private readonly drawing = new Set<(result: RenderResult) => void>();
   private readonly waiting: { ok: () => void; fail: (e: Error) => void }[] = [];
@@ -112,6 +114,12 @@ export class GameScreen {
     screen = new GameScreen(canvas, renderer, opts);
     if (renderer.lost) screen.lose(renderer.lost);
     return screen;
+  }
+
+  /** How much is drawn for the eye alone, by this renderer and all that come after it. */
+  set quality(quality: Readonly<Quality>) {
+    this.wanted = quality;
+    this.renderer.quality = { ...quality };
   }
 
   /** Shows a game: `art` puts what it is drawn with into the renderer, now and for every renderer that comes after it. Rejects with what `art` throws. */
@@ -286,6 +294,7 @@ export class GameScreen {
       return;
     }
     this.renderer = renderer;
+    if (this.wanted) renderer.quality = { ...this.wanted };
     // Another game may be opened while the art of this one is put in.
     for (let done: Art | undefined; done !== this.art; ) {
       done = this.art;

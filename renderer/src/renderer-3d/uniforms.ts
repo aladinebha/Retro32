@@ -6,7 +6,7 @@ import { type Draw3D, Draw3DFlags, drawRepeat, type Light3D, MAX_LIGHTS_3D, Scen
 import { normalMatrix } from '../shared/math.ts';
 
 /** Bytes per frame uniform block. */
-export const FRAME_UNIFORM_SIZE = 784;
+export const FRAME_UNIFORM_SIZE = 1168;
 /** Bytes reserved per draw in the draw uniform buffer (WebGPU dynamic-offset alignment). */
 export const DRAW_UNIFORM_STRIDE = 256;
 /** Bytes actually used by one draw block. */
@@ -16,9 +16,9 @@ export const DRAW_UNIFORM_SIZE = 176;
  * Frame block:
  *   mat4 view; mat4 proj;
  *   vec4 fogColor   (rgb, enabled)
- *   vec4 fogParams  (near, far, metres to which the sun throws shadows, 0)
+ *   vec4 fogParams  (near, far, metres to which the sun throws shadows, whether the air shows them)
  *   vec4 ambient    (rgb of the light in the shade from above, lighting enabled)
- *   vec4 lightDir   (xyz towards the light, 0)
+ *   vec4 lightDir   (xyz towards the light, whether there is a picture of how far away everything is)
  *   vec4 lightColor (rgb, 0)
  *   vec4 style      (snap, affine, colorBits, ditherMode)
  *   vec4 style2     (ditherStrength, targetW, targetH, light for each pixel)
@@ -37,13 +37,14 @@ export function packFrameUniforms(
   width = h.internalWidth,
   height = h.internalHeight,
   lights: readonly Light3D[] = [],
+  rays = true,
 ): void {
   out.fill(0);
   out.set(h.view, 0);
   out.set(h.projection, 16);
   const fog = unpackRgba(h.fogColor);
   out.set([fog[0], fog[1], fog[2], h.flags & Scene3DFlags.Fog ? 1 : 0], 32);
-  out.set([h.fogNear, Math.max(h.fogFar, h.fogNear + 1e-3), h.shadowDistance, 0], 36);
+  out.set([h.fogNear, Math.max(h.fogFar, h.fogNear + 1e-3), h.shadowDistance, rays && h.haze > 0 ? 1 : 0], 36);
   const amb = unpackRgba(h.ambient);
   out.set([amb[0], amb[1], amb[2], h.flags & Scene3DFlags.Lighting ? 1 : 0], 40);
   const [lx, ly, lz] = h.lightDir;
@@ -78,7 +79,7 @@ export function packFrameUniforms(
   out.set(unpackRgba(h.ground).slice(0, 3), WET + 12);
 }
 
-const WET = 180;
+const WET = 84 + MAX_LIGHTS_3D * 12;
 /** Where the matrix from the world to the picture of the sun is in the frame block. */
 export const SHADOW_MATRIX = 68;
 
@@ -101,6 +102,17 @@ export function packMirrored(from: Float32Array, out: Float32Array, height: numb
   // What stands on the other side is not in the shadow of what stands here.
   if (beyond) out[60] = 0;
   out[WET + 5] = 1;
+}
+
+/** The same for the picture of how far away everything is, which the camera takes in the way of the sun. */
+export function packFar(from: Float32Array, out: Float32Array): void {
+  out.set(from);
+  for (let c = 0; c < 4; c++)
+    for (let r = 0; r < 4; r++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) sum += from[16 + k * 4 + r]! * from[c * 4 + k]!;
+      out[SHADOW_MATRIX + c * 4 + r] = sum;
+    }
 }
 
 /** What a camera sees of a scene that is upside down below the ground at `height`. */
