@@ -43,7 +43,7 @@ lamps, and three qualities of picture that the player chooses ([ADR 0061](adr/00
 Still missing, besides step A: cloth and hair that swing, movements that blend by weight, feet that stay on the ground, faces that move, lamps with shadows. The figures themselves cannot be made here at
 that level: they come from Blender, from a pack with a licence that allows it, or from a generator with the person's own account.
 
-The game has a repository of its own, which is private. This one is about the engine ([ADR 0064](adr/0064-public-engine-private-game.md)).
+The game has a repository of its own. This one is about the engine ([ADR 0064](adr/0064-public-engine-private-game.md)).
 
 ## Ideas from OpenGame and OpenDesign
 
