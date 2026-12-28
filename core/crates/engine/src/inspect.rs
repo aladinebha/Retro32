@@ -444,11 +444,22 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
                 field(out, "fog");
                 flag(out, false);
             }
-            for (name, x) in ["relief", "gloss", "metal", "sway"].iter().zip(m.skin) {
+            let names = ["relief", "gloss", "metal", "sway", "edge"];
+            for (name, x) in names.iter().zip(m.skin.into_iter().chain([m.edge])) {
                 if x > 0.0 {
                     field(out, name);
                     num(out, x);
                 }
+            }
+            if let Some(blend) = m.blend {
+                field(out, "blend");
+                write_string(
+                    out,
+                    match blend {
+                        Through::Glass => "glass",
+                        Through::Light => "light",
+                    },
+                );
             }
             out.push('}');
         }

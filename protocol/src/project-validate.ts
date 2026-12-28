@@ -353,6 +353,8 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
     ref(mesh, 'MeshRenderer', 'mesh', 'mesh', 'a');
     if (mesh.texture !== undefined) ref(mesh, 'MeshRenderer', 'texture', 'texture', 'a');
     if (mesh.glow !== undefined) ref(mesh, 'MeshRenderer', 'glow', 'texture', 'a');
+    if (((mesh.sway as number | undefined) ?? 0) > 0 && (((mesh.edge as number | undefined) ?? 0) > 0 || mesh.blend !== undefined))
+      errors.push(`${path}/MeshRenderer/sway: what the wind moves has no edge and no blend`);
   }
   const cam2 = c.Camera2D;
   const bounds = cam2?.bounds as number[] | undefined;

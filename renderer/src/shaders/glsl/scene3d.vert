@@ -1,11 +1,14 @@
 // Retro 3D scene pass (GLSL ES 3.00 port of scene3d.wgsl). GLSL ES has no
 // noperspective qualifier, so affine UVs are reconstructed from uv*w and w.
+// SHADOW: the picture that the sun takes. FIRST: what is nearest in each pixel, before anything is coloured; a corner has to land where it lands later.
+invariant gl_Position;
 layout(std140) uniform Draw {
   mat4 model;
   mat4 normalMat;
   vec4 tint;
   vec4 drawFlags;
   vec4 skin;
+  uvec4 reached;
 };
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
@@ -35,6 +38,7 @@ out vec3 vNormal;
 out vec3 vShadow;
 flat out vec2 vLook;
 flat out vec4 vSkin;
+flat out uvec3 vLamps;
 // The place on a side of a thing in metres, seen from where the side looks. A block, which reaches from -0.5 to 0.5, begins with a whole picture at a corner.
 vec2 metres() {
   vec3 p = (aPos + 0.5) * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
@@ -58,7 +62,7 @@ void main() {
   vec4 world = vec4(dot(r0, at), dot(r1, at), dot(r2, at), 1.0);
 #else
   vec4 world = model * vec4(aPos, 1.0);
-  if (skin.w > 0.0) world.xyz = blown(world.xyz, aPos.y * length(model[1].xyz));
+  if (skin.w > 0.0 && (int(drawFlags.x) & 8) == 0) world.xyz = blown(world.xyz, aPos.y * length(model[1].xyz));
 #endif
   vec2 uv = drawFlags.y > 0.0 ? metres() * drawFlags.y : aUv;
   vUvp = uv;
@@ -76,6 +80,10 @@ void main() {
     vec2 snapped = floor(px / snap + 0.5) * snap;
     clip.xy = (snapped / res * 2.0 - 1.0) * clip.w;
   }
+  // The core emits WebGPU clip space (z in [0, w]); GL expects [-w, w].
+  gl_Position = vec4(clip.xy, clip.z * 2.0 - clip.w, clip.w);
+  vUvw = vec3(uv * clip.w, clip.w);
+#ifndef FIRST
   vWorld = world.xyz;
   vLit = vColor.rgb;
   vSun = vec3(0.0);
@@ -86,22 +94,21 @@ void main() {
   vec3 n = normalize((normalMat * vec4(aNormal, 0.0)).xyz);
 #endif
   vNormal = n;
-  vSkin = skin;
   int kind = int(drawFlags.x);
+  vSkin = vec4(skin.xyz, (kind & 8) != 0 ? skin.w : 0.0);
+  vLamps = reached.xyz;
   bool window = (kind & 2) != 0;
   bool lit = ambient.w > 0.5 && (kind & 1) == 0;
-  vLook = vec2((lit ? 1.0 : 0.0) + (window ? 2.0 : 0.0), drawFlags.w);
+  vLook = vec2((lit ? 1.0 : 0.0) + (window ? 2.0 : 0.0) + ((kind & 16) != 0 ? 4.0 : 0.0), drawFlags.w);
   if (lit) {
     if (style2.w < 0.5) {
-      vLit = vColor.rgb * (shade(n) + lampLight(world.xyz, n));
+      vec3 none;
+      vLit = vColor.rgb * (shade(n) + lampsOn(world.xyz, n, n, 1.0, n, false, reached.xyz, none));
       vSun = vColor.rgb * lightColor.rgb * max(dot(n, lightDir.xyz), 0.0);
     }
     if (shadow.x > 0.0) vShadow = (shadowMat * vec4(world.xyz + n * shadow.w, 1.0)).xyz;
   }
-  vUvw = vec3(uv * clip.w, clip.w);
   vFog = fogColor.w > 0.5 && (kind & 4) == 0 ? (-viewPos.z - fogParams.x) / (fogParams.y - fogParams.x) : 0.0;
-  // The core emits WebGPU clip space (z in [0, w]); GL expects [-w, w].
-  clip.z = clip.z * 2.0 - clip.w;
-  gl_Position = clip;
+#endif
 #endif
 }

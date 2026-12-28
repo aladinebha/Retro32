@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 /// `"R32F"` read as a little-endian `u32`.
 pub const MAGIC: u32 = u32::from_le_bytes(*b"R32F");
 pub const VERSION_MAJOR: u16 = 5;
-pub const VERSION_MINOR: u16 = 0;
+pub const VERSION_MINOR: u16 = 1;
 
 pub const HEADER_SIZE: usize = 32;
 pub const PASS_DESC_SIZE: usize = 32;
@@ -108,12 +108,17 @@ pub mod draw3d_flags {
     pub const WINDOW: u32 = 1 << 4;
     /// The fog of the scene does not reach it: a sky.
     pub const CLEAR: u32 = 1 << 5;
+    /// It is laid over what is behind it, as much as its colour is solid.
+    pub const GLASS: u32 = 1 << 6;
+    /// It is added to what is behind it.
+    pub const LIGHT: u32 = 1 << 7;
+    /// It is solid, and the last number of its skin is not how the wind moves
+    /// it but how bright the light along its edge is, as for the two above.
+    pub const EDGED: u32 = GLASS | LIGHT;
     /// Bits 8 to 31: how many times the texture is repeated in a metre, a
     /// fixed-point number with 16 binary places. 0 leaves the texture
     /// coordinates to the mesh.
     pub const REPEAT_SHIFT: u32 = 8;
-    pub const KNOWN: u32 =
-        UNLIT | DOUBLE_SIDED | BENT | OTHER_SIDE | WINDOW | CLEAR | (u32::MAX << REPEAT_SHIFT);
 
     /// The bits for a mesh whose bones begin at `first`.
     pub const fn bent(first: u32) -> u32 {
@@ -521,7 +526,6 @@ fn check_scene(h: &Scene3DHeader, draws: &[Draw3D]) -> Result<(), WriteError> {
     for d in draws {
         check(d.mesh_id != 0, "draw mesh id")?;
         finite(&d.model, "model matrix")?;
-        check(d.flags & !draw3d_flags::KNOWN == 0, "draw flags")?;
         check(d.glow.is_finite() && d.glow >= 0.0, "glow")?;
     }
     Ok(())

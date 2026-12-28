@@ -2780,8 +2780,26 @@ fn load_components(
             "gloss",
             "metal",
             "sway",
+            "edge",
+            "blend",
         ])?;
         let mesh = asset_ref(p, &s, "mesh", AssetKind::Mesh)?;
+        let sway = opt_float(&s, "sway", 0.0, 0.0, 1.0)?;
+        let edge = opt_float(&s, "edge", 0.0, 0.0, 1.0)?;
+        let blend = match s.get("blend") {
+            None => None,
+            Some(v) => match string(v, &s.at("blend"), 16)? {
+                "glass" => Some(Through::Glass),
+                "light" => Some(Through::Light),
+                _ => return fail(&s.at("blend"), "must be one of \"glass\", \"light\""),
+            },
+        };
+        if sway > 0.0 && (edge > 0.0 || blend.is_some()) {
+            return fail(
+                &s.at("sway"),
+                "what the wind moves has no edge and no blend",
+            );
+        }
         c.mesh = Some(MeshRenderer {
             mesh,
             joints: p.asset(mesh).map_or(&[][..], |a| &a.joints).into(),
@@ -2819,8 +2837,10 @@ fn load_components(
                 opt_float(&s, "relief", 0.0, 0.0, 1.0)?,
                 opt_float(&s, "gloss", 0.0, 0.0, 1.0)?,
                 opt_float(&s, "metal", 0.0, 0.0, 1.0)?,
-                opt_float(&s, "sway", 0.0, 0.0, 1.0)?,
+                sway,
             ],
+            edge,
+            blend,
         });
     }
     if let Some(v) = o.get("Camera3D") {

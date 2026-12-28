@@ -25,8 +25,10 @@ export interface Wishes {
   volume?: number;
   /** Groups of sounds that are to be less loud, 0 to 1. */
   levels?: Record<string, number>;
-  /** How much is drawn for the eye alone; without it the page chooses by the device. */
-  picture?: Picture;
+  /** How much is drawn for the eye alone; without it, it is what the computer draws in time. */
+  picture?: Picture | undefined;
+  /** Even the least picture was no more than enough for the graphics card that drew it. */
+  slow?: boolean;
   /** Without it the browser chooses. */
   card?: Card;
   /** How fast the mouse or a finger turns the view: the place on the slider, 0 to 1. Half is as the game was made. */
@@ -138,11 +140,15 @@ export class Keep {
     } catch {
       return {};
     }
-    const { volume, levels, language, picture, card, turning, upsideDown } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
+    const { volume, levels, language, picture, slow, card, turning, upsideDown } = (typeof read === 'object' && read !== null ? read : {}) as Record<
+      string,
+      unknown
+    >;
     const wishes: Wishes = {};
     if (isPart(volume)) wishes.volume = volume;
     const known = PICTURES.find((p) => p === picture);
     if (known) wishes.picture = known;
+    if (slow === true) wishes.slow = true;
     const which = CARDS.find((c) => c === card);
     if (which) wishes.card = which;
     if (isPart(turning)) wishes.turning = turning;

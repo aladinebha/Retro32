@@ -388,8 +388,6 @@ const mutations: Mutation[] = [
   ['NaN model matrix', (v) => void v.setFloat32(H.scene + SCENE_3D_HEADER_SIZE + 8 + 20, Number.NaN, true), /model matrix/],
   ['a draw that bends without bones', (v) => void v.setUint32(H.scene + SCENE_3D_HEADER_SIZE + 76, 4, true), /draw 0 needs bones 0 to 0 of 0/],
   ['bone_count mismatch', (v) => void v.setUint32(H.scene + 212, 1, true), /bone_count 1/],
-  ['unknown draw flags, bit 7', (v) => void v.setUint32(H.scene + SCENE_3D_HEADER_SIZE + 76, 1 << 7, true), /draw 0 unknown flags/],
-  ['unknown draw flags', (v) => void v.setUint32(H.scene + SCENE_3D_HEADER_SIZE + 76, 64, true), /draw 0 unknown flags/],
   ['a draw that shines less than nothing', (v) => void v.setFloat32(H.scene + SCENE_3D_HEADER_SIZE + 84, -1, true), /draw 0 glow/],
 ];
 
@@ -518,7 +516,7 @@ test('random corruption never throws', () => {
 
 test('dumper prints a readable summary', () => {
   const text = dumpPacket(vector('hybrid'));
-  assert.match(text, /^R32F v5\.0 frame=42/);
+  assert.match(text, /^R32F v5\.1 frame=42/);
   assert.match(text, /PASS_3D_SCENE/);
   assert.match(text, /PASS_2D_SPRITES/);
   assert.match(text, /sprite 1: atlas=7 src=\(16,0,16,16\)/);

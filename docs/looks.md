@@ -73,13 +73,28 @@ A `MeshRenderer` says what its surface is like, each with a number from 0 to 1:
 | `gloss` | lamps, the sun and the sky leave lights on it | plaster 0.2, wet stone 0.5, paint 0.8 |
 | `metal` | those lights have the colour of the thing | iron 0.6, bronze 0.8 |
 | `sway` | the wind moves it, more the higher a part is | trees 0.5, flags 1 |
+| `edge` | a thin light runs along its edge | a figure in a dark place 0.4 |
 
-The first three need `lighting: pixel`. They use the texture that is there, so nothing else has to be drawn or loaded. A wet ground also stands in the low parts of a picture with relief.
+All but `sway` need `lighting: pixel`. They use the texture that is there, so nothing else has to be drawn or loaded. A wet ground also stands in the low parts of a picture with relief.
+
+Of a thing with an `edge`, what shines by itself (`glow`) shines there and hardly in its middle. A script that raises `glowStrength` for a moment makes a figure flash, and the player sees that a blow
+is coming.
+
+`blend` says that a thing can be seen through:
+
+| `blend` | What it does | For example |
+|---|---|---|
+| `"glass"` | it lies over what is behind it, as much as its `tint` and its texture are solid | a window, a wall of water, a ghost |
+| `"light"` | it is added to what is behind it, and never makes anything darker | a beam, a magic circle, a warning on the ground |
+
+Such things are drawn after everything else, the far ones first. They throw no shadow, and one that lies inside another one cannot be put in order, so keep them simple. What the wind moves cannot
+have an edge or be seen through.
 
 `haze` in the environment of a 3D scene is light that hangs in the air: a glow around the lamps, and towards the sun. Where the sun throws shadows, its rays are seen between them.
 
-Surfaces with `relief` also get darker corners and shade where things touch. A player of a published 3D game chooses under **Picture** how much of this is drawn: *Light, for phones*, *Normal* or *Top, for
-a strong graphics card*. Without a choice a phone gets *Light* and everything else *Normal*. A `runtime.screenshot` is always drawn with *Top*.
+Surfaces with `relief` also get darker corners and shade where things touch. A published 3D game finds out by itself how much the computer draws in time: when pictures come too slowly it takes
+fewer lines, then leaves the fine work out, and it tries for more again when there is room. Nothing changes in the game itself. A player can also choose under **Picture**: *Light, for phones*, *Normal* or
+*Top, for a strong graphics card*, and then it stays so. A `runtime.screenshot` is always drawn with *Top*.
 
 ## Particles
 

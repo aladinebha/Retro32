@@ -164,6 +164,9 @@ export const LOOK_CASES: readonly LookCase[] = [
   rain('evening', { scene: 'evening', look: PLAIN, unlike: 'look-rain-dry', kept: true }),
   // Stone with depth, metal, a wall that the wind moves, and a lamp whose light hangs in the air.
   rain('surfaces', { scene: 'surfaces', look: { ...PLAIN, lighting: 'pixel', textures: 'smooth' }, unlike: 'look-rain-evening', kept: true }),
+  // What is behind it is seen through glass and light, the farther one through the nearer one; and a dark figure with a light along its edge.
+  rain('glass', { scene: 'glass', look: { ...PLAIN, lighting: 'pixel', textures: 'smooth' }, unlike: 'look-rain-surfaces', kept: true }),
+  rain('glass-ps1', { scene: 'glass', look: { preset: 'ps1' }, unlike: 'look-rain-glass' }),
 ];
 /** The step after which the looks are compared: particles are in the air, and the script of the yard has not changed its light yet. */
 const LOOK_STEP = 15;

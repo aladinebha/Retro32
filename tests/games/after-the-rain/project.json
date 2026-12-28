@@ -37,6 +37,16 @@
       "kind": "texture",
       "source": "builtin:crate",
       "repeat": true
+    },
+    {
+      "id": "ball",
+      "kind": "mesh",
+      "source": "builtin:sphere"
+    },
+    {
+      "id": "tube",
+      "kind": "mesh",
+      "source": "builtin:cylinder"
     }
   ],
   "scenes": [
@@ -668,6 +678,271 @@
               "range": 8,
               "color": "#ffb060",
               "intensity": 1.6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "glass",
+      "name": "Glass",
+      "environment": {
+        "clearColor": "#0c1420",
+        "fogColor": "#304050",
+        "fogNear": 6,
+        "fogFar": 30,
+        "wet": {
+          "strength": 0.5,
+          "puddles": 0.5
+        }
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0.13,
+                1.47,
+                6.07
+              ],
+              "rotation": [
+                -0.04,
+                0,
+                0,
+                0.9992
+              ]
+            },
+            "Camera3D": {
+              "fovY": 50
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Sun",
+          "components": {
+            "Light": {
+              "direction": [
+                -0.4,
+                -1,
+                -0.6
+              ],
+              "color": "#806850",
+              "ambient": "#304060",
+              "ground": "#302820"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Street",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "scale": [
+                24,
+                1,
+                24
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "plane",
+              "texture": "stone",
+              "textureScale": 1.7,
+              "relief": 0.6,
+              "gloss": 0.4
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Dark wall",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0,
+                1.5,
+                -3
+              ],
+              "scale": [
+                7,
+                3,
+                0.4
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "stone",
+              "textureScale": 1.7
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Figure in the dark",
+          "components": {
+            "Transform3D": {
+              "position": [
+                -2.2,
+                1,
+                0
+              ],
+              "scale": [
+                1.6,
+                2,
+                1.6
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "ball",
+              "tint": "#302830",
+              "edge": 1
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "The same without an edge",
+          "components": {
+            "Transform3D": {
+              "position": [
+                -0.7,
+                1,
+                -1
+              ],
+              "scale": [
+                1.2,
+                2,
+                1.2
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "ball",
+              "tint": "#302830"
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "Glass before glass",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0.6,
+                1,
+                1
+              ],
+              "scale": [
+                1.2,
+                1.8,
+                1.2
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "ball",
+              "tint": "#60c0e060",
+              "edge": 0.8,
+              "blend": "glass"
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Glass behind glass",
+          "components": {
+            "Transform3D": {
+              "position": [
+                1,
+                1.1,
+                -0.6
+              ],
+              "scale": [
+                1.8,
+                2.2,
+                1.8
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "ball",
+              "tint": "#e0608080",
+              "edge": 0.3,
+              "gloss": 0.7,
+              "blend": "glass"
+            }
+          }
+        },
+        {
+          "id": 9,
+          "name": "Beam",
+          "components": {
+            "Transform3D": {
+              "position": [
+                2.3,
+                1.5,
+                0
+              ],
+              "scale": [
+                0.8,
+                3,
+                0.8
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "tube",
+              "texture": "checker",
+              "tint": "#ffb04080",
+              "blend": "light"
+            }
+          }
+        },
+        {
+          "id": 10,
+          "name": "Ghost",
+          "components": {
+            "Transform3D": {
+              "position": [
+                -0.6,
+                0.8,
+                2.2
+              ],
+              "scale": [
+                0.8,
+                1.2,
+                0.8
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "ball",
+              "tint": "#80ffc0",
+              "glow": "checker",
+              "glowStrength": 0.5,
+              "edge": 1,
+              "blend": "light"
+            }
+          }
+        },
+        {
+          "id": 11,
+          "name": "Lamp",
+          "components": {
+            "Transform3D": {
+              "position": [
+                2.6,
+                2.6,
+                2
+              ]
+            },
+            "Light": {
+              "kind": "lamp",
+              "range": 7,
+              "color": "#ffc080",
+              "intensity": 1.4
             }
           }
         }

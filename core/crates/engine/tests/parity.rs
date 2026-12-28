@@ -87,6 +87,11 @@ const EXPECTED: &[(&str, &str)] = &[
     ),
     ("wrong-asset-kind.json", "asset \"hero\" is not a mesh"),
     (
+        "mesh-sways-with-an-edge.json",
+        "MeshRenderer/sway: what the wind moves has no edge and no blend",
+    ),
+    ("mesh-blend-word.json", "MeshRenderer/blend: must be one of"),
+    (
         "picture-too-large.json",
         "/settings/render2d: a picture has at most 8847360 pixels",
     ),

@@ -241,6 +241,19 @@ pub struct MeshRenderer {
     pub fog: bool,
     /// Relief, gloss, metal and sway, each 0 to 1.
     pub skin: [f32; 4],
+    /// How bright the light along its edge is, 0 to 1. What sways has none.
+    pub edge: f32,
+    /// Whether what is behind it is seen through it.
+    pub blend: Option<Through>,
+}
+
+/// How a thing that is not solid is laid on what is behind it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Through {
+    /// Over it, as much as its colour is solid.
+    Glass,
+    /// Added to it.
+    Light,
 }
 
 /// There can be another place on the other side of the water, which is only

@@ -4,6 +4,7 @@
  * directly; it only sees packet bytes and resources created through it.
  */
 import {
+  type Draw3D,
   Draw3DFlags,
   drawBone,
   MAX_TARGET_DIMENSION,
@@ -23,6 +24,7 @@ import {
   readScene3DHeader,
   Scene3DFlags,
   type Scene3DHeader,
+  substanceOf,
   unpackRgba,
   validatePacket,
 } from '@retro32/protocol';
@@ -30,16 +32,16 @@ import { WebGl2Backend } from './backends/webgl2/webgl2-backend.ts';
 import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { BillboardBatcher } from './renderer-3d/billboard-batch.ts';
-import { type Ball, ballOf, mayBeSeen, type Sides, sidesOf } from './renderer-3d/cull.ts';
+import { aroundBones, type Ball, ballOf, mayBeSeen, placed, reachOfBones, type Sides, sidesOf } from './renderer-3d/cull.ts';
 import {
   BONE_FLOATS,
   castsShadows,
   DRAW_UNIFORM_STRIDE,
   FRAME_UNIFORM_SIZE,
+  lampsAt,
   mirroredView,
   packBones,
   packDrawUniforms,
-  packFar,
   packFrameUniforms,
   packMirrored,
   packWet,
@@ -61,6 +63,7 @@ import {
   type AtlasDesc,
   gridFrameRect,
   type ImageData8,
+  MESH_VERTEX_STRIDE,
   type MeshData,
   ResourceError,
   type ResourceKind,
@@ -127,8 +130,8 @@ export interface Quality {
   antialias: boolean;
   /** Lines of the picture that a wet ground shows, at most. */
   mirrorLines: number;
-  /** Rays of the sun between shadows, where a scene has light in its air. */
-  rays: boolean;
+  /** How often the sun is looked for between here and there, for its rays between shadows where a scene has light in its air; 0 leaves them out. */
+  rays: number;
   /** Darker corners, and shade where things touch, on surfaces that have depth. */
   contact: boolean;
   /** How many times finer the picture is that the sun takes. */
@@ -139,12 +142,18 @@ export interface Quality {
 
 /** `light` is for phones, `full` for most computers, and `top` for one with a graphics card of its own. */
 export const QUALITY = {
-  light: { maxLines: 1080, shadows: true, glow: true, antialias: true, mirrorLines: 360, rays: false, contact: false, finer: 1, lamps: 8 },
-  full: { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: true, contact: true, finer: 1, lamps: 16 },
-  top: { maxLines: 2160, shadows: true, glow: true, antialias: true, mirrorLines: 1080, rays: true, contact: true, finer: 2, lamps: 16 },
+  light: { maxLines: 1080, shadows: true, glow: true, antialias: true, mirrorLines: 360, rays: 0, contact: false, finer: 1, lamps: 8 },
+  full: { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: 8, contact: true, finer: 1, lamps: 16 },
+  top: { maxLines: 2160, shadows: true, glow: true, antialias: true, mirrorLines: 1080, rays: 16, contact: true, finer: 2, lamps: 16 },
 } as const satisfies Record<string, Quality>;
 /** The largest picture that the sun takes, in pixels on a side. */
 const LARGEST_SHADOW = 4096;
+
+/** Whether one of the bytes from `first` on, `step` apart, says that something is not quite solid. */
+function hasHoles(bytes: Uint8Array, first: number, step: number): boolean {
+  for (let i = first; i < bytes.length; i += step) if (bytes[i]! < 255) return true;
+  return false;
+}
 
 /** Two triangles that make a square around a light. */
 const CORNERS = [
@@ -176,14 +185,16 @@ export class Renderer {
   private atlasGrids = new Map<number, AtlasDesc['grid']>();
   private batcher = new SpriteBatcher();
   private frameUniforms = new Float32Array(FRAME_UNIFORM_SIZE / 4);
-  private farUniforms = new Float32Array(FRAME_UNIFORM_SIZE / 4);
   private mirrorUniforms = [new Float32Array(FRAME_UNIFORM_SIZE / 4), new Float32Array(FRAME_UNIFORM_SIZE / 4)] as const;
   private drawUniforms = new Float32Array(0);
   private draw = newDraw3D();
   /** For each mesh that bends what takes its corners to its bones, and the bones of one pass as the shaders take them. */
   private rests = new Map<number, Float32Array>();
-  /** Around each mesh that does not bend: what is certainly out of the picture is not drawn. */
+  /** Around each mesh, or how far it reaches from each of its bones: what is certainly out of the picture is not drawn. */
   private balls = new Map<number, Ball>();
+  private reaches = new Map<number, Float32Array>();
+  /** Meshes and textures that have something clear in them: only those have to be asked for it before anything is drawn. */
+  private holes: Record<'mesh' | 'texture', Set<number>> = { mesh: new Set(), texture: new Set() };
   private bones = new Float32Array(0);
   private boards = new BillboardBatcher();
   private finishUniforms = new Float32Array(FINISH_UNIFORM_SIZE / 4);
@@ -312,10 +323,12 @@ export class Renderer {
     const entry = this.resources.prepare('texture', id, desc.image.width, desc.image.height);
     this.backend.createTexture(entry.handle, desc.image, desc.repeat, true);
     this.resources.commit(entry);
+    if (hasHoles(desc.image.data, 3, 4)) this.holes.texture.add(id);
   }
 
   destroyTexture(id: number): void {
     this.backend.destroyTexture(this.resources.destroy('texture', id).handle);
+    this.holes.texture.delete(id);
   }
 
   createMesh(id: number, mesh: MeshData): void {
@@ -323,15 +336,24 @@ export class Renderer {
     const entry = this.resources.prepare('mesh', id, 0, 0);
     this.backend.createMesh(entry.handle, mesh);
     this.resources.commit(entry);
-    if (mesh.skin) this.rests.set(id, mesh.skin.rest.slice());
-    // Bones may take a mesh anywhere, so one that bends is always drawn.
-    else this.balls.set(id, ballOf(mesh.vertices));
+    if (mesh.skin) {
+      this.rests.set(id, mesh.skin.rest.slice());
+      this.reaches.set(id, reachOfBones(mesh.vertices, mesh.skin.bends, mesh.skin.rest));
+    } else this.balls.set(id, ballOf(mesh.vertices));
+    if (hasHoles(new Uint8Array(mesh.vertices.buffer, mesh.vertices.byteOffset, mesh.vertices.byteLength), MESH_VERTEX_STRIDE - 1, MESH_VERTEX_STRIDE))
+      this.holes.mesh.add(id);
   }
 
   destroyMesh(id: number): void {
     this.backend.destroyMesh(this.resources.destroy('mesh', id).handle);
+    this.forgetMesh(id);
+  }
+
+  private forgetMesh(id: number): void {
     this.rests.delete(id);
+    this.reaches.delete(id);
     this.balls.delete(id);
+    this.holes.mesh.delete(id);
   }
 
   /** Frees a resource that is not needed now. The same one may be created again under its ID, and no other. */
@@ -339,12 +361,12 @@ export class Renderer {
     const { handle } = this.resources.letGo(kind, id);
     if (kind === 'mesh') {
       this.backend.destroyMesh(handle);
-      this.rests.delete(id);
-      this.balls.delete(id);
+      this.forgetMesh(id);
       return;
     }
     this.backend.destroyTexture(handle);
     if (kind === 'atlas') this.atlasGrids.delete(id);
+    else this.holes.texture.delete(id);
   }
 
   /** Frees every resource and forgets all IDs, so they may be used again. */
@@ -355,7 +377,9 @@ export class Renderer {
     }
     this.atlasGrids.clear();
     this.rests.clear();
+    this.reaches.clear();
     this.balls.clear();
+    this.holes = { mesh: new Set(), texture: new Set() };
     this.fit = false;
     this.resources.resetSession();
   }
@@ -415,6 +439,7 @@ export class Renderer {
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
     if (this.drawUniforms.length < h.count * floatsPerDraw) this.drawUniforms = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
     this.sceneDraws.length = 0;
+    const through: { which: number; far: number }[] = [];
     let windows = false;
     let others = false;
     let deep = false;
@@ -424,7 +449,8 @@ export class Renderer {
       readDraw3D(pkt, pass, i, this.draw);
       const first = drawBone(this.draw.flags);
       const rest = first === undefined ? undefined : this.rests.get(this.draw.meshId);
-      packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw, boneCount);
+      const ball = this.around(this.draw, bones, first);
+      packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw, boneCount, lampsAt(ball, lights));
       if (first !== undefined && rest) {
         const needed = boneCount + rest.length / 16;
         if (this.bones.length < needed * BONE_FLOATS) {
@@ -439,16 +465,23 @@ export class Renderer {
       if (beyond) others = true;
       else if (this.draw.skin & 255) deep = true;
       if (this.draw.flags & Draw3DFlags.Window) windows = true;
-      const ball = this.balls.get(this.draw.meshId);
-      const seenBy = (it: Sides | undefined): boolean => !ball || !it || mayBeSeen(it, ball, this.draw.model);
+      const seenBy = (it: Sides | undefined): boolean => !ball || !it || mayBeSeen(it, ball);
       const seen = { here: seenBy(sides.here), sun: seenBy(sides.sun), mirror: seenBy(sides.mirror) };
       if (!beyond && !seen.here) culled++;
+      const made = substanceOf(this.draw.flags);
+      const clear = made === 'glass' || made === 'light' ? made : undefined;
+      if (clear) {
+        const [x, y, z] = ball ?? [this.draw.model[12]!, this.draw.model[13]!, this.draw.model[14]!];
+        through.push({ which: i, far: -(h.view[2]! * x + h.view[6]! * y + h.view[10]! * z + h.view[14]!) });
+      }
       this.sceneDraws.push({
         meshHandle: res.get('mesh', this.draw.meshId)?.handle ?? 0,
         textureHandle: this.draw.textureId ? (res.get('texture', this.draw.textureId)?.handle ?? 0) : 0,
         bent: rest !== undefined,
         doubleSided: (this.draw.flags & Draw3DFlags.DoubleSided) !== 0,
-        casts: (this.draw.flags & Draw3DFlags.Unlit) === 0,
+        casts: (this.draw.flags & Draw3DFlags.Unlit) === 0 && !clear,
+        clear,
+        holes: this.holes.mesh.has(this.draw.meshId) || this.holes.texture.has(this.draw.textureId) || this.draw.tint >>> 24 < 128,
         glowHandle: this.draw.glowId ? (res.get('texture', this.draw.glowId)?.handle ?? 0) : 0,
         beyond,
         seen,
@@ -457,13 +490,14 @@ export class Renderer {
     packWet(this.frameUniforms, (pkt.frame % 216_000) / 60, windows && others);
     const contact = this.quality.contact && deep && (h.flags & Scene3DFlags.PixelLight) !== 0 && (h.flags & Scene3DFlags.Lighting) !== 0;
     this.frameUniforms[47] = contact ? 1 : 0;
-    if (contact) packFar(this.frameUniforms, this.farUniforms);
+    through.sort((a, b) => b.far - a.far || a.which - b.which);
     this.backend.scenePass({
       ...size,
       clear: pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined,
       frameUniforms: this.frameUniforms,
       drawUniforms: this.drawUniforms,
       draws: this.sceneDraws,
+      through: through.map((it) => it.which),
       bones: this.bones,
       boneCount,
       billboards: this.boards.build(pkt, pass, h, (id) => res.get('atlas', id), smooth),
@@ -471,11 +505,23 @@ export class Renderer {
       smooth,
       antialias: this.quality.antialias && (h.flags & Scene3DFlags.Antialias) !== 0,
       shadowSize: sunny ? h.shadowSize : 0,
-      far: contact ? this.farUniforms : undefined,
+      contact,
       mirrored: h.wet.strength > 0 || windows ? this.mirrored(h.wet.height, size, windows && others) : undefined,
       rect,
     });
     return culled;
+  }
+
+  /** The ball in which a thing is, in the world; nothing when that is not known. */
+  private around(d: Draw3D, bones: Float32Array, first: number | undefined): Ball | undefined {
+    const reach = first === undefined ? undefined : this.reaches.get(d.meshId);
+    if (reach) return aroundBones(bones, first!, reach);
+    const ball = this.balls.get(d.meshId);
+    if (!ball) return undefined;
+    const at = placed(ball, d.model);
+    // The wind moves the top of a tree out of it.
+    const sway = substanceOf(d.flags) === 'solid' ? d.skin >>> 24 : 0;
+    return sway ? [at[0], at[1], at[2], at[3] + (0.5 * sway) / 255] : at;
   }
 
   /** The pictures that a wet ground shows: half as fine as the one that they are in, and not smaller than one of an old console. */

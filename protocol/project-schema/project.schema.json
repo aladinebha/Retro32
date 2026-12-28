@@ -1185,6 +1185,16 @@
               "minimum": 0,
               "maximum": 1,
               "description": "How far the wind moves it: its foot stands still, and the higher a part is, the more it moves. For trees and flags. It is only a picture: colliders stay. Default 0."
+            },
+            "edge": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "A thin light along its edge, which lifts a figure off a dark place. Default 0. What shines by itself (`glow`) then shines there more than in the middle, and glass is more solid there. Not for what the wind moves. Needs a look with light for each pixel."
+            },
+            "blend": {
+              "enum": ["glass", "light"],
+              "description": "What is behind it is seen through it. glass: it is laid over that, as much as its tint and its texture are solid (alpha). light: it is added to that, for beams, sparks and ghosts. It throws no shadow. Left out: it is solid, and what is half clear in its texture is cut out."
             }
           }
         },

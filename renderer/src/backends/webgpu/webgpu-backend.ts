@@ -19,7 +19,6 @@ import {
   type Part3D,
   type Picture,
   rgbaToFloats,
-  type ScenePassDraw,
   type ScenePassInput,
   type SpritePassInput,
 } from '../../shared/backend.ts';
@@ -71,6 +70,25 @@ function answered<T>(asked: Promise<T>): Promise<T> {
   });
 }
 
+/**
+ * What a pipeline for meshes does: the picture that the sun takes; what is nearest in each pixel; the colours of that; a picture upside down, which
+ * finds out for itself what is nearest; and what is seen through.
+ */
+type Job = 'sun' | 'first' | 'colour' | 'mirrored' | 'glass' | 'light';
+
+interface MeshJob {
+  job: Job;
+  /** In a pixel. */
+  samples: number;
+  bent: boolean;
+  /** Both sides of its triangles are seen. */
+  twoSides?: boolean;
+  /** For `sun`, `first` and `colour`: whether something of it is cut out. */
+  holes?: boolean;
+  /** For `first`: the pass goes on with the colours. */
+  inside?: boolean;
+}
+
 const COLOR_FORMAT: GPUTextureFormat = 'rgba8unorm';
 const SAMPLES = 4;
 const DEPTH_FORMAT: GPUTextureFormat = 'depth24plus';
@@ -108,15 +126,13 @@ export class WebGpuBackend implements Backend {
   private nearestRepeat: GPUSampler;
   private spritePipelines: GPURenderPipeline[];
   private smoothPipelines: GPURenderPipeline[];
-  /** With one sample in a pixel and with several: closed things, things with two sides, billboards over and added. */
-  private scenePipelines: Map<number, GPURenderPipeline[]> = new Map();
-  private makeScenePipelines: (samples: number) => GPURenderPipeline[];
-  private shadowPipeline: GPURenderPipeline;
-  /** For meshes that bend, made when there is one: with so many samples, closed things and things with two sides; and for the sun. */
-  private bentPipelines: Map<number, GPURenderPipeline[]> = new Map();
-  private makeBentPipelines: (samples: number) => GPURenderPipeline[];
-  private bentShadow: GPURenderPipeline | undefined;
-  private makeShadowPipeline: (bent: boolean) => GPURenderPipeline;
+  /** For meshes, by what they do (see `pipeline`), and those that are being made for later. */
+  private meshPipelines = new Map<string, GPURenderPipeline>();
+  private describeMesh: (it: MeshJob) => GPURenderPipelineDescriptor;
+  private warmed = new Set<string>();
+  /** For billboards, by the samples in a pixel: laid over what is there, and added to it. */
+  private boardPipelines = new Map<number, GPURenderPipeline[]>();
+  private makeBoardPipelines: (samples: number) => GPURenderPipeline[];
   private bones: GrowableBuffer;
   private lightsPipeline: GPURenderPipeline;
   private brightPipeline: GPURenderPipeline;
@@ -128,12 +144,14 @@ export class WebGpuBackend implements Backend {
   private filteredClamp: GPUSampler;
   private filteredRepeat: GPUSampler;
   private shadowSampler: GPUSampler;
-  private shadowMap: { texture: GPUTexture; group: GPUBindGroup } | undefined;
+  private shadowMap: GPUTexture | undefined;
+  /** A picture of how far away nothing is, for shaders that have to be given one: with one sample in a pixel, and with several. */
   private noShadow: GPUTexture;
-  private farMap: GPUTexture | undefined;
+  private noDepth: GPUTexture;
   private compositeLayout: GPUBindGroupLayout;
   private sourceLayout: GPUBindGroupLayout;
-  private frameLayout: GPUBindGroupLayout;
+  /** With one sample in a pixel, and with several: a shader reads how far away everything is from another kind of texture then. */
+  private frameLayouts: { one: GPUBindGroupLayout; many: GPUBindGroupLayout };
   private finishLayout: GPUBindGroupLayout;
   private stepGroups: { buffer: GPUBuffer; group: GPUBindGroup }[];
   private finishUniforms: GPUBuffer;
@@ -147,9 +165,8 @@ export class WebGpuBackend implements Backend {
   private frame = 0;
   private spriteUniforms: GPUBuffer;
   private spriteUniformGroup: GPUBindGroup;
-  /** Those of the scene, those of its two mirrored pictures, and those of the picture of how far away everything is. */
+  /** Those of the scene, and those of its two mirrored pictures. */
   private frameUniforms: GPUBuffer[];
-  private frameGroup: GPUBindGroup;
   private drawUniforms: GrowableBuffer;
   private drawGroup: GPUBindGroup | undefined;
   private drawGroupBuffers: (GPUBuffer | undefined)[] = [];
@@ -241,9 +258,13 @@ export class WebGpuBackend implements Backend {
 
     const spriteModule = device.createShaderModule({ code: spriteSrc, label: 'sprite.wgsl' });
     const sceneModule = device.createShaderModule({ code: scene3dSrc, label: 'scene3d.wgsl' });
+    const manyModule = device.createShaderModule({
+      code: scene3dSrc.replace('farTex: texture_depth_2d', 'farTex: texture_depth_multisampled_2d'),
+      label: 'scene3d-many.wgsl',
+    });
     const compositeModule = device.createShaderModule({ code: compositeSrc, label: 'composite.wgsl' });
     const finishModule = device.createShaderModule({ code: finishSrc, label: 'finish.wgsl' });
-    this.modules = [spriteModule, sceneModule, compositeModule, finishModule];
+    this.modules = [spriteModule, sceneModule, manyModule, compositeModule, finishModule];
 
     const spriteVertex: GPUVertexState = {
       module: spriteModule,
@@ -297,18 +318,19 @@ export class WebGpuBackend implements Backend {
       }),
     );
 
-    const frameLayout = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
-        { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
-        { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
-        { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-        { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-        { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
-        { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
-      ],
-    });
-    this.frameLayout = frameLayout;
+    const frameLayout = (multisampled: boolean) =>
+      device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+          { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth' } },
+          { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
+          { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+          { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+          { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+          { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', multisampled } },
+        ],
+      });
+    this.frameLayouts = { one: frameLayout(false), many: frameLayout(true) };
     const drawLayout = device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform', hasDynamicOffset: true } },
@@ -330,8 +352,9 @@ export class WebGpuBackend implements Backend {
       ],
     });
     this.drawLayout = drawLayout;
-    const sceneLayout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, this.meshTexLayout, drawLayout] });
-    const boardLayout = device.createPipelineLayout({ bindGroupLayouts: [frameLayout, texLayout] });
+    const { one, many } = this.frameLayouts;
+    const inScene = (...more: GPUBindGroupLayout[]) => [one, many].map((frame) => device.createPipelineLayout({ bindGroupLayouts: [frame, ...more] }));
+    const [meshLayout, boardLayout] = [inScene(this.meshTexLayout, drawLayout), inScene(texLayout)];
     const meshBuffers: GPUVertexBufferLayout[] = [
       {
         arrayStride: MESH_VERTEX_STRIDE,
@@ -353,24 +376,36 @@ export class WebGpuBackend implements Backend {
         ],
       },
     ];
-    const mesh = (cullMode: GPUCullMode, count: number, bent: boolean) =>
-      device.createRenderPipeline({
-        label: `scene3d-${cullMode}-${count}${bent ? '-bent' : ''}`,
-        layout: sceneLayout,
-        vertex: { module: sceneModule, entryPoint: bent ? 'bentVs' : 'vs', buffers: bent ? bentBuffers : meshBuffers },
-        fragment: { module: sceneModule, entryPoint: 'fs', targets: [{ format: COLOR_FORMAT }] },
-        primitive: { topology: 'triangle-list', cullMode, frontFace: 'ccw' },
-        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
-        multisample: { count },
-      });
-    this.makeBentPipelines = (count) => [mesh('back', count, true), mesh('none', count, true)];
-    this.makeScenePipelines = (count) => {
-      const board = (blend: GPUBlendState) =>
-        device.createRenderPipeline({
-          label: `billboard-${count}`,
-          layout: boardLayout,
+    this.describeMesh = ({ job, samples, bent, twoSides = false, holes = false, inside = false }) => {
+      const module = samples > 1 ? manyModule : sceneModule;
+      const depthOnly = job === 'sun' || job === 'first';
+      const corner = job === 'sun' ? (bent ? 'bentSeen' : 'seen') : job === 'first' ? (bent ? 'bentFirst' : 'first') : bent ? 'bentVs' : 'vs';
+      let fragment: GPUFragmentState | undefined;
+      if (depthOnly) {
+        const entryPoint = !holes ? 'nothing' : job === 'sun' ? 'cut' : 'cutFirst';
+        if (holes || inside) fragment = { module, entryPoint, targets: inside ? [{ format: COLOR_FORMAT, writeMask: 0 }] : [] };
+      } else if (job === 'glass' || job === 'light') {
+        fragment = { module, entryPoint: 'throughFs', targets: [{ format: COLOR_FORMAT, blend: job === 'glass' ? alpha : additive }] };
+      } else fragment = { module, entryPoint: job === 'mirrored' ? 'mirroredFs' : holes ? 'cutFs' : 'fs', targets: [{ format: COLOR_FORMAT }] };
+      const finds = depthOnly || job === 'mirrored';
+      return {
+        label: `scene3d-${job}-${samples}${bent ? '-bent' : ''}`,
+        layout: meshLayout[samples > 1 ? 1 : 0]!,
+        vertex: { module, entryPoint: corner, buffers: bent ? bentBuffers : meshBuffers },
+        ...(fragment && { fragment }),
+        primitive: { topology: 'triangle-list', cullMode: twoSides ? 'none' : 'back', frontFace: 'ccw' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: finds, depthCompare: finds ? 'less' : 'less-equal' },
+        multisample: { count: samples },
+      };
+    };
+    this.makeBoardPipelines = (samples) =>
+      [alpha, additive].map((blend) => {
+        const module = samples > 1 ? manyModule : sceneModule;
+        return device.createRenderPipeline({
+          label: `billboard-${samples}`,
+          layout: boardLayout[samples > 1 ? 1 : 0]!,
           vertex: {
-            module: sceneModule,
+            module,
             entryPoint: 'boardVs',
             buffers: [
               {
@@ -383,24 +418,16 @@ export class WebGpuBackend implements Backend {
               },
             ],
           },
-          fragment: { module: sceneModule, entryPoint: 'boardFs', targets: [{ format: COLOR_FORMAT, blend }] },
+          fragment: { module, entryPoint: 'boardFs', targets: [{ format: COLOR_FORMAT, blend }] },
           primitive: { topology: 'triangle-list' },
           depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less' },
-          multisample: { count },
+          multisample: { count: samples },
         });
-      return [mesh('back', count, false), mesh('none', count, false), board(alpha), board(additive)];
-    };
-    this.scenePipelines.set(1, this.makeScenePipelines(1));
-    this.makeShadowPipeline = (bent) =>
-      device.createRenderPipeline({
-        label: bent ? 'shadow-bent' : 'shadow',
-        layout: sceneLayout,
-        vertex: { module: sceneModule, entryPoint: bent ? 'bentSeen' : 'seen', buffers: bent ? bentBuffers : meshBuffers },
-        fragment: { module: sceneModule, entryPoint: 'cut', targets: [] },
-        primitive: { topology: 'triangle-list' },
-        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
       });
-    this.shadowPipeline = this.makeShadowPipeline(false);
+    // Made now, so that a browser that cannot is noticed while there still is another way to draw.
+    this.boards(1);
+    this.pipeline({ job: 'colour', samples: 1, bent: false });
+    this.pipeline({ job: 'sun', samples: 1, bent: false, twoSides: true });
 
     this.compositeLayout = device.createBindGroupLayout({
       entries: [
@@ -489,7 +516,9 @@ export class WebGpuBackend implements Backend {
     this.rects = new GrowableBuffer(device, GPUBufferUsage.VERTEX, 'sprite-rects');
     this.loose = new GrowableBuffer(device, GPUBufferUsage.VERTEX, 'billboards-and-lights');
     // A shader that asks for shadows must be given a picture of them, also when there are none.
-    this.noShadow = device.createTexture({ size: [1, 1], format: DEPTH_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+    const none = { size: [1, 1], format: DEPTH_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT };
+    this.noShadow = device.createTexture(none);
+    this.noDepth = device.createTexture({ ...none, sampleCount: SAMPLES });
 
     this.spriteUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.spriteUniformGroup = device.createBindGroup({ layout: spriteLayout0, entries: [{ binding: 0, resource: { buffer: this.spriteUniforms } }] });
@@ -505,8 +534,7 @@ export class WebGpuBackend implements Backend {
     this.white = { texture: whiteTex, repeat: false, sceneGroups: new Map(), boardGroups: [] };
     // It is made of zeros.
     this.black = device.createTexture({ size: [1, 1], format: COLOR_FORMAT, usage: GPUTextureUsage.TEXTURE_BINDING });
-    this.frameUniforms = [0, 1, 2, 3].map(() => device.createBuffer({ size: FRAME_UNIFORM_SIZE, usage: uniform }));
-    this.frameGroup = this.frameWith(this.noShadow);
+    this.frameUniforms = [0, 1, 2].map(() => device.createBuffer({ size: FRAME_UNIFORM_SIZE, usage: uniform }));
   }
 
   private spriteTexLayout: GPUBindGroupLayout;
@@ -514,20 +542,78 @@ export class WebGpuBackend implements Backend {
   private meshTexLayout: GPUBindGroupLayout;
   private drawLayout: GPUBindGroupLayout;
 
-  /** The numbers of a 3D pass, the picture that the sun has taken, and those that a wet ground shows. */
-  private frameWith(shadows: GPUTexture, numbers = 0, here?: Target, beyond?: Target, far = this.noShadow): GPUBindGroup {
+  /**
+   * The numbers of a 3D pass, the picture that the sun has taken, those that a wet ground shows, and how far away everything is. `samples` are those of a
+   * pixel in the pass, also where nobody asks how far away anything is.
+   */
+  private frameWith(
+    samples: number,
+    more: { numbers?: number; shadows?: GPUTexture; here?: Target; beyond?: Target | undefined; far?: GPUTexture } = {},
+  ): GPUBindGroup {
+    const far = more.far ?? (samples > 1 ? this.noDepth : this.noShadow);
     return this.device.createBindGroup({
-      layout: this.frameLayout,
+      layout: this.frameLayouts[samples > 1 ? 'many' : 'one'],
       entries: [
-        { binding: 0, resource: { buffer: this.frameUniforms[numbers]! } },
-        { binding: 1, resource: shadows.createView() },
+        { binding: 0, resource: { buffer: this.frameUniforms[more.numbers ?? 0]! } },
+        { binding: 1, resource: (more.shadows ?? this.noShadow).createView() },
         { binding: 2, resource: this.shadowSampler },
-        { binding: 3, resource: here?.view ?? this.black.createView() },
-        { binding: 4, resource: beyond?.view ?? this.black.createView() },
+        { binding: 3, resource: more.here?.view ?? this.black.createView() },
+        { binding: 4, resource: more.beyond?.view ?? this.black.createView() },
         { binding: 5, resource: this.linearClamp },
         { binding: 6, resource: far.createView() },
       ],
     });
+  }
+
+  private static nameOf(it: MeshJob): string {
+    return `${it.job}${it.samples}${it.bent ? 'b' : ''}${it.twoSides ? '2' : ''}${it.holes ? 'h' : ''}${it.inside ? 'i' : ''}`;
+  }
+
+  private pipeline(it: MeshJob): GPURenderPipeline {
+    const name = WebGpuBackend.nameOf(it);
+    let made = this.meshPipelines.get(name);
+    if (!made) {
+      made = this.device.createRenderPipeline(this.describeMesh(it));
+      this.meshPipelines.set(name, made);
+    }
+    return made;
+  }
+
+  private boards(samples: number): GPURenderPipeline[] {
+    let made = this.boardPipelines.get(samples);
+    if (!made) {
+      made = this.makeBoardPipelines(samples);
+      this.boardPipelines.set(samples, made);
+    }
+    return made;
+  }
+
+  /**
+   * Has the pipelines ready that such a scene may need later: a thing that is seen through, or bends, comes in the middle of a game, and it must not wait
+   * for its shader then. They are made beside the game, one after the other; one that is needed earlier is made at once.
+   */
+  private async warm(samples: number, inside: boolean): Promise<void> {
+    if (this.warmed.has(`${samples}${inside}`)) return;
+    this.warmed.add(`${samples}${inside}`);
+    const both = [false, true];
+    const wanted: MeshJob[] = both.flatMap((bent) => [
+      ...both.flatMap((twoSides) => (['glass', 'light'] as const).map((job) => ({ job, samples, bent, twoSides }))),
+      ...both.flatMap((holes) => [
+        ...both.flatMap((twoSides) => [
+          { job: 'first' as const, samples, bent, twoSides, holes, inside },
+          { job: 'colour' as const, samples, bent, twoSides, holes },
+        ]),
+        { job: 'sun' as const, samples: 1, bent, twoSides: true, holes },
+      ]),
+    ]);
+    for (const it of wanted) {
+      const name = WebGpuBackend.nameOf(it);
+      if (this.meshPipelines.has(name)) continue;
+      // Whoever needs one that cannot be made tries again, and that error is told.
+      const made = await this.device.createRenderPipelineAsync(this.describeMesh(it)).catch(() => undefined);
+      if (this.destroyed || this.lostReason) return;
+      if (made && !this.meshPipelines.has(name)) this.meshPipelines.set(name, made);
+    }
   }
 
   createTexture(handle: number, image: ImageData8, repeat: boolean, small: boolean): void {
@@ -591,9 +677,10 @@ export class WebGpuBackend implements Backend {
     const sampleCount = role === 'many' ? SAMPLES : 1;
     const { RENDER_ATTACHMENT, TEXTURE_BINDING } = GPUTextureUsage;
     const usage = role === 'many' ? RENDER_ATTACHMENT : RENDER_ATTACHMENT | TEXTURE_BINDING;
+    const read = role === 'many' || role === 'scene' ? TEXTURE_BINDING : 0;
     const color = device.createTexture({ size: [w, h], format: COLOR_FORMAT, sampleCount, usage });
     const deep = role === 'many' || role === 'scene' || role === 'mirror' || role === 'beyond';
-    const depth = deep ? device.createTexture({ size: [w, h], format: DEPTH_FORMAT, sampleCount, usage: RENDER_ATTACHMENT }) : undefined;
+    const depth = deep ? device.createTexture({ size: [w, h], format: DEPTH_FORMAT, sampleCount, usage: RENDER_ATTACHMENT | read }) : undefined;
     const view = color.createView();
     const composite = (sampler: GPUSampler) =>
       device.createBindGroup({
@@ -725,67 +812,19 @@ export class WebGpuBackend implements Backend {
     const target = this.target('scene', input.width, input.height);
     const many = input.antialias ? this.target('many', input.width, input.height) : undefined;
     const samples = many ? SAMPLES : 1;
-    let pipelines = this.scenePipelines.get(samples);
-    if (!pipelines) {
-      pipelines = this.makeScenePipelines(samples);
-      this.scenePipelines.set(samples, pipelines);
-    }
     const q = this.device.queue;
     q.writeBuffer(this.frameUniforms[0]!, 0, input.frameUniforms);
-    const drawBytes = Math.max(DRAW_UNIFORM_STRIDE, input.draws.length * DRAW_UNIFORM_STRIDE);
-    const db = this.drawUniforms.ensure(drawBytes);
-    const boneBytes = input.boneCount * BONE_FLOATS * 4;
-    const bones = this.bones.ensure(boneBytes);
-    if (boneBytes > 0) q.writeBuffer(bones, 0, input.bones.buffer, input.bones.byteOffset, boneBytes);
-    if (this.drawGroupBuffers[0] !== db || this.drawGroupBuffers[1] !== bones) {
-      this.drawGroup = this.device.createBindGroup({
-        layout: this.drawLayout,
-        entries: [
-          { binding: 0, resource: { buffer: db, size: DRAW_UNIFORM_SIZE } },
-          { binding: 1, resource: { buffer: bones } },
-        ],
-      });
-      this.drawGroupBuffers = [db, bones];
-    }
-    const bends = input.draws.some((d) => d.bent);
-    if (bends && !this.bentPipelines.has(samples)) this.bentPipelines.set(samples, this.makeBentPipelines(samples));
-    if (bends && input.mirrored && !this.bentPipelines.has(1)) this.bentPipelines.set(1, this.makeBentPipelines(1));
-    const [bentClosed, bentTwoSided] = this.bentPipelines.get(samples) ?? [];
-    if (input.draws.length > 0) q.writeBuffer(db, 0, input.drawUniforms.buffer, input.drawUniforms.byteOffset, input.draws.length * DRAW_UNIFORM_STRIDE);
+    this.giveDraws(input);
     const encoder = this.device.createCommandEncoder({ label: 'scene3d' });
-    let frameGroup = this.frameGroup;
-    const drawDepth = (to: GPUTexture, numbers: GPUBindGroup, part: 'sun' | 'far'): void => {
-      const pass = encoder.beginRenderPass({
-        colorAttachments: [],
-        depthStencilAttachment: { view: to.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' },
-      });
-      pass.setBindGroup(0, numbers);
-      if (bends) this.bentShadow ??= this.makeShadowPipeline(true);
-      this.drawMeshes(pass, input, (d) => (d.bent && this.bentShadow ? this.bentShadow : this.shadowPipeline), part);
-      pass.end();
-    };
+    let shadows = this.noShadow;
     if (input.shadowSize > 0) {
-      const map = this.shadows(input.shadowSize);
-      drawDepth(map.texture, this.frameGroup, 'sun');
-      frameGroup = map.group;
-    }
-    const shadow = input.shadowSize > 0 ? this.shadows(input.shadowSize).texture : this.noShadow;
-    let far = this.noShadow;
-    if (input.far) {
-      if (this.farMap?.width !== input.width || this.farMap.height !== input.height) {
-        this.farMap?.destroy();
-        this.farMap = this.device.createTexture({ size: [input.width, input.height], format: DEPTH_FORMAT, usage: this.noShadow.usage });
-      }
-      far = this.farMap;
-      q.writeBuffer(this.frameUniforms[3]!, 0, input.far);
-      drawDepth(far, this.frameWith(this.noShadow, 3), 'far');
-      frameGroup = this.frameWith(shadow, 0, undefined, undefined, far);
+      shadows = this.shadows(input.shadowSize);
+      this.drawDepth(encoder, shadows, input, 'sun', 1);
     }
     const clearValue = this.clearValue(input.clear);
+    const seen: { here?: Target; beyond?: Target | undefined } = {};
     if (input.mirrored) {
       const { width, height, here, beyond } = input.mirrored;
-      const [, twoSides, ...onSide] = this.scenePipelines.get(1)!;
-      const [, bentTwoSides] = this.bentPipelines.get(1) ?? [];
       const mirrored = (role: 'mirror' | 'beyond', which: number, numbers: Float32Array<ArrayBuffer>): Target => {
         const to = this.target(role, width, height);
         q.writeBuffer(this.frameUniforms[which]!, 0, numbers);
@@ -793,83 +832,137 @@ export class WebGpuBackend implements Backend {
           colorAttachments: [{ view: to.view, loadOp: 'clear', clearValue, storeOp: 'store' }],
           depthStencilAttachment: { view: to.depth!.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
         });
-        upsideDown.setBindGroup(0, this.frameWith(shadow, which));
+        upsideDown.setBindGroup(0, this.frameWith(1, { numbers: which, shadows }));
         // Both sides: seen from below, the far side of a thing closes the gap where it stands on the ground.
-        const both = (d: ScenePassDraw): GPURenderPipeline => (d.bent && bentTwoSides) || twoSides!;
-        this.drawMeshes(upsideDown, input, both, role);
-        if (input.billboards && role === 'mirror') this.drawBillboards(upsideDown, input.billboards, input, onSide);
+        this.drawMeshes(upsideDown, input, role, ({ bent }) => ({ job: 'mirrored', samples: 1, bent, twoSides: true }));
+        this.drawThrough(upsideDown, input, role, 1);
+        if (input.billboards && role === 'mirror') this.drawBillboards(upsideDown, input.billboards, input, 1);
         upsideDown.end();
         return to;
       };
-      frameGroup = this.frameWith(shadow, 0, mirrored('mirror', 1, here), beyond && mirrored('beyond', 2, beyond), far);
+      seen.here = mirrored('mirror', 1, here);
+      seen.beyond = beyond && mirrored('beyond', 2, beyond);
     }
+    const depth = (many ?? target).depth!;
+    // Where the colours need to know how far away everything is, that is a pass of its own; else a card that draws in tiles is quicker with one.
+    const inside = !input.contact;
+    if (!inside) this.drawDepth(encoder, depth, input, 'first', samples);
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         many
           ? { view: many.view, resolveTarget: target.view, loadOp: 'clear', clearValue, storeOp: 'discard' }
           : { view: target.view, loadOp: 'clear', clearValue, storeOp: 'store' },
       ],
-      depthStencilAttachment: { view: (many ?? target).depth!.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
+      depthStencilAttachment: inside
+        ? { view: depth.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' }
+        : { view: depth.createView(), depthReadOnly: true },
     });
-    pass.setBindGroup(0, frameGroup);
-    const [closed, twoSided, ...boards] = pipelines as [GPURenderPipeline, GPURenderPipeline, ...GPURenderPipeline[]];
-    const pipelineFor = (d: ScenePassDraw): GPURenderPipeline => {
-      if (d.bent && bentClosed && bentTwoSided) return d.doubleSided ? bentTwoSided : bentClosed;
-      return d.doubleSided ? twoSided : closed;
-    };
-    this.drawMeshes(pass, input, pipelineFor, 'here');
-    if (input.billboards) this.drawBillboards(pass, input.billboards, input, boards);
+    pass.setBindGroup(0, this.frameWith(samples, { shadows, ...seen, ...(!inside && { far: depth }) }));
+    if (inside) this.drawFirst(pass, input, samples, true);
+    this.drawMeshes(pass, input, 'here', ({ bent, doubleSided, holes }) => ({ job: 'colour', samples, bent, twoSides: doubleSided, holes }));
+    this.drawThrough(pass, input, 'here', samples);
+    if (input.billboards) this.drawBillboards(pass, input.billboards, input, samples);
     pass.end();
     this.composite(encoder, target, input.rect);
     q.submit([encoder.finish()]);
+    void this.warm(samples, inside);
   }
 
-  private shadows(size: number): { texture: GPUTexture; group: GPUBindGroup } {
-    if (this.shadowMap?.texture.width === size) return this.shadowMap;
-    this.shadowMap?.texture.destroy();
-    const texture = this.device.createTexture({
+  /** The numbers of all draws, and the bones that they bend with. */
+  private giveDraws(input: ScenePassInput): void {
+    const q = this.device.queue;
+    const bytes = input.draws.length * DRAW_UNIFORM_STRIDE;
+    const db = this.drawUniforms.ensure(Math.max(DRAW_UNIFORM_STRIDE, bytes));
+    if (bytes > 0) q.writeBuffer(db, 0, input.drawUniforms.buffer, input.drawUniforms.byteOffset, bytes);
+    const boneBytes = input.boneCount * BONE_FLOATS * 4;
+    const bones = this.bones.ensure(boneBytes);
+    if (boneBytes > 0) q.writeBuffer(bones, 0, input.bones.buffer, input.bones.byteOffset, boneBytes);
+    if (this.drawGroupBuffers[0] === db && this.drawGroupBuffers[1] === bones) return;
+    this.drawGroup = this.device.createBindGroup({
+      layout: this.drawLayout,
+      entries: [
+        { binding: 0, resource: { buffer: db, size: DRAW_UNIFORM_SIZE } },
+        { binding: 1, resource: { buffer: bones } },
+      ],
+    });
+    this.drawGroupBuffers = [db, bones];
+  }
+
+  private shadows(size: number): GPUTexture {
+    if (this.shadowMap?.width === size) return this.shadowMap;
+    this.shadowMap?.destroy();
+    this.shadowMap = this.device.createTexture({
       size: [size, size],
       format: DEPTH_FORMAT,
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
     });
-    this.shadowMap = { texture, group: this.frameWith(texture) };
     return this.shadowMap;
   }
 
-  private drawMeshes(pass: GPURenderPassEncoder, input: ScenePassInput, pipelineFor: (d: ScenePassDraw) => GPURenderPipeline, part: Part3D): void {
+  /** Only how far away everything is: from the sun, or from the camera. */
+  private drawDepth(encoder: GPUCommandEncoder, to: GPUTexture, input: ScenePassInput, part: 'sun' | 'first', samples: number): void {
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [],
+      depthStencilAttachment: { view: to.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' },
+    });
+    pass.setBindGroup(0, this.frameWith(samples));
+    if (part === 'first') this.drawFirst(pass, input, samples, false);
+    else this.drawMeshes(pass, input, 'sun', ({ bent, holes }) => ({ job: 'sun', samples, bent, twoSides: true, holes }));
+    pass.end();
+  }
+
+  private drawFirst(pass: GPURenderPassEncoder, input: ScenePassInput, samples: number, inside: boolean): void {
+    this.drawMeshes(pass, input, 'first', ({ bent, doubleSided, holes }) => ({ job: 'first', samples, bent, twoSides: doubleSided, holes, inside }));
+  }
+
+  /** What is seen through, over all that is solid, the farthest first. */
+  private drawThrough(pass: GPURenderPassEncoder, input: ScenePassInput, part: Part3D, samples: number): void {
+    for (const i of input.through) {
+      const d = input.draws[i]!;
+      if (drawnIn(part, d, true)) this.drawMesh(pass, input, i, { job: d.clear!, samples, bent: d.bent, twoSides: d.doubleSided });
+    }
+  }
+
+  private drawMeshes(pass: GPURenderPassEncoder, input: ScenePassInput, part: Part3D, jobFor: (d: ScenePassInput['draws'][number]) => MeshJob): void {
     input.draws.forEach((d, i) => {
-      const mesh = this.meshes.get(d.meshHandle);
-      if (!mesh || !drawnIn(part, d)) return;
-      const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
-      const filtered = input.smooth && tex !== this.white;
-      const shines = d.glowHandle ? this.textures.get(d.glowHandle) : undefined;
-      const which = (shines ? d.glowHandle * 2 : 0) + (filtered ? 1 : 0);
-      let group = tex.sceneGroups.get(which);
-      if (!group) {
-        group = this.device.createBindGroup({
-          layout: this.meshTexLayout,
-          entries: [
-            { binding: 0, resource: tex.texture.createView() },
-            {
-              binding: 1,
-              resource: filtered ? (tex.repeat ? this.filteredRepeat : this.filteredClamp) : tex.repeat ? this.nearestRepeat : this.nearestClamp,
-            },
-            { binding: 2, resource: (shines?.texture ?? this.black).createView() },
-          ],
-        });
-        tex.sceneGroups.set(which, group);
-      }
-      pass.setPipeline(pipelineFor(d));
-      pass.setBindGroup(1, group);
-      pass.setBindGroup(2, this.drawGroup!, [i * DRAW_UNIFORM_STRIDE]);
-      pass.setVertexBuffer(0, mesh.vertices);
-      if (d.bent && mesh.skin) pass.setVertexBuffer(1, mesh.skin);
-      pass.setIndexBuffer(mesh.indices, mesh.indexFormat);
-      pass.drawIndexed(mesh.indexCount);
+      if (drawnIn(part, d)) this.drawMesh(pass, input, i, jobFor(d));
     });
   }
 
-  private drawBillboards(pass: GPURenderPassEncoder, boards: BillboardBatch, input: ScenePassInput, pipelines: readonly GPURenderPipeline[]): void {
+  private drawMesh(pass: GPURenderPassEncoder, input: ScenePassInput, i: number, job: MeshJob): void {
+    const d = input.draws[i]!;
+    const mesh = this.meshes.get(d.meshHandle);
+    if (!mesh) return;
+    const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
+    const filtered = input.smooth && tex !== this.white;
+    const shines = d.glowHandle ? this.textures.get(d.glowHandle) : undefined;
+    const which = (shines ? d.glowHandle * 2 : 0) + (filtered ? 1 : 0);
+    let group = tex.sceneGroups.get(which);
+    if (!group) {
+      group = this.device.createBindGroup({
+        layout: this.meshTexLayout,
+        entries: [
+          { binding: 0, resource: tex.texture.createView() },
+          {
+            binding: 1,
+            resource: filtered ? (tex.repeat ? this.filteredRepeat : this.filteredClamp) : tex.repeat ? this.nearestRepeat : this.nearestClamp,
+          },
+          { binding: 2, resource: (shines?.texture ?? this.black).createView() },
+        ],
+      });
+      tex.sceneGroups.set(which, group);
+    }
+    pass.setPipeline(this.pipeline(job));
+    pass.setBindGroup(1, group);
+    pass.setBindGroup(2, this.drawGroup!, [i * DRAW_UNIFORM_STRIDE]);
+    pass.setVertexBuffer(0, mesh.vertices);
+    if (d.bent && mesh.skin) pass.setVertexBuffer(1, mesh.skin);
+    pass.setIndexBuffer(mesh.indices, mesh.indexFormat);
+    pass.drawIndexed(mesh.indexCount);
+  }
+
+  private drawBillboards(pass: GPURenderPassEncoder, boards: BillboardBatch, input: ScenePassInput, samples: number): void {
+    const pipelines = this.boards(samples);
     const bytes = boards.vertexCount * BILLBOARD_VERTEX_STRIDE;
     const vb = this.loose.ensure(bytes);
     this.device.queue.writeBuffer(vb, 0, boards.vertices.buffer, 0, bytes);

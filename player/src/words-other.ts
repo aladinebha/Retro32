@@ -30,7 +30,12 @@ const FRENCH: PageWords = {
     copied: 'Copié',
     away: 'Le navigateur a perdu l’image et la récupère…',
   },
-  picture: { light: 'Légère, pour les téléphones', full: 'Normale', top: 'Maximale, pour une carte graphique puissante' },
+  picture: {
+    fitting: 'Aussi belle que possible ici',
+    light: 'Légère, pour les téléphones',
+    full: 'Normale',
+    top: 'Maximale, pour une carte graphique puissante',
+  },
   card: {
     now: 'Affiché par : {name}',
     none: 'Ce navigateur dessine sans carte graphique, et c’est lent. L’accélération matérielle est peut-être désactivée dans ses paramètres.',
@@ -40,6 +45,7 @@ const FRENCH: PageWords = {
     strong: 'La plus puissante',
     saving: 'Celle qui économise la batterie',
     next: 'Ce choix compte à la prochaine ouverture du jeu.',
+    slow: 'La carte graphique qui dessine cette page est lente pour ce jeu. Votre ordinateur en a une plus puissante ? Regardez sous Image.',
   },
   loudness: { Music: 'Musique', Effects: 'Effets', Voices: 'Voix', Surroundings: 'Ambiance' },
   ask: {
@@ -165,7 +171,7 @@ const GERMAN: PageWords = {
     copied: 'Kopiert',
     away: 'Der Browser hat das Bild verloren und holt es zurück …',
   },
-  picture: { light: 'Leicht, für Handys', full: 'Normal', top: 'Beste, für eine starke Grafikkarte' },
+  picture: { fitting: 'So gut, wie es hier flüssig läuft', light: 'Leicht, für Handys', full: 'Normal', top: 'Beste, für eine starke Grafikkarte' },
   card: {
     now: 'Gezeichnet von: {name}',
     none: 'Dieser Browser zeichnet ohne Grafikkarte, und das ist langsam. Vielleicht ist in seinen Einstellungen die Hardwarebeschleunigung ausgeschaltet.',
@@ -175,6 +181,7 @@ const GERMAN: PageWords = {
     strong: 'Die starke',
     saving: 'Die sparsame',
     next: 'Das gilt, wenn du das Spiel das nächste Mal öffnest.',
+    slow: 'Die Grafikkarte, die diese Seite zeichnet, ist für dieses Spiel langsam. Hat dein Computer eine stärkere? Schau unter Bild nach.',
   },
   loudness: { Music: 'Musik', Effects: 'Geräusche', Voices: 'Stimmen', Surroundings: 'Umgebung' },
   ask: {
@@ -303,7 +310,7 @@ const SPANISH: PageWords = {
     copied: 'Copiado',
     away: 'El navegador ha perdido la imagen y la está recuperando…',
   },
-  picture: { light: 'Ligera, para móviles', full: 'Normal', top: 'Máxima, para una tarjeta gráfica potente' },
+  picture: { fitting: 'La mejor que va fluida aquí', light: 'Ligera, para móviles', full: 'Normal', top: 'Máxima, para una tarjeta gráfica potente' },
   card: {
     now: 'Dibujado por: {name}',
     none: 'Este navegador dibuja sin tarjeta gráfica, y eso es lento. Quizá la aceleración por hardware esté desactivada en sus ajustes.',
@@ -313,6 +320,7 @@ const SPANISH: PageWords = {
     strong: 'La más potente',
     saving: 'La que ahorra batería',
     next: 'Se aplica la próxima vez que abras el juego.',
+    slow: 'La tarjeta gráfica que dibuja esta página es lenta para este juego. ¿Tu ordenador tiene una más potente? Mira en Imagen.',
   },
   loudness: { Music: 'Música', Effects: 'Efectos', Voices: 'Voces', Surroundings: 'Ambiente' },
   ask: {
@@ -438,7 +446,7 @@ const ITALIAN: PageWords = {
     copied: 'Copiato',
     away: 'Il browser ha perso l’immagine e la sta recuperando…',
   },
-  picture: { light: 'Leggera, per telefoni', full: 'Normale', top: 'Massima, per una scheda grafica potente' },
+  picture: { fitting: 'La migliore che qui resta fluida', light: 'Leggera, per telefoni', full: 'Normale', top: 'Massima, per una scheda grafica potente' },
   card: {
     now: 'Disegnato da: {name}',
     none: 'Questo browser disegna senza scheda grafica, ed è lento. Forse l’accelerazione hardware è disattivata nelle sue impostazioni.',
@@ -448,6 +456,7 @@ const ITALIAN: PageWords = {
     strong: 'Quella potente',
     saving: 'Quella che risparmia la batteria',
     next: 'Vale dalla prossima volta che apri il gioco.',
+    slow: 'La scheda grafica che disegna questa pagina è lenta per questo gioco. Il tuo computer ne ha una più potente? Guarda sotto Immagine.',
   },
   loudness: { Music: 'Musica', Effects: 'Effetti', Voices: 'Voci', Surroundings: 'Ambiente' },
   ask: {
@@ -568,7 +577,7 @@ const PORTUGUESE: PageWords = {
     copied: 'Copiado',
     away: 'O navegador perdeu a imagem e está a recuperá-la…',
   },
-  picture: { light: 'Leve, para telemóveis', full: 'Normal', top: 'Máxima, para uma placa gráfica potente' },
+  picture: { fitting: 'A melhor que aqui corre bem', light: 'Leve, para telemóveis', full: 'Normal', top: 'Máxima, para uma placa gráfica potente' },
   card: {
     now: 'Desenhado por: {name}',
     none: 'Este navegador desenha sem placa gráfica, e isso é lento. Talvez a aceleração de hardware esteja desligada nas suas definições.',
@@ -578,6 +587,7 @@ const PORTUGUESE: PageWords = {
     strong: 'A mais potente',
     saving: 'A que poupa a bateria',
     next: 'Conta a partir da próxima vez que abrir o jogo.',
+    slow: 'A placa gráfica que desenha esta página é lenta para este jogo. O seu computador tem uma mais potente? Veja em Imagem.',
   },
   loudness: { Music: 'Música', Effects: 'Efeitos', Voices: 'Vozes', Surroundings: 'Ambiente' },
   ask: {

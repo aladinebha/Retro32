@@ -1,4 +1,4 @@
-# retro32 frame packet — format 5.0
+# retro32 frame packet — format 5.1
 
 The frame packet is the only input a renderer receives for drawing a frame.
 The engine core writes it; the renderer validates it completely before any
@@ -214,10 +214,10 @@ Draw record (92 bytes):
 | 4 | u32 | `texture_id` | `0` = untextured (white); otherwise must exist |
 | 8 | f32×16 | `model` | object → world |
 | 72 | u32 | `tint` | RGBA8 |
-| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bit 2 `BENT`, bit 3 `OTHER_SIDE`, bit 4 `WINDOW`, bit 5 `CLEAR`: the fog does not reach it; bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs. With `BENT` they are the number of the draw's first bone instead |
+| 76 | u32 | `flags` | bit 0 `UNLIT`, bit 1 `DOUBLE_SIDED`, bit 2 `BENT`, bit 3 `OTHER_SIDE`, bit 4 `WINDOW`, bit 5 `CLEAR`: the fog does not reach it; bits 6 and 7 say what the thing is made of: 0 solid, 1 `GLASS`, 2 `LIGHT`, 3 solid with a light along its edge (`EDGED`); bits 8–31 `REPEAT`: how many times the texture is repeated in a metre, 8.16 fixed point; 0 = the mesh's UVs. With `BENT` they are the number of the draw's first bone instead |
 | 80 | u32 | `glow_id` | the texture that says what shines by itself, laid on like the other one; `0` = none |
 | 84 | f32 | `glow` | how strongly, `>= 0` |
-| 88 | u8×4 | `skin` | each 0..255 for 0..1: relief, gloss, metal, sway |
+| 88 | u8×4 | `skin` | each 0..255 for 0..1: relief, gloss, metal, and sway; for what has bits 6 or 7 of `flags` the last one is how strong its edge is |
 
 Lamp record (48 bytes):
 
@@ -278,7 +278,7 @@ Shading (identical in WGSL and GLSL ES 3.00):
    quarter of its cone. `sun` is 1 without a shadow. The sun takes an orthographic
    depth picture of the ball around the point half of `shadow_distance` in front of
    the camera; its pixels stay where they are in the world while the camera moves.
-   One sample of it with a hard edge, nine with `SOFT_SHADOW`; shadows fade out
+   One sample of it with a hard edge, four filtered ones with `SOFT_SHADOW`; shadows fade out
    towards the edge of the ball. Unlit meshes neither get nor throw a shadow.
 3. **Affine texturing:** both perspective-correct UVs and `uv·w, w` are
    interpolated; the fragment uses `mix(perspective, (uv·w)/w, affine)`.
@@ -302,7 +302,11 @@ Shading (identical in WGSL and GLSL ES 3.00):
    with `d = (bayer4 − 0.5) · dither_strength`, using a top-left pixel origin
    on both backends.
 8. Texels with alpha below 0.5 are discarded (cut-out transparency).
-   Semi-transparent meshes are not implemented; billboards are.
+   `GLASS` and `LIGHT` are drawn after everything that is solid, from far to near, tested against the depth and not written to it.
+   Their alpha is that of the texel times that of `tint`. Light is added to what is behind it, and fog takes it away instead of colouring it.
+   Neither throws a shadow, and a mirrored picture shows them in the same way.
+   **Edges:** with `EDGED`, or with an edge of glass or light, a third power of `1 − n·v` of the colour of the shade is added where a surface
+   turns away from the camera, and what shines by itself (`glow_id`) shines there and less in the middle, so that a script can make a figure flash.
 9. **What shines:** the texel of `glow_id` times `glow` is added after the light and before
    the fog.
 10. **Wet ground:** when `wet` has a strength, or there is a draw with `WINDOW`, the pass is first
@@ -429,7 +433,7 @@ not specified yet; see `docs/backlog.md`.
 
 - **Major** changes break layout or meaning; readers reject other majors.
 - **Minor** changes may only give meaning to reserved fields, flags or pass
-  kinds that 5.0 rejects or skips. A 5.0 reader accepts packets with a higher
+  kinds that the reader before rejects or skips. A 5.0 reader accepts packets with a higher
   minor version but will still reject non-zero reserved fields, so writers
   must only use new features when the reader advertises them.
 - **2.0** made the header of the 3D pass longer and added lamps, billboards, the
@@ -445,6 +449,8 @@ not specified yet; see `docs/backlog.md`.
   ([ADR 0062](../docs/adr/0062-skies-and-light-from-below.md)).
 - **5.0** made the record of a draw four bytes longer for its surface, and the last reserved number of the 3D header
   became `haze` ([ADR 0063](../docs/adr/0063-surfaces-with-depth.md)).
+- **5.1** gave bits 6 and 7 of the flags of a draw a meaning: things that can be seen through, and edges that
+  catch the light ([ADR 0070](../docs/adr/0070-what-is-near-is-drawn-first.md)).
 - Changing any layout requires: updating this document, the Rust writer, the
   TypeScript reader, re-blessing the vectors deliberately
   (`R32_BLESS=1 cargo test -p retro32-frame-packet`), and the TypeScript
@@ -466,6 +472,6 @@ TypeScript reference encoder (`protocol/src/encode.ts`, tests and tools only)
 must reproduce them byte for byte from the same inputs, and the reader must
 decode them back to those inputs. The TypeScript tests also exercise every
 rejection rule with a dedicated mutation of `hybrid.bin`
-(49 cases) or `atmosphere.bin` (24 cases), plus
+(47 cases) or `atmosphere.bin` (24 cases), plus
 truncation with a patched `total_length`, unaligned buffers and random
 corruption.

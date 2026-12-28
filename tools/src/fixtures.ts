@@ -105,6 +105,8 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'clip-interpolation-word.json': '/wave/interpolation must be equal to one of the allowed values',
   'player-backwards.json': '/AnimationPlayer/speed must be >= 0',
   'player-too-many-targets.json': '/AnimationPlayer/clips must move at most 256 other entities',
+  'mesh-sways-with-an-edge.json': '/MeshRenderer/sway: what the wind moves has no edge and no blend',
+  'mesh-blend-word.json': '/MeshRenderer/blend must be equal to one of the allowed values',
   'model-with-shape.json': '/assets/0/shape only built-in meshes have a shape',
   'joints-on-a-cube.json': '/assets/0/joints only models of the project have joints',
   'joints-twice.json': '/assets/0/joints must NOT have duplicate items',

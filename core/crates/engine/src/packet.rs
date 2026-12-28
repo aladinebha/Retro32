@@ -830,6 +830,12 @@ impl PacketBuilder {
             if !m.fog {
                 flags |= draw3d_flags::CLEAR;
             }
+            flags |= match m.blend {
+                Some(Through::Glass) => draw3d_flags::GLASS,
+                Some(Through::Light) => draw3d_flags::LIGHT,
+                None if m.edge > 0.0 => draw3d_flags::EDGED,
+                None => 0,
+            };
             let model = if m.joints.is_empty() {
                 let Some(t) = self.seen3d(world, e, alpha) else {
                     continue;
@@ -868,7 +874,8 @@ impl PacketBuilder {
                 flags,
                 glow_id: m.glow,
                 glow: m.glow_strength,
-                skin: m.skin.map(|x| math::round(x * 255.0) as u8),
+                skin: [m.skin[0], m.skin[1], m.skin[2], m.skin[3].max(m.edge)]
+                    .map(|x| math::round(x * 255.0) as u8),
             });
         }
     }

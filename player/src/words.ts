@@ -47,10 +47,10 @@ type Word =
 export interface PageWords {
   words: Record<Word, string>;
   loudness: Record<(typeof LOUDNESS)[number]['name'], string>;
-  /** How much is drawn for the eye alone. */
-  picture: Record<'light' | 'full' | 'top', string>;
-  /** The graphics card: which one draws, what to do on Windows, and the choice elsewhere. */
-  card: Record<'now' | 'none' | 'windows' | 'which' | 'strong' | 'saving' | 'next', string>;
+  /** How much is drawn for the eye alone; `fitting` is what this computer draws in time. */
+  picture: Record<'fitting' | 'light' | 'full' | 'top', string>;
+  /** The graphics card: which one draws, what to do on Windows, and the choice elsewhere. `slow`: it was too slow for the game. */
+  card: Record<'now' | 'none' | 'windows' | 'which' | 'strong' | 'saving' | 'next' | 'slow', string>;
   /** What is asked before something is lost. */
   ask: Record<'newGame' | 'leave', Question>;
   /** What went wrong, why, and what a player can do about it. */
@@ -97,7 +97,7 @@ export const ENGLISH: PageWords = {
     copied: 'Copied',
     away: 'The browser has lost the picture and is getting it back…',
   },
-  picture: { light: 'Light, for phones', full: 'Normal', top: 'Top, for a strong graphics card' },
+  picture: { fitting: 'As good as it runs well here', light: 'Light, for phones', full: 'Normal', top: 'Top, for a strong graphics card' },
   card: {
     now: 'Drawn by: {name}',
     none: 'This browser draws without a graphics card, and that is slow. Its settings may have hardware acceleration switched off.',
@@ -107,6 +107,7 @@ export const ENGLISH: PageWords = {
     strong: 'The strong one',
     saving: 'The one that saves the battery',
     next: 'This counts the next time you open the game.',
+    slow: 'The graphics card that draws this page is slow for this game. Does your computer have a stronger one? Look under Picture.',
   },
   loudness: { Music: 'Music', Effects: 'Effects', Voices: 'Voices', Surroundings: 'Surroundings' },
   ask: {

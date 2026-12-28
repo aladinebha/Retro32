@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ballOf, mayBeSeen, sidesOf } from './renderer-3d/cull.ts';
-import { mirroredView } from './renderer-3d/uniforms.ts';
+import type { Light3D } from '@retro32/protocol';
+import { aroundBones, type Ball, ballOf, mayBeSeen as inSides, placed, reachOfBones, type Sides, sidesOf } from './renderer-3d/cull.ts';
+import { lampsAt, mirroredView } from './renderer-3d/uniforms.ts';
 
 /** Numbers that look random and are the same each time. */
 function dice(seed: number): (low: number, high: number) => number {
@@ -28,6 +29,8 @@ const at = (x: number, y: number, z: number, scale = 1): number[] => [scale, 0, 
 
 const through = (m: ArrayLike<number>, p: readonly number[]): number[] =>
   [0, 1, 2, 3].map((r) => m[r]! * p[0]! + m[4 + r]! * p[1]! + m[8 + r]! * p[2]! + m[12 + r]! * (p[3] ?? 1));
+
+const mayBeSeen = (sides: Sides, ball: Ball, model: ArrayLike<number>): boolean => inSides(sides, placed(ball, model));
 
 const inPicture = (view: ArrayLike<number>, p: readonly number[]): boolean => {
   const [x, y, z, w] = through(LENS, through(view, p)) as [number, number, number, number];
@@ -83,4 +86,52 @@ test('in a wet ground other things are seen than by the camera', () => {
   assert.equal(mayBeSeen(sidesOf(LENS, view), ball, lamp), false);
   assert.equal(mayBeSeen(mirror, ball, at(0, 5, -10)), true);
   assert.equal(mayBeSeen(mirror, ball, at(0, 1, 5)), false, 'behind the camera');
+});
+
+test('the ball around a mesh that bends holds every corner, wherever its bones are', () => {
+  const roll = dice(11);
+  const [corners, bones] = [60, 4];
+  const mesh = new Float32Array(9 * corners).map((_, i) => (i % 9 < 3 ? roll(-1, 1) : 0));
+  // Each corner hangs from up to four bones, together 255.
+  const bends = new Uint8Array(8 * corners);
+  for (let i = 0; i < corners; i++) {
+    let left = 255;
+    for (let k = 0; k < 4; k++) {
+      bends[i * 8 + k] = Math.floor(roll(0, bones - 1));
+      const much = k === 3 ? left : Math.floor(roll(0, left));
+      bends[i * 8 + 4 + k] = much;
+      left -= much;
+    }
+  }
+  const rest = new Float32Array(16 * bones);
+  for (let b = 0; b < bones; b++) rest.set(at(roll(-1, 1), roll(-1, 1), roll(-1, 1)), b * 16);
+  const reach = reachOfBones(mesh, bends, rest);
+  assert.equal(reach.length, bones);
+  assert.equal(reach[bones - 1], 0, 'nothing hangs from the last one');
+  for (let round = 0; round < 50; round++) {
+    // Rows of matrices that turn, lean and stretch; the second and later ones, as in a pass with other things before it.
+    const rows = new Float32Array(12 * (bones + 1)).map((_, i) => (i % 4 === 3 ? roll(-20, 20) : roll(-1.5, 1.5)));
+    const [x, y, z, r] = aroundBones(rows, 1, reach);
+    for (let i = 0; i < corners; i++) {
+      const place = [0, 0, 0];
+      for (let k = 0; k < 4; k++) {
+        const bone = bends[i * 8 + k]!;
+        const seen = through(rest.subarray(bone * 16), [mesh[i * 9]!, mesh[i * 9 + 1]!, mesh[i * 9 + 2]!]);
+        for (let row = 0; row < 3; row++)
+          for (let c = 0; c < 4; c++) place[row]! += (bends[i * 8 + 4 + k]! / 255) * rows[(bone + 1) * 12 + row * 4 + c]! * seen[c]!;
+      }
+      assert.ok(Math.hypot(place[0]! - x, place[1]! - y, place[2]! - z) <= r + 1e-3, `round ${round}, corner ${i}`);
+    }
+  }
+});
+
+test('a thing is told only of the lamps that reach it: how many, and four bits for each', () => {
+  const lamp = (x: number, range: number): Light3D => ({ position: [x, 0, 0], range, color: 0xffffffff, intensity: 1, direction: [0, -1, 0], cone: -1 });
+  const row = Array.from({ length: 16 }, (_, i) => lamp(i * 10, 4));
+  assert.deepEqual(lampsAt([30, 0, 0, 1], row), [1, 3, 0]);
+  assert.deepEqual(lampsAt([5, 0, 0, 2], row), [2, 0x10, 0], 'two at once');
+  assert.deepEqual(lampsAt([5, 0, 0, 0.9], row), [0, 0, 0], 'between them it is dark');
+  assert.deepEqual(lampsAt([0, 0, 0, 500], row), [16, 0x76543210, 0xfedcba98], 'a floor under all of them');
+  assert.deepEqual(lampsAt(undefined, row.slice(0, 2)), [2, 0x10, 0], 'nobody knows where it is, so it may be anywhere');
+  assert.deepEqual(lampsAt([0, 0, 0, 500], [...row, ...row]), [16, 0x76543210, 0xfedcba98], 'the shaders know sixteen');
 });

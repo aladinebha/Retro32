@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "3d",
+  "settings": { "simulation": { "fixedStepHz": 60, "seed": 0 }, "render3d": { "internalHeight": 240 } },
+  "assets": [{ "id": "leaf", "kind": "mesh", "source": "builtin:cube" }],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [{ "id": 1, "name": "a", "components": { "Transform3D": {}, "MeshRenderer": { "mesh": "leaf", "sway": 0.5, "edge": 0.4 } } }]
+    }
+  ],
+  "entryScene": "main"
+}

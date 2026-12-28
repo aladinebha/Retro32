@@ -96,6 +96,27 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string, label: stri
   return p;
 }
 
+/**
+ * What a program for meshes does: the picture that the sun takes; what is nearest in each pixel; the colours of that; a picture upside down, which finds
+ * out for itself what is nearest; and what is seen through.
+ */
+type Job = 'sun' | 'first' | 'colour' | 'mirrored' | 'through';
+
+/** What the 3D shaders are told for each of them; those that only look how far away something is ask for its texture where parts of it are cut out. */
+function definesFor(job: Job, bent: boolean, holes: boolean): { vert: string; frag: string } {
+  const own = { sun: 'SHADOW', first: 'FIRST', colour: '', mirrored: 'MIRRORED', through: 'THROUGH' }[job];
+  const depth = job === 'sun' || job === 'first';
+  const define = (...names: string[]): string =>
+    names
+      .filter((n) => n !== '')
+      .map((n) => `#define ${n}\n`)
+      .join('');
+  return { vert: define(bent ? 'BENT' : '', depth ? own : ''), frag: define(depth && !holes ? 'NOTHING' : job === 'colour' && holes ? 'CUT' : own) };
+}
+
+/** Where the textures of the 3D shaders are. The bones have a place of their own, between them. */
+const UNITS = { uTex: 0, uShadow: 1, uBones: 2, uMirror: 3, uBeyond: 4, uGlow: 5, uFar: 6 } as const;
+
 const VERSION = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
 /** The 3D shaders, which share the numbers of a pass. */
 const in3d = (body: string, defines = ''): string => `${VERSION}${defines}${frameBlock}${body}`;
@@ -115,11 +136,11 @@ export class WebGl2Backend implements Backend {
   /** What shines where nothing does, and what a ground shows that does not mirror. */
   private black: WebGLTexture;
   private spriteProg: WebGLProgram;
-  private sceneProg: WebGLProgram;
   private smoothProg: WebGLProgram;
-  private shadowProg: WebGLProgram;
-  /** For meshes that bend, made when there is one, and the picture that their bones are read from. */
-  private bent: { scene: WebGLProgram; shadow: WebGLProgram; bones: WebGLTexture } | undefined;
+  /** For meshes, by what they do (see `meshProgram`). The browser makes them beside the page; one is looked at when it is used first. */
+  private meshPrograms = new Map<string, { program: WebGLProgram; shaders: WebGLShader[]; ready: boolean }>();
+  /** The picture that the bones of meshes that bend are read from. */
+  private bones: WebGLTexture | undefined;
   private boardProg: WebGLProgram;
   private lightsProg: WebGLProgram;
   private lightsSizeLoc: WebGLUniformLocation | null;
@@ -186,8 +207,7 @@ export class WebGl2Backend implements Backend {
     this.notes.push(`renderer: ${dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)}`);
     this.spriteProg = program(gl, spriteVert, spriteFrag, 'sprite');
     this.smoothProg = program(gl, spriteSmoothVert, spriteSmoothFrag, 'sprite-smooth');
-    this.sceneProg = program(gl, in3d(scene3dVert), in3d(scene3dFrag), 'scene3d');
-    this.shadowProg = program(gl, in3d(scene3dVert, '#define SHADOW\n'), in3d(scene3dFrag, '#define SHADOW\n'), 'shadow');
+    this.meshProgram('colour', false, false);
     this.boardProg = program(gl, in3d(billboardVert), in3d(billboardFrag), 'billboard');
     this.lightsProg = program(gl, lights2dVert, lights2dFrag, 'lights2d');
     this.lightsSizeLoc = gl.getUniformLocation(this.lightsProg, 'uSize');
@@ -200,24 +220,13 @@ export class WebGl2Backend implements Backend {
     const blocks: [WebGLProgram, string, number][] = [
       [this.spriteProg, 'SpriteUniforms', 0],
       [this.smoothProg, 'SpriteUniforms', 0],
-      [this.sceneProg, 'Frame', 1],
-      [this.shadowProg, 'Frame', 1],
       [this.boardProg, 'Frame', 1],
-      [this.sceneProg, 'Draw', 2],
-      [this.shadowProg, 'Draw', 2],
       [this.finishProg, 'Finish', 3],
     ];
     for (const [prog, name, place] of blocks) gl.uniformBlockBinding(prog, gl.getUniformBlockIndex(prog, name), place);
     const pictures: [WebGLProgram, string, number][] = [
       [this.spriteProg, 'uAtlas', 0],
       [this.smoothProg, 'uAtlas', 0],
-      [this.sceneProg, 'uTex', 0],
-      [this.sceneProg, 'uShadow', 1],
-      [this.sceneProg, 'uMirror', 3],
-      [this.sceneProg, 'uBeyond', 4],
-      [this.sceneProg, 'uGlow', 5],
-      [this.sceneProg, 'uFar', 6],
-      [this.shadowProg, 'uTex', 0],
       [this.boardProg, 'uTex', 0],
       [this.compositeProg, 'uSrc', 0],
       [this.brightProg, 'uSrc', 0],
@@ -300,33 +309,57 @@ export class WebGl2Backend implements Backend {
     this.white = { texture: this.uploadTexture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, false, false), repeat: false };
   }
 
-  private bending(): { scene: WebGLProgram; shadow: WebGLProgram; bones: WebGLTexture } {
-    if (this.bent) return this.bent;
+  /** Has the browser make a program for meshes, without waiting for it. */
+  private startProgram(job: Job, bent: boolean, holes: boolean): { program: WebGLProgram; shaders: WebGLShader[]; ready: boolean } {
     const gl = this.gl;
-    const make = (label: string, defines: string): WebGLProgram => {
-      const p = program(gl, in3d(scene3dVert, `#define BENT\n${defines}`), in3d(scene3dFrag, defines), label);
-      gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Frame'), 1);
-      gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Draw'), 2);
-      gl.useProgram(p);
-      for (const [name, unit] of [
-        ['uTex', 0],
-        ['uShadow', 1],
-        ['uBones', 2],
-        ['uMirror', 3],
-        ['uBeyond', 4],
-        ['uGlow', 5],
-        ['uFar', 6],
-      ] as const)
-        gl.uniform1i(gl.getUniformLocation(p, name), unit);
-      return p;
-    };
-    const bones = must(gl.createTexture(), 'texture');
-    gl.bindTexture(gl.TEXTURE_2D, bones);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
-    this.bent = { scene: make('scene3d-bent', ''), shadow: make('shadow-bent', '#define SHADOW\n'), bones };
-    return this.bent;
+    const name = `${job}${bent ? '-bent' : ''}${holes ? '-holes' : ''}`;
+    let it = this.meshPrograms.get(name);
+    if (!it) {
+      const { vert, frag } = definesFor(job, bent, holes);
+      const made = must(gl.createProgram(), 'program');
+      const shaders = [
+        [gl.VERTEX_SHADER, in3d(scene3dVert, vert)],
+        [gl.FRAGMENT_SHADER, in3d(scene3dFrag, frag)],
+      ].map(([type, src]) => {
+        const sh = must(gl.createShader(type as number), 'shader');
+        gl.shaderSource(sh, src as string);
+        gl.compileShader(sh);
+        gl.attachShader(made, sh);
+        return sh;
+      });
+      gl.linkProgram(made);
+      it = { program: made, shaders, ready: false };
+      this.meshPrograms.set(name, it);
+    }
+    return it;
+  }
+
+  private meshProgram(job: Job, bent: boolean, holes: boolean): WebGLProgram {
+    const gl = this.gl;
+    const it = this.startProgram(job, bent, holes && job !== 'mirrored' && job !== 'through');
+    if (it.ready) return it.program;
+    if (!gl.getProgramParameter(it.program, gl.LINK_STATUS)) {
+      const why = it.shaders.map((sh) => gl.getShaderInfoLog(sh)).find((text) => text) ?? gl.getProgramInfoLog(it.program);
+      throw new Error(`scene3d-${job}${bent ? '-bent' : ''}: ${why}`);
+    }
+    for (const sh of it.shaders) gl.deleteShader(sh);
+    for (const [name, place] of [
+      ['Frame', 1],
+      ['Draw', 2],
+    ] as const) {
+      const block = gl.getUniformBlockIndex(it.program, name);
+      if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(it.program, block, place);
+    }
+    gl.useProgram(it.program);
+    for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(it.program, name), unit);
+    it.ready = true;
+    return it.program;
+  }
+
+  /** Has the programs ready that a scene with meshes may need later: a thing that is seen through, or bends, comes in the middle of a game. */
+  private warm(bent: boolean): void {
+    for (const holes of [false, true]) for (const job of ['sun', 'first', 'colour'] as const) this.startProgram(job, bent, holes);
+    this.startProgram('through', bent, false);
   }
 
   /** The bones of a pass as a picture of numbers, 256 of them in a line. */
@@ -339,7 +372,14 @@ export class WebGl2Backend implements Backend {
       data = new Float32Array(whole);
       data.set(bones);
     }
-    this.source(2, this.bending().bones, null);
+    if (!this.bones) {
+      this.bones = must(gl.createTexture(), 'texture');
+      this.source(2, this.bones, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
+    }
+    this.source(2, this.bones, null);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, BONES_IN_LINE * 3, lines, 0, gl.RGBA, gl.FLOAT, data);
     // Pictures that are made later in this frame are bound to the unit in use, and the bones have to stay in theirs.
@@ -412,8 +452,8 @@ export class WebGl2Backend implements Backend {
     gl.enableVertexAttribArray(3);
     gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, MESH_VERTEX_STRIDE, 32);
     let skin: WebGLBuffer | undefined;
+    this.warm(mesh.skin !== undefined);
     if (mesh.skin) {
-      this.bending();
       skin = must(gl.createBuffer(), 'buffer');
       gl.bindBuffer(gl.ARRAY_BUFFER, skin);
       gl.bufferData(gl.ARRAY_BUFFER, mesh.skin.bends, gl.STATIC_DRAW);
@@ -667,25 +707,19 @@ export class WebGl2Backend implements Backend {
     // What an earlier pass has shown must not be read while it is drawn again.
     this.source(3, this.black, null);
     this.source(4, this.black, null);
+    this.source(6, this.black, null);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, this.drawUbo);
     if (input.boneCount > 0) this.writeBones(input.bones, input.boneCount);
     let shadow = this.noShadow;
     if (input.shadowSize > 0) {
       const map = this.shadows(input.shadowSize);
       this.source(1, this.noShadow, null);
-      this.drawDepth(map, input, 'sun');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, map.fbo);
+      gl.viewport(0, 0, map.width, map.height);
+      gl.clearDepth(1);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.drawMeshes(input, 'sun', 'sun', true);
       shadow = map.depth;
-    }
-    this.source(6, this.black, null);
-    if (input.far) {
-      if (this.farMap?.width !== input.width || this.farMap.height !== input.height)
-        this.farMap = this.depthPicture(this.farMap, input.width, input.height, false);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.far);
-      this.drawDepth(this.farMap, input, 'far');
-      gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.frameUniforms);
-      this.source(6, this.farMap.depth, null);
     }
     if (input.mirrored) {
       const { width, height, here, beyond } = input.mirrored;
@@ -700,8 +734,20 @@ export class WebGl2Backend implements Backend {
     const t = this.target('scene', input.width, input.height);
     const to = input.antialias ? this.target('many', input.width, input.height) : t;
     this.bindTarget(to, input.clear, true);
+    // What is nearest in each pixel, so that no colour is worked out that nobody sees. A little farther away than it is: a card may
+    // round the same corner in another way when it is drawn again.
+    gl.colorMask(false, false, false, false);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(0.05, 4);
+    this.drawMeshes(input, 'first', 'first', false);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.colorMask(true, true, true, true);
+    if (input.contact) this.source(6, this.farFrom(to), null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
     this.source(1, shadow, null);
-    this.drawMeshes(input, 'here');
+    gl.depthFunc(gl.LEQUAL);
+    this.drawMeshes(input, 'here', 'colour', false);
+    this.drawThrough(input, 'here');
     if (input.billboards) this.drawBillboards(input.billboards, input);
     gl.bindVertexArray(null);
     for (const unit of [0, 3, 4, 5, 6]) gl.bindSampler(unit, null);
@@ -714,13 +760,15 @@ export class WebGl2Backend implements Backend {
     this.composite(t, input.rect);
   }
 
-  private drawDepth(to: DepthPicture, input: ScenePassInput, part: 'sun' | 'far'): void {
+  /** How far away everything in a target is, as a texture: a copy, because nothing is read from what is drawn on. */
+  private farFrom(it: Target): WebGLTexture {
     const gl = this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
-    gl.viewport(0, 0, to.width, to.height);
-    gl.clearDepth(1);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
-    this.drawMeshes(input, part);
+    const { width, height } = it;
+    if (this.farMap?.width !== width || this.farMap.height !== height) this.farMap = this.depthPicture(this.farMap, width, height, false);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, it.fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.farMap.fbo);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    return this.farMap.depth;
   }
 
   private drawMirrored(role: 'mirror' | 'beyond', width: number, height: number, uniforms: Float32Array<ArrayBuffer>, input: ScenePassInput): Target {
@@ -730,37 +778,51 @@ export class WebGl2Backend implements Backend {
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uniforms);
     // Both sides: seen from below, the far side of a thing closes the gap where it stands on the ground.
-    this.drawMeshes(input, role, true);
+    this.drawMeshes(input, role, 'mirrored', true);
+    this.drawThrough(input, role);
     if (input.billboards && role === 'mirror') this.drawBillboards(input.billboards, input);
     return t;
   }
 
-  private drawMeshes(input: ScenePassInput, part: Part3D, bothSides = part === 'sun'): void {
-    const gl = this.gl;
-    const depth = part === 'sun' || part === 'far';
-    const stiff = depth ? this.shadowProg : this.sceneProg;
-    const bent = this.bent && (depth ? this.bent.shadow : this.bent.scene);
-    let used: WebGLProgram | undefined;
-    const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
+  private drawMeshes(input: ScenePassInput, part: Part3D, job: Job, bothSides: boolean): void {
     input.draws.forEach((d, i) => {
-      const mesh = this.meshes.get(d.meshHandle);
-      if (!mesh || !drawnIn(part, d)) return;
-      const prog = d.bent && bent ? bent : stiff;
-      if (prog !== used) gl.useProgram(prog);
-      used = prog;
-      const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
-      if (d.doubleSided || bothSides) gl.disable(gl.CULL_FACE);
-      else gl.enable(gl.CULL_FACE);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, this.drawUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.drawUniforms, i * floatsPerDraw, DRAW_UNIFORM_SIZE / 4);
-      const filtered = input.smooth && tex !== this.white;
-      const sampler = this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null;
-      const shines = (d.glowHandle && this.textures.get(d.glowHandle)?.texture) || this.black;
-      if (!depth) this.source(5, shines, sampler);
-      this.source(0, tex.texture, sampler);
-      gl.bindVertexArray(mesh.vao);
-      gl.drawElements(gl.TRIANGLES, mesh.indexCount, mesh.indexType, 0);
+      if (drawnIn(part, d)) this.drawMesh(input, i, job, bothSides || d.doubleSided);
     });
+  }
+
+  /** What is seen through, over all that is solid, the farthest first. */
+  private drawThrough(input: ScenePassInput, part: Part3D): void {
+    const gl = this.gl;
+    if (input.through.length === 0) return;
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    for (const i of input.through) {
+      const d = input.draws[i]!;
+      if (!drawnIn(part, d, true)) continue;
+      this.blend(d.clear === 'light' ? 1 : 0);
+      this.drawMesh(input, i, 'through', d.doubleSided);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  private drawMesh(input: ScenePassInput, i: number, job: Job, twoSides: boolean): void {
+    const gl = this.gl;
+    const d = input.draws[i]!;
+    const mesh = this.meshes.get(d.meshHandle);
+    if (!mesh) return;
+    gl.useProgram(this.meshProgram(job, d.bent, d.holes));
+    const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
+    if (twoSides) gl.disable(gl.CULL_FACE);
+    else gl.enable(gl.CULL_FACE);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.drawUbo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.drawUniforms, (i * DRAW_UNIFORM_STRIDE) / 4, DRAW_UNIFORM_SIZE / 4);
+    const filtered = input.smooth && tex !== this.white;
+    const sampler = this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null;
+    if (job !== 'sun' && job !== 'first') this.source(5, (d.glowHandle && this.textures.get(d.glowHandle)?.texture) || this.black, sampler);
+    this.source(0, tex.texture, sampler);
+    gl.bindVertexArray(mesh.vao);
+    gl.drawElements(gl.TRIANGLES, mesh.indexCount, mesh.indexType, 0);
   }
 
   private drawBillboards(boards: BillboardBatch, input: ScenePassInput): void {

@@ -24,19 +24,40 @@ vec3 shade(vec3 n) {
   return mix(ground.rgb, ambient.rgb, n.y * 0.5 + 0.5);
 }
 
-// What the lamps add: (reach) x (cone) x (how much a side is turned to them).
-vec3 lampLight(vec3 at, vec3 n) {
-  vec3 sum = vec3(0.0);
-  int count = int(shadow2.z);
-  for (int i = 0; i < count; i++) {
-    vec4 place = lamps[i * 3];
-    vec4 cone = lamps[i * 3 + 1];
+// What light from `l` leaves on the surface when it is smooth.
+vec3 spark(vec3 n, vec3 v, vec3 l, float dull, vec3 own) {
+  vec3 h = normalize(v + l);
+  float nl = max(dot(n, l), 0.0);
+  float nh = max(dot(n, h), 0.0);
+  float a = dull * dull;
+  float d = nh * nh * (a * a - 1.0) + 1.0;
+  float k = dull * 0.5 + 0.1;
+  vec3 f = own + (1.0 - own) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+  return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
+}
+
+// The lamps that reach a surface: what it scatters, (reach) x (cone) x (how much a side is turned to them), and in `shiny` what a smooth one throws back.
+// `list` says how many they are and which: four bits for each one.
+vec3 lampsOn(vec3 at, vec3 n, vec3 v, float dull, vec3 back, bool smooth_, uvec3 list, out vec3 shiny) {
+  vec3 soft = vec3(0.0);
+  shiny = vec3(0.0);
+  int count = int(list.x);
+  for (int k = 0; k < count; k++) {
+    int i = int(((k < 8 ? list.y : list.z) >> (uint(k & 7) * 4u)) & 15u) * 3;
+    vec4 place = lamps[i];
     vec3 to = place.xyz - at;
-    float d = length(to);
-    float near = clamp(1.0 - (d * d) / (place.w * place.w), 0.0, 1.0);
-    vec3 l = to / max(d, 1e-4);
-    float inside = cone.w <= -1.0 ? 1.0 : smoothstep(cone.w, mix(cone.w, 1.0, 0.25), dot(-l, cone.xyz));
-    sum += lamps[i * 3 + 2].rgb * (near * near * inside * max(dot(n, l), 0.0));
+    float far = dot(to, to);
+    float reach = place.w * place.w;
+    vec3 l = to * inversesqrt(max(far, 1e-8));
+    float turned = dot(n, l);
+    if (far >= reach || turned <= 0.0) continue;
+    float much = 1.0 - far / reach;
+    much *= much;
+    vec4 cone = lamps[i + 1];
+    if (cone.w > -1.0) much *= smoothstep(cone.w, mix(cone.w, 1.0, 0.25), dot(-l, cone.xyz));
+    vec3 light = lamps[i + 2].rgb * much;
+    soft += light * turned;
+    if (smooth_ && much > 0.0) shiny += light * spark(n, v, l, dull, back);
   }
-  return sum;
+  return soft;
 }

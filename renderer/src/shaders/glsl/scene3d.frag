@@ -1,3 +1,8 @@
+// NOTHING: only how far away it is. SHADOW and FIRST: the same for what has parts cut out. CUT, MIRRORED and THROUGH: the colours of what has such parts,
+// of a picture upside down, which finds out for itself what is nearest, and of what is seen through.
+#ifdef NOTHING
+void main() {}
+#else
 uniform sampler2D uTex;
 in vec2 vUvp;
 in vec4 vColor;
@@ -6,22 +11,28 @@ void main() {
   if (texture(uTex, vUvp).a * vColor.a < 0.5) discard;
 }
 #else
+in vec3 vUvw;
+#ifdef FIRST
+void main() {
+  if (texture(uTex, mix(vUvp, vUvw.xy / vUvw.z, style.y)).a * vColor.a < 0.5) discard;
+}
+#else
 uniform highp sampler2DShadow uShadow;
 uniform sampler2D uGlow;
 uniform sampler2D uMirror;
 uniform sampler2D uBeyond;
 uniform highp sampler2D uFar;
-in vec3 vUvw;
 in vec3 vLit;
 in vec3 vSun;
 in float vFog;
 in vec3 vWorld;
 in vec3 vNormal;
 in vec3 vShadow;
-// 1 it is lit, 2 it is a window; and how strongly it shines by itself.
+// 1 it is lit, 2 it is a window, 4 it is added; and how strongly it shines by itself.
 flat in vec2 vLook;
-// Relief, gloss, metal; the wind has done its part.
+// Relief, gloss, metal, and how bright the edge is; the wind has done its part.
 flat in vec4 vSkin;
+flat in uvec3 vLamps;
 out vec4 outColor;
 
 float bayer4(ivec2 p) {
@@ -35,17 +46,25 @@ ivec2 pixel() {
   return ivec2(int(gl_FragCoord.x), int(style2.z) - 1 - int(gl_FragCoord.y));
 }
 
+// A number from 0 to 1 that is another one for each pixel around.
+float grain() {
+  return fract(52.9829189 * fract(dot(vec2(pixel()), vec2(0.06711056, 0.00583715))));
+}
+
 // How much of the sun gets through the air between the eye and here: a few looks at its picture, not at the same places in neighbouring pixels.
 float sunBetween(vec3 way, float far) {
+  float looks = lightColor.w;
   float reach = min(far, fogParams.z);
+  vec3 start = (shadowMat * vec4(eye.xyz, 1.0)).xyz;
+  vec3 along = (shadowMat * vec4(way * reach, 0.0)).xyz;
+  float first = grain();
   float open = 0.0;
-  float first = fract(52.9829189 * fract(dot(vec2(pixel()), vec2(0.06711056, 0.00583715))));
-  for (int i = 0; i < 16; i++) {
-    vec4 at = shadowMat * vec4(eye.xyz + way * (reach * (float(i) + first) / 16.0), 1.0);
+  for (float i = 0.0; i < looks; i += 1.0) {
+    vec3 at = start + along * ((i + first) / looks);
     bool inside = max(abs(at.x), abs(at.y)) < 1.0 && at.z < 1.0;
     open += inside ? textureLod(uShadow, vec3(at.xy * 0.5 + 0.5, at.z), 0.0) : 1.0;
   }
-  return open / 16.0;
+  return open / looks;
 }
 
 // How much of the sun arrives here: 1 all of it. Outside of the picture that the sun has taken there is no shadow, and it fades towards its edge.
@@ -57,8 +76,9 @@ float sunHere() {
   if (far >= 1.0 || at.z >= 1.0) return 1.0;
   float free = 0.0;
   if (shadow.z > 0.5) {
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) free += texture(uShadow, vec3(at.xy + vec2(float(x), float(y)) * shadow2.y, at.z));
-    free /= 9.0;
+    // Each look is at four places of the picture and between them.
+    float near = shadow2.y * 0.85;
+    free = (texture(uShadow, vec3(at.xy + vec2(near, near), at.z)) + texture(uShadow, vec3(at.xy + vec2(-near, near), at.z)) + texture(uShadow, vec3(at.xy + vec2(near, -near), at.z)) + texture(uShadow, vec3(at.xy - vec2(near, near), at.z))) * 0.25;
   } else {
     free = step(0.5, texture(uShadow, at));
   }
@@ -97,18 +117,23 @@ vec3 wetted(vec3 c, vec3 t, float solid) {
   vec2 moved = vec2(hills(p * 3.0 + vec2(0.7, 0.4) * wet2.z), hills(p * 3.0 + vec2(17.0, 5.0) - vec2(0.3, 0.6) * wet2.z)) - 0.5;
   vec2 at = gl_FragCoord.xy / style2.yz + moved * wet2.x * 0.25 / max(far, 2.0);
   float spread = wet.w * (1.0 - pool) * 0.16;
-  float jitter = bayer4(pixel()) - 0.5;
   vec4 seen = vec4(0.0);
-  float sum = 0.0;
-  for (int i = -6; i <= 6; i++) {
-    float k = (float(i) + jitter) / 6.0;
-    float much = 1.0 - abs(k) * 0.85;
-    vec4 m = textureLod(uMirror, at + vec2(0.0, k * spread), 0.0);
-    float bright = max(m.r, max(m.g, m.b));
-    seen += vec4(m.rgb * (1.0 + 1.5 * bright * bright * (1.0 - pool)), m.a) * much;
-    sum += much;
+  if (spread * style2.z < 0.5) {
+    seen = textureLod(uMirror, at, 0.0);
+  } else {
+    float jitter = grain() - 0.5;
+    float sum = 0.0;
+    for (int i = -3; i <= 3; i++) {
+      float k = (float(i) + jitter) / 3.5;
+      float much = 1.0 - abs(k) * 0.85;
+      vec4 m = textureLod(uMirror, at + vec2(0.0, k * spread), 0.0);
+      float bright = max(m.r, max(m.g, m.b));
+      seen += vec4(m.rgb * (1.0 + 1.5 * bright * bright * (1.0 - pool)), m.a) * much;
+      sum += much;
+    }
+    seen /= sum;
   }
-  seen = mix(seen / sum, textureLod(uBeyond, at, 0.0), through);
+  if (through > 0.0) seen = mix(seen, textureLod(uBeyond, at, 0.0), through);
   float stones = mix(0.45, 1.0, smoothstep(0.05, 0.4, dot(t, vec3(0.3, 0.6, 0.1))));
   float amount = strength * shine * mix(stones * 0.7, 1.0, pool);
   amount = mix(amount, max(amount, 0.9), through);
@@ -131,65 +156,55 @@ vec3 rough(vec3 n, vec2 uv, float height, vec2 size, vec2 ux, vec2 uy, vec3 px, 
   return normalize(n - (along * right + across * down) * (vSkin.x * 7.0 / sqrt(longest)));
 }
 
-// What light from `l` leaves on the surface when it is smooth.
-vec3 spark(vec3 n, vec3 v, vec3 l, float dull, vec3 own) {
-  vec3 h = normalize(v + l);
-  float nl = max(dot(n, l), 0.0);
-  float nh = max(dot(n, h), 0.0);
-  float a = dull * dull;
-  float d = nh * nh * (a * a - 1.0) + 1.0;
-  float k = dull * 0.5 + 0.1;
-  vec3 f = own + (1.0 - own) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
-  return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
-}
-
 // How much of the light from all around reaches a place. What stands close to it takes some away: it is looked for in a picture of how far away everything is.
 float openHere(vec3 n) {
   if (lightDir.w < 0.5) return 1.0;
-  float far = -(view * vec4(vWorld, 1.0)).z;
+  vec3 here = (view * vec4(vWorld, 1.0)).xyz;
+  vec3 up = (view * vec4(n, 0.0)).xyz;
+  float far = -here.z;
   float reach = clamp(far * 0.06, 0.5, 5.0);
-  float turn = 6.2832 * fract(52.9829189 * fract(dot(vec2(pixel()), vec2(0.06711056, 0.00583715))));
-  vec3 a = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
-  vec3 b = cross(n, a);
+  // Less than this is the surface itself, whose pixels are not looked at where they are.
+  float least = 0.01 + far * 0.002;
+  float turn = 6.2832 * grain();
+  vec3 a = normalize(abs(up.y) < 0.9 ? cross(up, vec3(0.0, 1.0, 0.0)) : cross(up, vec3(1.0, 0.0, 0.0)));
+  vec3 b = cross(up, a);
+  vec2 round_ = vec2(cos(turn), sin(turn));
   float closed = 0.0;
-  for (int i = 0; i < 12; i++) {
-    float k = (float(i) + 0.5) / 12.0;
-    float w = float(i) * 2.39996 + turn;
-    vec3 to = (a * cos(w) + b * sin(w)) * sqrt(k) + n * sqrt(1.0 - k);
-    vec4 at = proj * view * vec4(vWorld + to * reach * (0.2 + 0.8 * fract(k * 7.0 + 0.3)), 1.0);
+  for (int i = 0; i < 8; i++) {
+    float k = (float(i) + 0.5) / 8.0;
+    vec3 to = (a * round_.x + b * round_.y) * sqrt(k) + up * sqrt(1.0 - k);
+    // The angle between two seeds of a sunflower.
+    round_ = vec2(round_.x * -0.737369 - round_.y * 0.675490, round_.x * 0.675490 - round_.y * 0.737369);
+    vec4 at = proj * vec4(here + to * reach * (0.2 + 0.8 * fract(k * 7.0 + 0.3)), 1.0);
     vec2 uv = at.xy / at.w * 0.5 + 0.5;
     if (at.w <= 0.0 || min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) >= 1.0) continue;
     float gap = at.w - proj[3].z / (texelFetch(uFar, ivec2(uv * style2.yz), 0).r + proj[2].z);
-    if (gap > 0.02 + far * 0.004) closed += 1.0 - smoothstep(reach, reach * 2.0, gap);
+    closed += smoothstep(least, least * 3.0, gap) * (1.0 - smoothstep(reach, reach * 2.0, gap));
   }
-  return 1.0 - closed / 12.0;
+  return 1.0 - closed / 8.0;
 }
 
 // All the light on a surface with depth and gloss: what it scatters in its own colour, and what it throws back.
-vec3 surface(vec3 own, vec3 n, float bright, float sunny) {
-  vec3 v = normalize(eye.xyz - vWorld);
+vec3 surface(vec3 own, vec3 n, vec3 v, float bright, float sunny, float open) {
   float wetness = wet.y * 0.3 * clamp(n.y * 0.5 + 0.7, 0.0, 1.0);
   float gloss = clamp(vSkin.y * mix(0.7, 1.1, bright) + (vSkin.y > 0.0 ? wetness : 0.0), 0.0, 0.92);
   float dull = 1.0 - gloss;
   vec3 back = mix(vec3(0.04), own, vSkin.z);
   vec3 soft = own * (1.0 - vSkin.z * 0.85);
-  float open = openHere(n);
-  vec3 sum = soft * (shade(n) * open + lampLight(vWorld, n) * (0.4 + 0.6 * open)) + lightColor.rgb * sunny * (soft * max(dot(n, lightDir.xyz), 0.0) + (gloss > 0.0 ? spark(n, v, lightDir.xyz, dull, back) : vec3(0.0)));
+  vec3 shiny;
+  vec3 scattered = lampsOn(vWorld, n, v, dull, back, gloss > 0.0, vLamps, shiny);
+  vec3 sum = soft * (shade(n) * open + scattered * (0.4 + 0.6 * open)) + shiny;
+  if (sunny > 0.0) sum += lightColor.rgb * sunny * (soft * max(dot(n, lightDir.xyz), 0.0) + (gloss > 0.0 ? spark(n, v, lightDir.xyz, dull, back) : vec3(0.0)));
   if (gloss <= 0.0) return sum;
-  int count = int(shadow2.z);
-  for (int i = 0; i < count; i++) {
-    vec4 place = lamps[i * 3];
-    vec4 cone = lamps[i * 3 + 1];
-    vec3 to = place.xyz - vWorld;
-    float d = length(to);
-    float near = clamp(1.0 - (d * d) / (place.w * place.w), 0.0, 1.0);
-    vec3 l = to / max(d, 1e-4);
-    float inside = cone.w <= -1.0 ? 1.0 : smoothstep(cone.w, mix(cone.w, 1.0, 0.25), dot(-l, cone.xyz));
-    if (near * inside > 0.0) sum += lamps[i * 3 + 2].rgb * near * near * inside * spark(n, v, l, dull, back);
-  }
   // The sky and the ground in it, more of them where it is seen aslant.
   float edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
   return sum + shade(reflect(-v, n)) * (back + (max(vec3(gloss), back) - back) * edge) * gloss * bright * 1.6 * open;
+}
+
+// A thin light along the edge of a figure, as if something shone behind it: more of it where it looks up.
+vec3 rim(vec3 n, vec3 v) {
+  float aslant = 1.0 - max(dot(n, v), 0.0);
+  return (ambient.rgb * 2.0 + 0.12) * (aslant * aslant * aslant * vSkin.w * (0.45 + 0.55 * clamp(n.y + 0.5, 0.0, 1.0)));
 }
 
 // What the air shows of the light between the eye and here: lamps with a glow around them, and a brighter side towards the sun.
@@ -208,50 +223,86 @@ vec3 air() {
     vec4 place = lamps[i * 3];
     vec3 l = place.xyz - eye.xyz;
     float along = dot(l, way);
-    float off = sqrt(max(dot(l, l) - along * along, 0.0) + 0.04);
-    float near = clamp(1.0 - (off * off) / (place.w * place.w), 0.0, 1.0);
+    float aside = max(dot(l, l) - along * along, 0.0) + 0.04;
+    float near = 1.0 - aside / (place.w * place.w);
+    // Most lamps are nowhere near the line from the eye to here.
+    if (near <= 0.0) continue;
+    float off = sqrt(aside);
     sum += lamps[i * 3 + 2].rgb * (near * near * near * (atan((far - along) / off) + atan(along / off)) / (off + 0.5) * 0.13);
   }
   return sum * shadow2.w;
 }
 
+// The colour of a surface with all the light that is on it, before the ground is wet and the air is between. `t` is the texture, the rest how it changes.
+vec3 litAs(vec4 t, vec2 uv, vec2 ux, vec2 uy, vec3 px, vec3 py) {
+  if (style2.w < 0.5 || mod(vLook.x, 2.0) < 0.5) {
+    vec3 light = vLit;
+    if (max(vSun.r, max(vSun.g, vSun.b)) > 0.0) light += vSun * sunHere();
+    return t.rgb * light;
+  }
+  vec3 own = t.rgb * vColor.rgb;
+  vec3 n = normalize(vNormal);
+  bool sunny = dot(n, lightDir.xyz) > -0.6 && max(lightColor.r, max(lightColor.g, lightColor.b)) > 0.0;
+  float sun = sunny ? sunHere() : 0.0;
+  if (vSkin.x + vSkin.y <= 0.0 || wet2.y > 0.5) {
+    vec3 none;
+    vec3 light = shade(n) + lampsOn(vWorld, n, n, 1.0, n, false, vLamps, none) + lightColor.rgb * max(dot(n, lightDir.xyz), 0.0) * sun;
+    if (vSkin.w <= 0.0 || wet2.y > 0.5) return own * light;
+    return own * light + rim(n, normalize(eye.xyz - vWorld));
+  }
+  vec3 v = normalize(eye.xyz - vWorld);
+  if (dot(n, v) < 0.0) n = -n;
+  float bright = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+  vec3 plain = n;
+  if (vSkin.x > 0.0) n = rough(n, uv, bright, vec2(textureSize(uTex, 0)), ux, uy, px, py);
+  vec3 lit = surface(own, n, v, bright, sun, openHere(n));
+  return vSkin.w > 0.0 ? lit + rim(plain, v) : lit;
+}
+
+vec3 few(vec3 c) {
+  float bits = style.z;
+  if (bits < 0.5) return c;
+  float levels = exp2(bits) - 1.0;
+  float d = style.w > 0.5 ? (bayer4(pixel()) - 0.5) * style2.x : 0.0;
+  return clamp(floor(clamp(c, 0.0, 1.0) * levels + 0.5 + d) / levels, 0.0, 1.0);
+}
+
+// How much a surface turns away from the eye: 0 it is seen from the front, 1 at the edge of the thing.
+float aslant() {
+  return 1.0 - min(abs(dot(normalize(vNormal), normalize(eye.xyz - vWorld))), 1.0);
+}
+
 void main() {
-  // A mirrored picture has only what stands above the ground.
-  if (wet2.y > 0.5 && vWorld.y < wet.x + 0.02) discard;
-  vec2 uvAffine = vUvw.xy / vUvw.z;
-  vec2 uv = mix(vUvp, uvAffine, style.y);
+  vec2 uv = mix(vUvp, vUvw.xy / vUvw.z, style.y);
   vec4 t = texture(uTex, uv);
-  float a = t.a * vColor.a;
+  vec3 glow = texture(uGlow, uv).rgb * vLook.y;
   vec2 ux = dFdx(uv), uy = dFdy(uv);
   vec3 px = dFdx(vWorld), py = dFdy(vWorld);
-  if (a < 0.5) discard;
-  bool worked = false;
-  vec3 lit = vLit + vSun * sunHere();
-  if (style2.w > 0.5 && mod(vLook.x, 2.0) > 0.5) {
-    vec3 n = normalize(vNormal);
-    if (vSkin.x + vSkin.y > 0.0 && wet2.y < 0.5) {
-      if (dot(n, eye.xyz - vWorld) < 0.0) n = -n;
-      float bright = dot(t.rgb, vec3(0.3, 0.59, 0.11));
-      if (vSkin.x > 0.0) n = rough(n, uv, bright, vec2(textureSize(uTex, 0)), ux, uy, px, py);
-      lit = surface(t.rgb * vColor.rgb, n, bright, sunHere());
-      worked = true;
-    } else {
-      float sun = max(dot(n, lightDir.xyz), 0.0);
-      lit = vColor.rgb * (shade(n) + lampLight(vWorld, n) + lightColor.rgb * sun * sunHere());
-    }
-  }
-  vec3 c = wetted(worked ? lit : t.rgb * lit, t.rgb, a) + texture(uGlow, uv).rgb * vLook.y;
-  c = mix(c, fogColor.rgb, clamp(vFog, 0.0, 1.0));
+  float a = t.a * vColor.a;
+#ifdef CUT
+  // A little less is cut than before, so that both agree about every pixel that is left.
+  if (a < 0.49) discard;
+#endif
+#ifdef MIRRORED
+  // A mirrored picture has only what stands above the ground.
+  if (a < 0.5 || vWorld.y < wet.x + 0.02) discard;
+#endif
+  float edge = vSkin.w > 0.0 ? aslant() : 0.0;
+  edge *= edge;
+  if (vSkin.w > 0.0) glow *= mix(1.0, edge, vSkin.w);
+  float fog = clamp(vFog, 0.0, 1.0);
+#ifdef THROUGH
+  // Glass and water, which are laid over what is behind them, and light that is added to it. They have no part in what is nearest.
+  if (wet2.y > 0.5 && vWorld.y < wet.x + 0.02) discard;
+  if (vLook.x > 3.5) outColor = vec4(t.rgb * vColor.rgb + glow, a * (vSkin.w > 0.0 ? mix(1.0, edge, vSkin.w) : 1.0) * (1.0 - fog));
+  else outColor = vec4(few(mix(litAs(t, uv, ux, uy, px, py) + glow, fogColor.rgb, fog)), a + (1.0 - a) * edge * vSkin.w * t.a);
+#else
+  vec3 c = wetted(litAs(t, uv, ux, uy, px, py), t.rgb, a) + glow;
+  c = mix(c, fogColor.rgb, fog);
   if (shadow2.w > 0.0 && wet2.y < 0.5) c += air();
-  float bits = style.z;
-  if (bits > 0.5) {
-    float levels = exp2(bits) - 1.0;
-    float d = 0.0;
-    if (style.w > 0.5) {
-      d = (bayer4(pixel()) - 0.5) * style2.x;
-    }
-    c = clamp(floor(clamp(c, 0.0, 1.0) * levels + 0.5 + d) / levels, 0.0, 1.0);
-  }
-  outColor = vec4(c, 1.0);
+  outColor = vec4(few(c), 1.0);
+#endif
 }
+#endif
+#endif
 #endif

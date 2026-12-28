@@ -13,6 +13,8 @@ import { askCardName, type CardWish, isSoftware, mayAsk, QUALITY, Renderer } fro
 import {
   attachFingers,
   browserGamepads,
+  Ease,
+  type FrameInfo,
   GameHost,
   GameScreen,
   groupsOf,
@@ -206,11 +208,12 @@ const cardWish = keep.wishes.card && mayAsk(navigator.userAgent) ? CARD_WISHES[k
 /** Asked once, when the menu wants to show it. */
 let cardNow: { name: string | undefined } | undefined;
 
-/** A phone draws less, so that it stays cool and quick; whoever plays may ask for something else. */
-const pictureNow = (): Picture => keep.wishes.picture ?? (isTouch() ? 'light' : 'full');
+/** As long as the player has not said what to draw, it is what this computer draws in time. A phone begins with less, so that it stays cool. */
+const ease = new Ease(QUALITY[isTouch() ? 'light' : 'full']);
 
 function applyWishes(): void {
-  screen.quality = QUALITY[pictureNow()];
+  const { picture } = keep.wishes;
+  screen.quality = picture ? QUALITY[picture] : ease.quality;
   sound.volume = loudnessOf(keep.wishes.volume ?? 1);
   const levels = keep.wishes.levels ?? {};
   sound.levels = Object.fromEntries(LOUDNESS.flatMap(({ name, groups }) => groups.map((g) => [g, loudnessOf(levels[name] ?? 1)])));
@@ -237,14 +240,21 @@ function slider(name: string, value: number, onChange: (value: number) => void):
 }
 
 function showPicture(back: () => void): void {
-  const now = pictureNow();
-  const one = (picture: Picture): HTMLElement =>
-    button(lang.picture[picture], picture === now ? 'first' : 'second', () => {
+  const one = (picture: Picture | undefined): HTMLElement =>
+    button(lang.picture[picture ?? 'fitting'], picture === keep.wishes.picture ? 'first' : 'second', () => {
       keep.setWishes({ picture });
       applyWishes();
       back();
     });
-  showOver([h('h2', '', lang.words.picture), h('div', 'column', ...PICTURES.map(one)), ...aboutCard()], back);
+  showOver([h('h2', '', lang.words.picture), h('div', 'column', ...[undefined, ...PICTURES].map(one)), ...aboutCard()], back);
+}
+
+/** Looks whether the last picture came in time. */
+function fitPicture({ stepMs, packetMs, stats }: FrameInfo): void {
+  if (keep.wishes.picture || !stats) return;
+  const next = ease.seen(performance.now(), stepMs + packetMs + stats.cpuMs, screen.picture?.height ?? 0);
+  if (next) screen.quality = next;
+  if (ease.weak !== (keep.wishes.slow === true)) keep.setWishes({ slow: ease.weak });
 }
 
 /** Which graphics card draws, and how to get the other one. A page cannot choose it on Windows, and a phone has only one. */
@@ -381,7 +391,8 @@ function tools(back: () => void, ...more: (HTMLElement | false)[]): HTMLElement 
 
 function showTitle(): void {
   const { saved = null, problem = null } = run?.port.info?.record ?? {};
-  const news = [problem && lang.record[problem.id], keep.trouble && lang.keep[keep.trouble]].filter((t) => typeof t === 'string');
+  const slow = keep.wishes.slow && !keep.wishes.picture && !isTouch() && lang.card.slow;
+  const news = [problem && lang.record[problem.id], keep.trouble && lang.keep[keep.trouble], slow].filter((t) => typeof t === 'string');
   const anew = (): void => ask(lang.ask.newGame, () => void play(false));
   const place = saved && (parts.project.scenes?.find((s) => s.id === saved.scene) as { name?: string } | undefined)?.name;
   const hz = run?.port.stepHz ?? 60;
@@ -459,9 +470,10 @@ async function prepare(): Promise<void> {
       map,
       scene,
     ),
-    onFrame: () => {
+    onFrame: (frame) => {
       // The title stays until there is something to see.
       if (!titlePage.hidden) showGame();
+      fitPicture(frame);
     },
     onPauseChange: (paused) => {
       if (paused) showMenu();

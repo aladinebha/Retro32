@@ -17,6 +17,10 @@ export interface ScenePassDraw {
   bent: boolean;
   /** Whether it stands in the light of the sun, so that there is a shadow behind it. */
   casts: boolean;
+  /** Something behind it is seen: it is laid over that, or added to it, after all that is solid. */
+  clear: 'glass' | 'light' | undefined;
+  /** Parts of it are cut out, which its texture, its corners or its colour say. */
+  holes: boolean;
   /** The texture that says what shines by itself; 0 = nothing does. */
   glowHandle: number;
   /** It is on the other side, and only drawn for what a window shows. */
@@ -25,12 +29,17 @@ export interface ScenePassDraw {
   seen: { here: boolean; sun: boolean; mirror: boolean };
 }
 
-/** What of a scene is drawn: what the sun sees, how far away it is from the camera, what is here, the same in a wet ground, or what is on the other side of that. */
-export type Part3D = 'sun' | 'far' | 'here' | 'mirror' | 'beyond';
+/**
+ * What of a scene is drawn: what the sun sees, what is nearest to the camera in each pixel, what is here, the same in a wet ground, or what is on the
+ * other side of that.
+ */
+export type Part3D = 'sun' | 'first' | 'here' | 'mirror' | 'beyond';
 
-export const drawnIn = (part: Part3D, d: ScenePassDraw): boolean => {
+/** Whether a thing is in that part. What is seen through is asked for on its own, after the rest (see `ScenePassInput.through`). */
+export const drawnIn = (part: Part3D, d: ScenePassDraw, clear = false): boolean => {
+  if ((d.clear !== undefined) !== clear) return false;
   if (part === 'beyond') return d.beyond && d.seen.mirror;
-  return !d.beyond && d.seen[part === 'far' ? 'here' : part] && ((part !== 'sun' && part !== 'far') || d.casts);
+  return !d.beyond && d.seen[part === 'first' ? 'here' : part] && (part !== 'sun' || d.casts);
 };
 
 /** A picture of the scene upside down, which the wet ground shows: the first is of what is here, the second of the other side. */
@@ -53,6 +62,8 @@ export interface ScenePassInput {
   frameUniforms: Float32Array<ArrayBuffer>;
   drawUniforms: Float32Array<ArrayBuffer>;
   draws: readonly ScenePassDraw[];
+  /** Those of the draws through which something is seen, the farthest first. */
+  through: readonly number[];
   /** The matrices of the bones of all draws, three rows of four numbers for each. */
   bones: Float32Array<ArrayBuffer>;
   boneCount: number;
@@ -64,8 +75,8 @@ export interface ScenePassInput {
   antialias: boolean;
   /** Pixels on a side of the picture that the sun takes; 0 = no shadows. */
   shadowSize: number;
-  /** Frame uniforms for a picture of how far away everything is, which is taken before the scene. Nothing where nobody asks for it. */
-  far: Float32Array<ArrayBuffer> | undefined;
+  /** Whether the scene asks how far away everything is around a pixel, for the shade where things touch. */
+  contact: boolean;
   /** Drawn before the scene. Nothing where no ground mirrors. */
   mirrored: Mirrored | undefined;
   rect: NdcRect;

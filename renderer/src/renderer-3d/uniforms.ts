@@ -2,15 +2,26 @@
  * Uniform packing shared by both 3D backends. The layouts match the WGSL
  * structs and the std140 GLSL uniform blocks (all members are vec4/mat4).
  */
-import { type Draw3D, Draw3DFlags, drawRepeat, type Light3D, MAX_LIGHTS_3D, Scene3DFlags, type Scene3DHeader, unpackRgba } from '@retro32/protocol';
+import {
+  type Draw3D,
+  Draw3DFlags,
+  drawRepeat,
+  type Light3D,
+  MAX_LIGHTS_3D,
+  Scene3DFlags,
+  type Scene3DHeader,
+  substanceOf,
+  unpackRgba,
+} from '@retro32/protocol';
 import { normalMatrix } from '../shared/math.ts';
+import type { Ball } from './cull.ts';
 
 /** Bytes per frame uniform block. */
 export const FRAME_UNIFORM_SIZE = 1168;
 /** Bytes reserved per draw in the draw uniform buffer (WebGPU dynamic-offset alignment). */
 export const DRAW_UNIFORM_STRIDE = 256;
 /** Bytes actually used by one draw block. */
-export const DRAW_UNIFORM_SIZE = 176;
+export const DRAW_UNIFORM_SIZE = 192;
 
 /**
  * Frame block:
@@ -19,7 +30,7 @@ export const DRAW_UNIFORM_SIZE = 176;
  *   vec4 fogParams  (near, far, metres to which the sun throws shadows, whether the air shows them)
  *   vec4 ambient    (rgb of the light in the shade from above, lighting enabled)
  *   vec4 lightDir   (xyz towards the light, whether there is a picture of how far away everything is)
- *   vec4 lightColor (rgb, 0)
+ *   vec4 lightColor (rgb, how often it is looked for in the air)
  *   vec4 style      (snap, affine, colorBits, ditherMode)
  *   vec4 style2     (ditherStrength, targetW, targetH, light for each pixel)
  *   vec4 shadow     (on, strength, soft, metres that a side is moved towards where it looks)
@@ -37,21 +48,21 @@ export function packFrameUniforms(
   width = h.internalWidth,
   height = h.internalHeight,
   lights: readonly Light3D[] = [],
-  rays = true,
+  rays = 16,
 ): void {
   out.fill(0);
   out.set(h.view, 0);
   out.set(h.projection, 16);
   const fog = unpackRgba(h.fogColor);
   out.set([fog[0], fog[1], fog[2], h.flags & Scene3DFlags.Fog ? 1 : 0], 32);
-  out.set([h.fogNear, Math.max(h.fogFar, h.fogNear + 1e-3), h.shadowDistance, rays && h.haze > 0 ? 1 : 0], 36);
+  out.set([h.fogNear, Math.max(h.fogFar, h.fogNear + 1e-3), h.shadowDistance, rays > 0 && h.haze > 0 ? 1 : 0], 36);
   const amb = unpackRgba(h.ambient);
   out.set([amb[0], amb[1], amb[2], h.flags & Scene3DFlags.Lighting ? 1 : 0], 40);
   const [lx, ly, lz] = h.lightDir;
   const len = Math.hypot(lx, ly, lz) || 1;
   out.set([-lx / len, -ly / len, -lz / len, 0], 44);
   const lc = unpackRgba(h.lightColor);
-  out.set([lc[0], lc[1], lc[2], 0], 48);
+  out.set([lc[0], lc[1], lc[2], Math.max(1, rays)], 48);
   // The grid of the corners is given in pixels of the picture's own size; drawn larger, it stays as coarse.
   out.set([(h.snapPrecision * height) / h.internalHeight, h.affine, h.colorBits, h.dither], 52);
   out.set([h.ditherStrength, width, height, h.flags & Scene3DFlags.PixelLight ? 1 : 0], 56);
@@ -102,17 +113,6 @@ export function packMirrored(from: Float32Array, out: Float32Array, height: numb
   // What stands on the other side is not in the shadow of what stands here.
   if (beyond) out[60] = 0;
   out[WET + 5] = 1;
-}
-
-/** The same for the picture of how far away everything is, which the camera takes in the way of the sun. */
-export function packFar(from: Float32Array, out: Float32Array): void {
-  out.set(from);
-  for (let c = 0; c < 4; c++)
-    for (let r = 0; r < 4; r++) {
-      let sum = 0;
-      for (let k = 0; k < 4; k++) sum += from[16 + k * 4 + r]! * from[c * 4 + k]!;
-      out[SHADOW_MATRIX + c * 4 + r] = sum;
-    }
 }
 
 /** What a camera sees of a scene that is upside down below the ground at `height`. */
@@ -169,21 +169,46 @@ function shadowMatrix(h: Scene3DHeader, out: Float32Array, o: number): number {
   return pixel;
 }
 
+/** Lamps of which one thing gets light, by their numbers: how many, and four bits for each in the two that follow. */
+export type LampList = [count: number, first: number, second: number];
+
+/** The lamps that reach into the ball. The others have nothing to say about it, and are not asked for each of its pixels. */
+export function lampsAt(ball: Ball | undefined, lights: readonly Light3D[]): LampList {
+  const list: LampList = [0, 0, 0];
+  const most = Math.min(lights.length, MAX_LIGHTS_3D);
+  for (let i = 0; i < most; i++) {
+    const { position, range } = lights[i]!;
+    if (ball && (position[0] - ball[0]) ** 2 + (position[1] - ball[1]) ** 2 + (position[2] - ball[2]) ** 2 >= (range + ball[3]) ** 2) continue;
+    const word = list[0] < 8 ? 1 : 2;
+    list[word] = (list[word] | (i << ((list[0] % 8) * 4))) >>> 0;
+    list[0]++;
+  }
+  return list;
+}
+
 /**
  * Draw block:
  *   mat4 model; mat4 normalMatrix;
  *   vec4 tint;
- *   vec4 flags (1 unlit + 2 a window + 4 without fog, repeats of the texture in a metre, first bone, how strongly it shines by itself)
- *   vec4 skin  (relief, gloss, metal, sway)
+ *   vec4 flags  (1 unlit + 2 a window + 4 without fog + 8 it has an edge + 16 it is added, repeats of the texture in a metre, first bone, how strongly it shines by itself)
+ *   vec4 skin   (relief, gloss, metal, sway or edge)
+ *   uvec4 lamps (the list of its lamps, 0)
  */
-export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0, bone = 0): void {
+export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0, bone = 0, lamps: LampList = [0, 0, 0]): void {
   out.set(d.model, offsetFloats);
   normalMatrix(d.model, out, offsetFloats + 16);
   const t = unpackRgba(d.tint);
   out.set(t, offsetFloats + 32);
-  const kind = (d.flags & Draw3DFlags.Unlit ? 1 : 0) + (d.flags & Draw3DFlags.Window ? 2 : 0) + (d.flags & Draw3DFlags.Clear ? 4 : 0);
+  const made = substanceOf(d.flags);
+  const kind =
+    (d.flags & Draw3DFlags.Unlit ? 1 : 0) +
+    (d.flags & Draw3DFlags.Window ? 2 : 0) +
+    (d.flags & Draw3DFlags.Clear ? 4 : 0) +
+    (made === 'solid' ? 0 : 8) +
+    (made === 'light' ? 16 : 0);
   out.set([kind, drawRepeat(d.flags), bone, d.glowId ? d.glow : 0], offsetFloats + 36);
   out.set(unpackRgba(d.skin), offsetFloats + 40);
+  new Uint32Array(out.buffer, out.byteOffset + (offsetFloats + 44) * 4, 4).set(lamps);
 }
 
 /** Numbers of one bone as the shaders take it: three rows of four. */

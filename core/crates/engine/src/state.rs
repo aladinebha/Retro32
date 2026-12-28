@@ -217,6 +217,16 @@ impl World {
             if m.skin != [0.0; 4] {
                 m.skin.iter().for_each(|&x| h.f32(x));
             }
+            if m.edge > 0.0 {
+                h.u8(b'E');
+                h.f32(m.edge);
+            }
+            if let Some(blend) = m.blend {
+                h.u8(match blend {
+                    Through::Glass => b'G',
+                    Through::Light => b'L',
+                });
+            }
         }
         h.usize(self.camera3d.len());
         for (e, c) in self.camera3d.iter() {

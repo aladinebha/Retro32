@@ -11,7 +11,7 @@
 
 export const MAGIC = 0x46323352; // "R32F" little-endian
 export const VERSION_MAJOR = 5;
-export const VERSION_MINOR = 0;
+export const VERSION_MINOR = 1;
 export const HEADER_SIZE = 32;
 export const PASS_DESC_SIZE = 32;
 export const SPRITES_2D_HEADER_SIZE = 32;
@@ -74,9 +74,30 @@ const SCENE3D_FLAGS_KNOWN = 0b11111;
  * Above bit 8 the flags of a draw say how many times the texture is repeated in a metre (16 binary places; see `drawRepeat`), or for a mesh that is
  * `Bent` by bones which one is its first (see `drawBone`).
  * `OtherSide`: it is only seen in a `Window`, which mirrors the other side and not what is around it. `Clear`: the fog does not reach it.
+ * `Glass`: it is laid over what is behind it. `Light`: it is added to that. Both together, `Edged`: it is solid, and has a light along its edge.
  */
-export const Draw3DFlags = { Unlit: 1, DoubleSided: 2, Bent: 4, OtherSide: 8, Window: 16, Clear: 32, RepeatShift: 8 } as const;
-const DRAW3D_FLAGS_KNOWN = 0b111111 | (-1 << Draw3DFlags.RepeatShift);
+export const Draw3DFlags = {
+  Unlit: 1,
+  DoubleSided: 2,
+  Bent: 4,
+  OtherSide: 8,
+  Window: 16,
+  Clear: 32,
+  Glass: 64,
+  Light: 128,
+  Edged: 192,
+  RepeatShift: 8,
+} as const;
+
+/** What a thing is made of: `solid` is the only one that the wind moves, and the only one without a light along its edge. */
+export type Substance = 'solid' | 'edged' | 'glass' | 'light';
+
+export function substanceOf(flags: number): Substance {
+  const bits = flags & Draw3DFlags.Edged;
+  if (bits === Draw3DFlags.Edged) return 'edged';
+  if (bits === Draw3DFlags.Glass) return 'glass';
+  return bits === Draw3DFlags.Light ? 'light' : 'solid';
+}
 
 /** How many times the texture of a draw is repeated in a metre; 0 when the mesh says how it is laid on. */
 export const drawRepeat = (flags: number): number => (flags & Draw3DFlags.Bent ? 0 : (flags >>> Draw3DFlags.RepeatShift) / 65536);
@@ -350,7 +371,6 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
     if (tex !== 0 && opts.hasResource && !opts.hasResource('texture', tex)) fail(`${where}: draw ${i} references missing texture ${tex}`);
     for (let k = 8; k < 72; k += 4) finite(v.getFloat32(r + k, true), `${where}: draw ${i} model matrix`);
     const flags = v.getUint32(r + 76, true);
-    if (flags & ~DRAW3D_FLAGS_KNOWN) fail(`${where}: draw ${i} unknown flags`);
     const glow = v.getUint32(r + 80, true);
     if (glow !== 0 && opts.hasResource && !opts.hasResource('texture', glow)) fail(`${where}: draw ${i} references missing texture ${glow}`);
     if (!(v.getFloat32(r + 84, true) >= 0)) fail(`${where}: draw ${i} glow must be >= 0`);
@@ -634,7 +654,7 @@ export interface Draw3D {
   /** The texture that says what shines by itself; 0 = nothing does. */
   glowId: number;
   glow: number;
-  /** Relief, gloss, metal and sway, 0 to 255 each, the first one in the lowest byte. */
+  /** Relief, gloss, metal, and sway or for all that is not `solid` how bright its edge is: 0 to 255 each, the first one in the lowest byte. */
   skin: number;
 }
 
