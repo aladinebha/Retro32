@@ -1,9 +1,9 @@
 /**
  * What a published game keeps in the player's browser: its record (the saved game and what always stays, one text that the core writes and checks)
- * and what the player has set: how loud it is, and in which language.
+ * what the player has set: how loud it is, and in which language, and whether they have come to the end of it.
  *
  * All games on one website share the storage of the browser, and on sites such as itch.io that is thousands of them. So this one touches only the
- * two entries that have its own key in their name. A browser can refuse to keep anything (a private window, a page inside another one, no room
+ * three entries that have its own key in their name. A browser can refuse to keep anything (a private window, a page inside another one, no room
  * left), and the player has to hear that before they rely on it.
  */
 
@@ -44,18 +44,26 @@ export class Keep {
   record: string | undefined;
   readonly wishes: Wishes;
   private readonly store: Store | undefined;
-  private readonly names: { record: string; wishes: string };
+  /** The player has come to the end once, and went on with the game that follows. */
+  finished: boolean;
+  private readonly names: { record: string; wishes: string; finished: string };
   private readonly onTrouble: ((trouble: KeepTrouble) => void) | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private due = false;
 
   /** `storage` is a function, because a browser that keeps nothing may already throw when it is asked for its storage. */
   constructor(key: string, storage: () => Store, onTrouble?: (trouble: KeepTrouble) => void) {
-    this.names = { record: `retro32/${key}/record`, wishes: `retro32/${key}/wishes` };
+    this.names = { record: `retro32/${key}/record`, wishes: `retro32/${key}/wishes`, finished: `retro32/${key}/finished` };
     this.onTrouble = onTrouble;
     this.store = this.open(storage);
     this.record = this.store?.getItem(this.names.record) ?? undefined;
     this.wishes = this.readWishes();
+    this.finished = this.store?.getItem(this.names.finished) === 'yes';
+  }
+
+  finish(): void {
+    this.finished = true;
+    this.put(this.names.finished, 'yes');
   }
 
   /** Keeps what the game wants to have kept: at once, and then the newest of what comes in the next moment. */

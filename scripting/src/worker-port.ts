@@ -47,6 +47,8 @@ export interface WorkerPortOptions {
   record?: string | undefined;
   /** How the game begins. Default: from the start. One that waits is ready to begin at once (`WorkerPort.begin`). */
   begin?: Beginning | undefined;
+  /** Another game follows this one: `PortFrame.finished` says when it is wanted. */
+  goesOver?: boolean | undefined;
   /** Time allowed for loading the game and for each request after that (ms). */
   initWatchdogMs?: number;
   watchdogMs?: number;
@@ -131,8 +133,8 @@ export class WorkerPort implements SimulationPort {
     try {
       // Seq 0 is the answer to `init`, which has no sequence number of its own.
       const ready = port.request(0, 'init', opts.initWatchdogMs ?? LIMITS.initWatchdogMs, () => {
-        const { wasm, project, scripts, limits, record, begin } = opts;
-        const msg: ToWorker = { type: 'init', wasm, project, scripts, limits, record, begin };
+        const { wasm, project, scripts, limits, record, begin, goesOver } = opts;
+        const msg: ToWorker = { type: 'init', wasm, project, scripts, limits, record, begin, goesOver };
         port.worker.postMessage(msg, [opts.wasm]);
       });
       const m = await ready;
@@ -200,8 +202,8 @@ export class WorkerPort implements SimulationPort {
     if (m.type !== 'frame') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered a frame with "${m.type}"` });
     this.tick = m.tick;
     if (m.logs.length > 0 || m.droppedLogs > 0) this.opts.onLog?.(m.logs, m.droppedLogs);
-    const { tick, scene, heard, record, stepMs, packetMs } = m;
-    return { tick, packet: m.packet ? new Uint8Array(m.packet) : undefined, scene, heard, record, stepMs, packetMs };
+    const { tick, scene, heard, record, finished, stepMs, packetMs } = m;
+    return { tick, packet: m.packet ? new Uint8Array(m.packet) : undefined, scene, heard, record, finished, stepMs, packetMs };
   }
 
   /** Begins a game that waits (`WorkerPortOptions.begin`): where it was saved with `goOn`, and else from the start. Says whether it goes on. */

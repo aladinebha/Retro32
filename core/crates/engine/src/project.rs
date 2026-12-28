@@ -1070,7 +1070,7 @@ fn load_texts(v: &Value) -> R<Vec<(String, String)>> {
 /// game knows nothing of it, so it is only checked.
 fn check_publish(v: &Value) -> R<()> {
     let o = Obj::new(v, "/publish")?;
-    o.allow(&["key", "by", "about", "cover"])?;
+    o.allow(&["key", "by", "about", "cover", "next"])?;
     let key = string(o.req("key")?, "/publish/key", 32)?;
     if key.len() < 8
         || !key
@@ -1091,7 +1091,27 @@ fn check_publish(v: &Value) -> R<()> {
         string(c.req("play")?, "/publish/cover/play", 128)?;
         int(c.req("step")?, "/publish/cover/step", 0, 1_000_000)?;
     }
+    if let Some(next) = o.get("next")
+        && !is_folder_beside(string(next, "/publish/next", 68)?)
+    {
+        return fail(
+            "/publish/next",
+            "must match pattern \"^\\.\\./[a-z0-9][a-z0-9_-]{0,63}/$\"",
+        );
+    }
     Ok(())
+}
+
+/// `../chapter-2/`: a folder beside the one of the game, and nothing else.
+fn is_folder_beside(at: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    at.strip_prefix("../")
+        .and_then(|rest| rest.strip_suffix('/'))
+        .is_some_and(|name| {
+            name.len() <= 64
+                && name.bytes().next().is_some_and(plain)
+                && name.bytes().all(|b| plain(b) || b == b'-' || b == b'_')
+        })
 }
 
 fn is_semver(s: &str) -> bool {
@@ -3689,4 +3709,25 @@ fn load_animation_player(
         },
         start_time,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::format;
+
+    use super::is_folder_beside;
+
+    #[test]
+    fn the_next_game_is_in_a_folder_beside_this_one() {
+        for at in ["../chapter-2/", "../2/", "../the_end/"] {
+            assert!(is_folder_beside(at), "{at}");
+        }
+        let long = format!("../{}/", "a".repeat(65));
+        for at in [
+            "", "../", "..//", "../a", "a/", "../../a/", "../a/b/", "../A/", "../-a/", "//a/",
+            &long,
+        ] {
+            assert!(!is_folder_beside(at), "{at}");
+        }
+    }
 }

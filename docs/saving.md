@@ -63,6 +63,7 @@ the record in its file (`save` in `replays/<name>.json`), so a mistake far into 
 | `saves.load()` | Goes back to the saved game when this step ends; `false` when there is none |
 | `saves.exists` | Whether there is a saved game |
 | `saves.forget()` | Forgets it, for example when the story is over. What always stays is not touched |
+| `world.nextGame()` | The game is over, and the published page goes on with [the one that follows](publishing.md#several-games-one-after-the-other). Where nothing follows, it is `world.newGame()` |
 | `world.newGame()` | Begins a new game when this step ends: the first scene, and every variable as at the start. What always stays is not touched, and the saved game stays until it is forgotten or saved over |
 | `world.entered` | The name of the thing at which the player came into this scene, or an empty text |
 | `world.loadScene(id, at)` | Another scene, in which the player comes in at a thing |

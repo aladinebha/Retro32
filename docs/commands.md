@@ -3692,7 +3692,7 @@ Result:
 
 ### project.update
 
-**Change project settings.** Changes the name, the kind, the scene the game starts in, the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults), or what a published game says about itself (`publish`: who made it, one or two sentences about it, and the moment whose picture is on its title page; an empty text or null takes one away). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.
+**Change project settings.** Changes the name, the kind, the scene the game starts in, the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults), or what a published game says about itself (`publish`: who made it, one or two sentences about it, the moment whose picture is on its title page, and `next`, the game that follows it on the same website; an empty text or null takes one away). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 

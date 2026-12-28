@@ -23,6 +23,10 @@ export interface GameInfo {
   languages?: readonly GameLanguage[];
   /** Who made it. */
   by?: string;
+  /** Another text when the program of the page is another one. */
+  page?: string;
+  /** The game that follows this one: its folder, seen from this one. */
+  next?: string;
 }
 
 /** The files of a published game that are always there. The scripts are in `scripts/`, and pictures and sounds where they are in the project. */

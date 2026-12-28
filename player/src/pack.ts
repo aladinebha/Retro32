@@ -18,6 +18,8 @@ export interface AboutGame {
   key: string;
   by?: string;
   about?: string;
+  /** The folder of the game that follows it on the same website, seen from its own. */
+  next?: string;
 }
 
 /** The parts of the page itself, as the build has made them (`tools/src/build-player.ts`). */
@@ -233,6 +235,8 @@ export async function packForWebsite(game: GameParts, page: PageParts): Promise<
       ...smallOf(game),
       ...(game.actions ? { actions: game.actions } : {}),
       ...spoken(languages.list, game.about),
+      page: await buildOf(new Map(['player.js', 'player.css'].map((path) => [path, beside.get(path) as Uint8Array]))),
+      ...(game.about.next ? { next: game.about.next } : {}),
     },
     end: `    <script src="${at('player.js')}" defer></script>`,
   });

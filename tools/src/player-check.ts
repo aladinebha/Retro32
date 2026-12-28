@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { decodePng, encodePng, encodeWav } from '@retro32/runtime';
 import puppeteer, { type Browser, type BrowserContext, type Page } from 'puppeteer-core';
-import { type GameParts, packAsOneFile, packForWebsite } from '../../player/src/pack.ts';
+import { type GameParts, type PageParts, packAsOneFile, packForWebsite } from '../../player/src/pack.ts';
 import { packPictures } from '../../player/src/small-pictures.ts';
 import { ENGLISH } from '../../player/src/words.ts';
 import { pageParts } from './build-player.ts';
@@ -36,6 +36,8 @@ const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 // -- The game ---------------------------------------------------------------------------------------------
 
 const WHERE = '/games/some where/moon/';
+/** Where games are that follow it. */
+const BESIDE = '/games/some where/';
 const KEY = 'checkgame1';
 const RECORD_NAME = `retro32/${KEY}/record`;
 
@@ -89,7 +91,11 @@ async function website(files: Map<string, Uint8Array>): Promise<Website> {
   const server = createServer((q, s) => {
     const path = decodeURIComponent((q.url ?? '').split('?')[0] ?? '');
     site.asked.push(path);
-    const name = path.startsWith(WHERE) ? path.slice(WHERE.length) || 'index.html' : undefined;
+    const name = path.startsWith(WHERE)
+      ? path.slice(WHERE.length) || 'index.html'
+      : path.startsWith(BESIDE)
+        ? `../${path.slice(BESIDE.length)}`.replace(/\/$/, '/index.html')
+        : undefined;
     const file = name === undefined ? undefined : site.files.get(name);
     const fault = site.fault?.(name ?? '');
     if (fault === 'broken') q.socket.destroy();
@@ -274,6 +280,86 @@ async function plays(browser: Browser, good: Map<string, Uint8Array>): Promise<v
     `${site.asked.length} requests`,
   );
   check('nothing went wrong on the way', errors.length === 0, errors.slice(0, 3));
+  await context.close();
+}
+
+/** Three games beside each other, each of which ends by itself and goes on with the next. */
+async function follows(browser: Browser): Promise<void> {
+  const one = async (at: string, name: string, step: string, next?: string, change?: (p: PageParts) => PageParts) => {
+    const parts = await gameWith(step);
+    const about = { ...parts.about, key: `${at.replace(/\W/g, '')}aaaaaaaa`, about: `About ${name}.`, ...(next ? { next } : {}) };
+    const page = pageParts();
+    const files = await packForWebsite({ ...parts, project: { ...parts.project, name }, about }, change ? change(page) : page);
+    return [...files].map(([path, bytes]): [string, Uint8Array] => [at + path, bytes]);
+  };
+  const ends = `if (this.n === 60) { saves.forget(); world.nextGame(); }`;
+  const three = [
+    ...(await one('', 'First', ends, '../second/')),
+    ...(await one(
+      '../second/',
+      'Second',
+      `if (this.n === 5) console.log('second'); ${SAVES} if (input.pressed('jump')) { saves.forget(); world.nextGame(); }`,
+      '../third/',
+    )),
+    ...(await one('../third/', 'Third', `if (this.n === 5) console.log('third');`)),
+  ];
+  const site = await website(new Map(three));
+  const { page, said, errors, context } = await visit(browser, site.url);
+  const at = () => new URL(page.url()).pathname.split('/').at(-2);
+  const heard = (what: string): Promise<boolean> => until(() => said.some((s) => s.endsWith(what)), 15_000);
+  await ready(page);
+  await press(page, WORDS.picture).catch(() => undefined);
+  await press(page, WORDS.full);
+  await press(page, WORDS.play);
+  check('a game that ends goes on with the one that follows, without a press', (await heard('second')) && (await playing(page)));
+  check('it is still in full screen', await page.evaluate(() => document.fullscreenElement !== null));
+  check(
+    'the page is that of the next game now',
+    at() === 'second' && (await page.title()) === 'Second' && (await page.$eval('#about', (e) => e.textContent)) === 'About Second.',
+    `${at()}, ${await page.title()}`,
+  );
+  await page.waitForFunction(() => (localStorage.getItem('retro32/secondaaaaaaaa/record') ?? '').includes('"saved"'), { timeout: 10_000 });
+  await page.goto(site.url);
+  await ready(page);
+  const goOn = WORDS.goOn;
+  check(
+    'the title of a finished game offers to go on first, and then itself again',
+    (await words(page, '#start')).startsWith(`${goOn} ${WORDS.newGame}`),
+    await words(page, '#start'),
+  );
+  await page.screenshot({ path: `${shots}/follows.png` });
+  said.length = 0;
+  await press(page, goOn);
+  check('and leads to where the player was in it', (await playing(page)) && (await until(() => said.some((s) => s.includes('marks 1')))), said.at(-1));
+  await sleep(300);
+  await page.keyboard.press('Space', { delay: 200 });
+  check('the second one goes on with the third', (await heard('third')) && (await playing(page)) && at() === 'third');
+  await page.goto(site.url);
+  await ready(page);
+  said.length = 0;
+  await press(page, goOn);
+  check('games that are finished are passed by', (await heard('third')) && at() === 'third' && !said.includes('second'), at());
+  check('nothing went wrong on the way', errors.length === 0, errors.slice(0, 3));
+
+  site.fault = (p) => (p === '../third/index.html' ? 'missing' : undefined);
+  await page.goto(site.url);
+  await ready(page);
+  await press(page, goOn);
+  check('a next game that is not there is told', await shows(page, PROBLEM.missing.title));
+  await press(page, WORDS.again);
+  check('and the title comes back', (await ready(page)) && (await words(page, '#start')).startsWith(goOn));
+
+  site.fault = undefined;
+  const other = await one('../third/', 'Third', `if (this.n === 5) console.log('third');`, undefined, (p) => ({
+    ...p,
+    script: `${p.script}\n// Another version.`,
+  }));
+  site.files = new Map([...three, ...other]);
+  await press(page, goOn);
+  check(
+    'a game with another version of the page opens its own page',
+    (await until(() => at() === 'third', 15_000)) && (await ready(page)) && (await words(page, '#start')).startsWith(WORDS.play),
+  );
   await context.close();
 }
 
@@ -816,6 +902,7 @@ try {
     plays: () => plays(browser, good),
     clocks: () => Promise.all([slow(browser, good), connection(browser, good), records(browser, good)]),
     faults: () => faults(browser),
+    follows: () => follows(browser),
     later: () => later(browser),
     cards: () => cards(browser),
     small: () => small(browser),

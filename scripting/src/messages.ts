@@ -232,6 +232,8 @@ export const toWorker = union({
     record: optional(recordText),
     /** Without it, the game begins from the start. */
     begin: optional(beginning),
+    /** Another game follows this one (`world.nextGame()`). */
+    goesOver: optional(bool),
   }),
   /** Begins a game that waits: where it was saved with `goOn`, and else from the start. */
   begin: shape({ type: literal('begin'), seq: int(1, 0x7fff_ffff), goOn: bool }),
@@ -279,6 +281,8 @@ export const fromWorker = union({
     heard: optional(list(float(-1e9, 1e9), MAX_HEARD_NUMBERS)),
     /** What is to be kept when the game ends, when that has changed: whoever shows the game stores it, and hands it in the next time. */
     record: optional(recordText),
+    /** The game is over, and the player wants the one that follows. */
+    finished: optional(bool),
     logs: list(logEntry, LIMITS.logLinesPerFrame),
     droppedLogs: int(0, 0x7fff_ffff),
   }),

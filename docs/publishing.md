@@ -36,6 +36,24 @@ pictures with few colours always stay exact. To keep every pixel, use the switch
 - It has settings for the sound, a list of the keys, full screen, and a menu on Escape.
 - It asks nothing from other websites, and has no source maps. Its scripts can be read by whoever looks, as with any website.
 
+## Several games one after the other
+
+A long story can be several games on one website, each in a folder of its own. Say in `publish` of the `project.json` which one follows:
+
+```json
+"publish": { "key": "…", "next": "../chapter-2/" }
+```
+
+and call `world.nextGame()` in the script that ends the game. Then:
+
+- The page goes on with the next game by itself, in full screen if it was, and with the settings that the player made. The address in the browser becomes that of the next game.
+- The title page of a game that somebody has finished offers to go on. That leads to the first game that is not finished yet.
+- Every game keeps its own saved game, and still has an address of its own.
+- In the editor, in tests and in a game that is one single file nothing follows: `world.nextGame()` begins a new game there.
+
+Publish all of them with the same version of the engine. If one was made with another, the page of that one is opened instead, and the player presses Play there. Variables are not carried
+over from one game to the next. The Publish window of the editor does not show `next` yet; it leaves it as it is.
+
 ## Good to know
 
 - Unpack the ZIP on a website. Opened from a folder on a computer, browsers do not let a page read its files; take the single file for that.
@@ -44,4 +62,4 @@ pictures with few colours always stay exact. To keep every pixel, use the switch
 - A copy of a project has the key of the first one. If you publish both on the same website, remove `publish` from the `project.json` of one.
 - Tried in Chrome only so far.
 
-How it works: [ADR 0045](adr/0045-the-page-of-a-published-game.md), [ADR 0046](adr/0046-the-engine-plays-a-game-before-it-is-published.md).
+How it works: [ADR 0068](adr/0068-games-that-follow-each-other.md), [ADR 0045](adr/0045-the-page-of-a-published-game.md), [ADR 0046](adr/0046-the-engine-plays-a-game-before-it-is-published.md).

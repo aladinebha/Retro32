@@ -306,6 +306,8 @@ export class ScriptHost {
   /** What was heard after the last step, and whether the page knows it. */
   private heard: number[] = [];
   private heardIsNews = false;
+  /** A script has asked for the game that follows, and the page does not know it yet. */
+  finished = false;
 
   constructor(core: CoreBridge, opts: HostOptions) {
     this.core = core;
@@ -1057,6 +1059,10 @@ export class ScriptHost {
       newGame() {
         host.call({ op: 'newGame' });
       },
+      nextGame() {
+        host.call({ op: 'newGame' });
+        host.finished = true;
+      },
     };
     const button = (action: string): number => {
       const bit = host.buttons.indexOf(action);
@@ -1335,6 +1341,13 @@ export class ScriptHost {
     for (const [entity, sound] of began) this.record('sound', entity, this.soundNames.get(sound) ?? '', tick);
     this.heardIsNews ||= !sameHeard(heard, this.heard);
     this.heard = heard;
+  }
+
+  /** Whether a script has asked for the game that follows since the last time. */
+  takeFinished(): boolean {
+    const { finished } = this;
+    this.finished = false;
+    return finished;
   }
 
   /** What is heard now, for the page: nothing when it is the same as the last time. */

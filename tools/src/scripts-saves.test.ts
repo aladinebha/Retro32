@@ -118,6 +118,37 @@ export default class Hero extends Behavior {
   assert.deepEqual([kept.kept, kept.saved.point, kept.saved.variables], [{ best: 9 }, 'Lantern', { coins: 5 }]);
 });
 
+test('asking for the game that follows begins a new one, and the page hears of it; where one follows, nothing of the new one runs', async () => {
+  const hero = `
+import { Behavior, log, saves, time, vars, world } from 'retro32';
+export default class Hero extends Behavior {
+  onStart() { log.info(world.scene + ' ' + vars.get('coins')); }
+  onUpdate() {
+    if (vars.get('best') !== 0) { saves.save(); return; }
+    vars.set('coins', 5);
+    if (time.tick < 3) return;
+    vars.set('best', 9); saves.forget(); world.nextGame();
+  }
+}`;
+  const frames = async (goesOver: boolean) => {
+    const { sim } = await start({ hero }, yardAndCave('hero'), undefined, undefined, { goesOver });
+    return [sim.frame([IDLE, IDLE], undefined), sim.frame(Array(4).fill(IDLE), undefined), sim.frame([IDLE], undefined)] as const;
+  };
+  const [before, over, after] = await frames(false);
+  assert.deepEqual([before.finished, over.finished, after.finished], [false, true, false]);
+  assert.deepEqual(
+    [before, over].flatMap((f) => f.logs.map((l) => l.text)),
+    ['yard 0', 'yard 0'],
+  );
+  assert.ok((JSON.parse(over.record ?? '{}') as { saved?: unknown }).saved, 'the new game has saved');
+
+  const [, last] = await frames(true);
+  assert.equal(last.finished, true);
+  assert.equal(last.tick, over.tick - 2, 'the two steps after it were not run');
+  const kept = JSON.parse(last.record ?? '{}') as { kept: unknown; saved?: unknown };
+  assert.deepEqual([kept.kept, kept.saved ?? null], [{ best: 9 }, null]);
+});
+
 test('a game can wait until it is told how to begin: its scripts are loaded, and nothing of it has run', async () => {
   const { record } = run(await start({ hero: HERO }, yardAndCave('hero')), 6);
   const game = await start({ hero: HERO }, yardAndCave('hero'), undefined, undefined, { record, begin: 'wait' });

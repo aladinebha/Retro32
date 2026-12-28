@@ -1,7 +1,7 @@
 {
   "name": "project.update",
   "title": "Change project settings",
-  "description": "Changes the name, the kind, the scene the game starts in, the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults), or what a published game says about itself (`publish`: who made it, one or two sentences about it, and the moment whose picture is on its title page; an empty text or null takes one away). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {\"settings\":{\"render2d\":{\"virtualWidth\":256},\"input\":{\"actions\":{\"fire\":{\"keys\":[\"KeyX\"]}}}}}.",
+  "description": "Changes the name, the kind, the scene the game starts in, the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults), or what a published game says about itself (`publish`: who made it, one or two sentences about it, the moment whose picture is on its title page, and `next`, the game that follows it on the same website; an empty text or null takes one away). `settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. Example: {\"settings\":{\"render2d\":{\"virtualWidth\":256},\"input\":{\"actions\":{\"fire\":{\"keys\":[\"KeyX\"]}}}}}.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -58,6 +58,18 @@
                 },
                 "required": ["play", "step"],
                 "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^\\.\\./[a-z0-9][a-z0-9_-]{0,63}/$",
+                "description": "Its folder, seen from the folder of this one, such as \"../chapter-2/\"."
               },
               {
                 "type": "null"

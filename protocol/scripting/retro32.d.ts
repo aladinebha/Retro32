@@ -421,6 +421,12 @@ declare module 'retro32' {
      */
     newGame(): void;
     /**
+     * Says that this game is over and the player wants the one that follows it (`next` in what the project says about the published game). On the
+     * website the page goes on with that one when the current step ends. Where nothing follows, which is also so in the editor and in tests, a new
+     * game begins, as with `newGame()`.
+     */
+    nextGame(): void;
+    /**
      * Shakes the picture and lets it come to rest. `strength` is how far the camera moves at first: pixels in 2D (3 is a
      * hit), metres in 3D (0.1 is one); `seconds` how long it takes (0.4 when left out, at most 60). A new shake takes the place of the last one.
      */

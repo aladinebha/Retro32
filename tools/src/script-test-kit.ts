@@ -90,7 +90,7 @@ export async function startMini(
   /** `{ unchecked: true }` skips the compiler's checks and bans, for tests of what the runtime does with a script that got past them. */
   compile?: Parameters<typeof compileOrThrow>[1],
   /** What the game kept when it ended last, and how it begins. */
-  how: Pick<Parameters<typeof startScriptedGame>[0], 'record' | 'begin'> = {},
+  how: Pick<Parameters<typeof startScriptedGame>[0], 'record' | 'begin' | 'goesOver'> = {},
 ): Promise<ScriptedGame> {
   const compiled = await compileOrThrow(
     Object.entries(scripts).map(([id, text]) => ({ id, file: `scripts/${id}.ts`, text })),

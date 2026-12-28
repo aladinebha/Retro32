@@ -47,8 +47,9 @@ const SLOW = { loading: 15_000, nothing: 20_000 };
 /** The graphics can be back before anybody has read that they were gone (ms). */
 const AWAY_MS = 400;
 
-const info = JSON.parse(byId('game').textContent ?? '') as GameInfo;
-const files: GameFiles = info.inPage ? new FilesInside(document) : new FilesBeside(document.baseURI, info.build);
+/** The game on this page. It is another one when the player goes on with the game that follows. */
+let info = JSON.parse(byId('game').textContent ?? '') as GameInfo;
+let files: GameFiles = info.inPage ? new FilesInside(document) : new FilesBeside(document.baseURI, info.build);
 
 const stage = byId('stage');
 const fingers = byId('fingers');
@@ -88,11 +89,13 @@ let screen: GameScreen;
 let run: Run | undefined;
 let detachFingers: (() => void) | undefined;
 
-const keep = new Keep(
-  info.key,
-  () => localStorage,
-  (trouble) => say(lang.keep[trouble], 8000),
-);
+const keepOf = (key: string): Keep =>
+  new Keep(
+    key,
+    () => localStorage,
+    (trouble) => say(lang.keep[trouble], 8000),
+  );
+let keep = keepOf(info.key);
 const sound = new PageSound((text) => console.warn(text));
 
 // -- Sentences -----------------------------------------------------------------------------------------
@@ -349,14 +352,17 @@ function showTitle(): void {
   const anew = (): void => ask(lang.ask.newGame, () => void play(false));
   const place = saved && (parts.project.scenes?.find((s) => s.id === saved.scene) as { name?: string } | undefined)?.name;
   const hz = run?.port.stepHz ?? 60;
+  // Whoever has come to the end goes on with what follows, as if it were one game.
+  const next = keep.finished && !saved ? info.next : undefined;
   start.replaceChildren(
     ...news.map((text) => h('p', 'news', text)),
     h(
       'div',
       'row',
+      next && button(lang.words.goOn, 'first', () => void moveOn(next, true)),
       saved
         ? button(lang.words.goOn, 'first', () => void play(true))
-        : button(lang.words.play, 'first', problem?.id === 'newer' ? anew : () => void play(false)),
+        : button(next ? lang.words.newGame : lang.words.play, next ? 'second' : 'first', problem?.id === 'newer' ? anew : () => void play(false)),
       saved !== null && button(lang.words.newGame, 'second', anew),
     ),
     ...(saved ? [h('p', 'place', [place, playedFor(saved.steps / hz, lang)].filter(Boolean).join(' · '))] : []),
@@ -402,6 +408,7 @@ async function prepare(): Promise<void> {
     scripts,
     record: keep.record,
     begin: 'wait',
+    goesOver: info.next !== undefined,
     initWatchdogMs: PATIENCE.begin,
     watchdogMs: PATIENCE.frame,
     onLog,
@@ -425,6 +432,12 @@ async function prepare(): Promise<void> {
     },
     onPauseChange: (paused) => (paused ? showMenu() : showGame()),
     onRecord,
+    onFinished: () => {
+      if (!info.next) return false;
+      keep.finish();
+      void moveOn(info.next, false);
+      return true;
+    },
     onError: (e) => stop(made, messageOf(e)),
   });
   made = { port, host, mapper, begun: false, over: false };
@@ -481,15 +494,84 @@ function showMenu(): void {
 /** Ends the game and shows the title again. A new Worker is made ready for the next one. */
 async function leave(): Promise<void> {
   close();
-  start.replaceChildren(h('p', 'wait', lang.words.loading));
-  titlePage.hidden = false;
-  hideOver();
+  showWait();
   try {
     await prepare();
     showTitle();
   } catch (e) {
     showFailure(e);
   }
+}
+
+function showWait(): void {
+  start.replaceChildren(h('p', 'wait', lang.words.loading));
+  titlePage.hidden = false;
+  pauseButton.hidden = true;
+  hideOver();
+}
+
+/** What the page of another game on this website says about it. */
+async function pageOf(at: URL): Promise<{ page: Document; told: GameInfo }> {
+  let text: string;
+  try {
+    const res = await fetch(at, { cache: 'no-cache' });
+    if (!res.ok) throw new FileTrouble(res.status >= 500 || res.status === 429 ? 'connection' : 'missing', at.pathname, `the website answered ${res.status}`);
+    text = await res.text();
+  } catch (e) {
+    throw e instanceof FileTrouble ? e : new FileTrouble('connection', at.pathname, messageOf(e));
+  }
+  const page = new DOMParser().parseFromString(text, 'text/html');
+  try {
+    return { page, told: JSON.parse(page.getElementById('game')?.textContent ?? '') as GameInfo };
+  } catch (e) {
+    throw damaged(at.pathname, messageOf(e));
+  }
+}
+
+/**
+ * Goes on with the game that follows, on this page: so it stays in full screen, and its sound may begin. `pressed`: the player asked for it on the title
+ * page, and comes back to where they were, also when that is some games further on.
+ */
+async function moveOn(next: string, pressed: boolean): Promise<void> {
+  if (pressed) sound.wake();
+  close();
+  showWait();
+  try {
+    let at = new URL(next, document.baseURI);
+    let { page, told } = await pageOf(at);
+    let kept = keepOf(told.key);
+    for (const seen = new Set([info.key]); pressed && kept.finished && !savedPlace(kept.record ?? '') && told.next && !seen.has(told.key); ) {
+      seen.add(told.key);
+      at = new URL(told.next, at);
+      ({ page, told } = await pageOf(at));
+      kept = keepOf(told.key);
+    }
+    // It was published with another version of this page, which only its own knows how to talk to.
+    if (told.page !== info.page) return location.assign(at);
+    kept.setWishes(keep.wishes);
+    [info, files, keep] = [told, new FilesBeside(at.href, told.build), kept];
+    [early, came, speaks, lang] = [new Map(), 0, undefined, ENGLISH];
+    here.clear();
+    if (workerUrl) URL.revokeObjectURL(workerUrl);
+    workerUrl = undefined;
+    // Whoever loads the page again, or keeps its address, comes back to this game.
+    history.replaceState(null, '', at);
+    dressAs(page);
+    await begin(pressed ? 'where they were' : 'new');
+  } catch (e) {
+    // "Try again" shows the title of the game before, which offers this one.
+    showFailure(e);
+  }
+}
+
+/** The title page of the game that follows, in the place of the one before. */
+function dressAs(page: Document): void {
+  document.title = page.title;
+  byId('view').setAttribute('aria-label', page.title);
+  const words = page.getElementById('words');
+  // The buttons stay the element that everything here knows.
+  words?.querySelector('#start')?.replaceWith(start);
+  titlePage.replaceChildren(...[page.getElementById('cover'), words].filter((e) => e !== null).map((e) => document.adoptNode(e)));
 }
 
 function close(): void {
@@ -578,15 +660,19 @@ function onState(state: ScreenState): void {
 // -- Loading --------------------------------------------------------------------------------------------
 
 /** Pictures and models that were asked for before the project was read. */
-const early = new Map<string, Promise<Uint8Array>>();
+let early = new Map<string, Promise<Uint8Array>>();
 
 const smallOf = (source: string): SmallPicture | undefined => (info.small && Object.hasOwn(info.small, source) ? info.small[source] : undefined);
 
-async function readArt(source: string): Promise<Uint8Array> {
-  const path = smallOf(source) ? smallPath(source) : source;
-  const file = early.get(path) ?? files.read(path);
-  early.delete(path);
-  return file;
+/** Reads what is drawn, for the game that is on the page now: what the one before still waits for is not looked for in the files of the next. */
+function artReader(): (source: string) => Promise<Uint8Array> {
+  const [mine, from] = [early, files];
+  return async (source) => {
+    const path = smallOf(source) ? smallPath(source) : source;
+    const file = mine.get(path) ?? from.read(path);
+    mine.delete(path);
+    return file;
+  };
 }
 
 function unpackArt(source: string, bytes: Uint8Array): PackedPicture | undefined {
@@ -679,7 +765,7 @@ async function load(onShare: (share: number) => void, lines: LanguageFile['lines
   }
   const scripts = (project.assets ?? []).filter((a) => a.kind === 'script').map(({ id }) => ({ id, code: textOf(got.get(scriptFile(id))) }));
   const map = new SceneMap(project, new Map(scripts.map((s) => [s.id, s.code])));
-  const art = new SceneArt(project, map, firstScene(project), { read: readArt, unpack: unpackArt, onProblem: (text) => console.warn(text) });
+  const art = new SceneArt(project, map, firstScene(project), { read: artReader(), unpack: unpackArt, onProblem: (text) => console.warn(text) });
   try {
     await screen.show(art);
   } catch (e) {
@@ -756,7 +842,8 @@ async function makeScreen(): Promise<GameScreen> {
   }
 }
 
-async function begin(): Promise<void> {
+/** Loads the game and shows its title; `at once`: without waiting for a press, where a game went over into this one. */
+async function begin(atOnce?: 'new' | 'where they were'): Promise<void> {
   const loading = showLoading();
   try {
     const lines = readLanguage();
@@ -769,7 +856,10 @@ async function begin(): Promise<void> {
     parts = await load(loading.share, await lines);
     applyWishes();
     await prepare();
-    showTitle();
+    const { saved = null, problem = null } = run?.port.info?.record ?? {};
+    // A game that somebody has saved here is not replaced without a question.
+    if (atOnce && !problem && (!saved || atOnce === 'where they were')) await play(saved !== null);
+    else showTitle();
   } catch (e) {
     showFailure(e);
   } finally {

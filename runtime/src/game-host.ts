@@ -47,6 +47,8 @@ export interface GameHostOptions {
   onPauseChange?: (paused: boolean) => void;
   /** What is to be kept when the game ends has changed: its saved game and its best scores, as one text. */
   onRecord?: ((record: string) => void) | undefined;
+  /** The game is over, and the player wants the one that follows. Whoever returns true has taken over: the new game that began is not drawn. */
+  onFinished?: (() => boolean) | undefined;
   /** The loop stops after an error and reports it here. */
   onError?: (error: Error) => void;
 }
@@ -167,6 +169,7 @@ export class GameHost {
     // Before the picture: what was saved stays saved when it cannot be drawn.
     if (done.record !== undefined) this.opts.onRecord?.(done.record);
     const info: FrameInfo = { steps, alpha, tick: done.tick, packetBytes: 0, stats: undefined, stepMs: done.stepMs, packetMs: done.packetMs };
+    if (done.finished && this.opts.onFinished?.()) return info;
     if (!done.packet) return info;
     info.packetBytes = done.packet.byteLength;
     const res = await this.screen.render(done.packet);

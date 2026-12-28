@@ -28,6 +28,7 @@ test('the members after a name are those of its type, with their signature and t
     'loadScene',
     'reloadScene',
     'newGame',
+    'nextGame',
     'shake',
   ]);
   const spawn = membersAt(api, ['world'])?.find((m) => m.name === 'spawn');

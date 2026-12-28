@@ -296,6 +296,7 @@ interface Publish {
   by?: string;
   about?: string;
   cover?: { play: string; step: number } | null;
+  next?: string | null;
 }
 
 export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; entryScene?: string; settings?: JsonObject; publish?: Publish }>({
@@ -303,7 +304,7 @@ export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; 
   title: 'Change project settings',
   description:
     'Changes the name, the kind, the scene the game starts in, the settings (simulation rate and seed, render2d, render3d, input actions, asset defaults), ' +
-    'or what a published game says about itself (`publish`: who made it, one or two sentences about it, and the moment whose picture is on its title page; an empty text or null takes one away). ' +
+    'or what a published game says about itself (`publish`: who made it, one or two sentences about it, the moment whose picture is on its title page, and `next`, the game that follows it on the same website; an empty text or null takes one away). ' +
     '`settings` is a merge patch: objects are merged key by key, a value replaces the old one, `null` removes a key. ' +
     'Example: {"settings":{"render2d":{"virtualWidth":256},"input":{"actions":{"fire":{"keys":["KeyX"]}}}}}.',
   scope: 'edit',
@@ -321,6 +322,10 @@ export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; 
           by: S.str({ max: 80 }),
           about: S.str({ max: 300 }),
           cover: S.oneOf(S.obj({ play: S.str({ min: 1, max: 128 }), step: S.int(0, 1_000_000) }), { type: 'null' }),
+          next: S.oneOf(
+            S.str({ pattern: '^\\.\\./[a-z0-9][a-z0-9_-]{0,63}/$', description: 'Its folder, seen from the folder of this one, such as "../chapter-2/".' }),
+            { type: 'null' },
+          ),
         },
       ),
     },

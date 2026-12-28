@@ -19,6 +19,8 @@ export interface PortFrame {
   heard?: number[] | undefined;
   /** What is to be kept when the game ends, if that has changed: a text for `GameCore.readRecord`. */
   record?: string | undefined;
+  /** The game is over, and the player wants the one that follows. */
+  finished?: boolean | undefined;
   /** CPU time of the steps (including the scripts) and of building the packet, in ms. */
   stepMs: number;
   packetMs: number;

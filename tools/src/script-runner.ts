@@ -71,6 +71,7 @@ export interface ScriptedGameOptions {
   /** What the game kept when it ended last, and how it begins (see `SimulationOptions`). */
   record?: string;
   begin?: Beginning;
+  goesOver?: boolean | undefined;
 }
 
 /** Starts a game with scripts. The scripts import `retro32` from `globalThis.__r32`, which this sets for the game being created. */
@@ -84,6 +85,7 @@ export async function startScriptedGame(opts: ScriptedGameOptions): Promise<Scri
       limits: opts.limits,
       record: opts.record,
       begin: opts.begin,
+      goesOver: opts.goesOver,
       now: () => performance.now(),
       importModule: (url) => import(url),
       beforeScripts(host) {

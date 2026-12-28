@@ -32,6 +32,8 @@ export interface SimulationOptions {
   record?: string | undefined;
   /** How the game begins. Default: from the start. */
   begin?: Beginning | undefined;
+  /** Another game follows this one: when a script asks for it, the frame ends with that step, and nothing of a new game happens. */
+  goesOver?: boolean | undefined;
   /** Called after the host exists and before any script is loaded: the place to lock down the global scope. */
   beforeScripts?(host: ScriptHost): void;
 }
@@ -48,6 +50,8 @@ export interface FrameResult {
   heard: number[] | undefined;
   /** What is to be kept when the game ends (`SimulationOptions.record`), if that has changed. */
   record: string | undefined;
+  /** The game is over, and the player wants the one that follows. */
+  finished: boolean;
   logs: LogEntry[];
   droppedLogs: number;
 }
@@ -196,7 +200,10 @@ export class Simulation {
     if (!this.begun) throw new ScriptFailure({ kind: 'worker', message: 'a frame was asked for before the game has begun' });
     const t0 = this.opts.now();
     try {
-      for (const input of inputs) if (this.host.step(input)) this.arrived = true;
+      for (const input of inputs) {
+        if (this.host.step(input)) this.arrived = true;
+        if (this.opts.goesOver && this.host.finished) break;
+      }
     } catch (e) {
       throw this.fail(e);
     }
@@ -214,7 +221,18 @@ export class Simulation {
     const droppedLogs = this.droppedLogs;
     this.logs = [];
     this.droppedLogs = 0;
-    return { tick: this.core.tick, stepMs: t1 - t0, packetMs: t2 - t1, packet, scene, heard: this.host.takeHeard(), record, logs, droppedLogs };
+    return {
+      tick: this.core.tick,
+      stepMs: t1 - t0,
+      packetMs: t2 - t1,
+      packet,
+      scene,
+      heard: this.host.takeHeard(),
+      record,
+      finished: this.host.takeFinished(),
+      logs,
+      droppedLogs,
+    };
   }
 
   /** What is to be kept, if that has changed. A game that wants to keep more than there is room for is told, and goes on. */

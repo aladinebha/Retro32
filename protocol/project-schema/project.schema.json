@@ -151,6 +151,11 @@
               "maximum": 1000000
             }
           }
+        },
+        "next": {
+          "description": "The published game that follows this one: its folder on the same website, seen from the folder of this one, such as `../chapter-2/`. The page goes on with it when a script calls `world.nextGame()`.",
+          "type": "string",
+          "pattern": "^\\.\\./[a-z0-9][a-z0-9_-]{0,63}/$"
         }
       }
     }

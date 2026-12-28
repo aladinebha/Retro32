@@ -305,6 +305,13 @@ test('prefabs, scenes and the entry scene', async (t) => {
   assert.equal(r.doc.project.entryScene, 'bonus');
   assert.equal((await r.fail('project.update', { settings: { render2d: { virtualWidth: 5 } } })).code, 'VALIDATION_FAILED');
   assert.equal((await r.fail('project.update', { settings: { simulation: null } })).code, 'VALIDATION_FAILED');
+  await r.call('project.update', { publish: { next: '../chapter-2/' } });
+  assert.equal((r.doc.project.publish as { next: string }).next, '../chapter-2/');
+  // Only a folder beside the game: a project cannot send its player anywhere else.
+  for (const next of ['https://example.com/', '//example.com/', '../../up/', '../a/b/', '../Two/', 'here/', '../chapter-2'])
+    assert.equal((await r.fail('project.update', { publish: { next } })).code, 'INVALID_PARAMS', next);
+  await r.call('project.update', { publish: { next: null } });
+  assert.equal('next' in (r.doc.project.publish as object), false);
 
   // deleting a scene is something a person has to approve
   const e = await r.fail('scene.delete', { id: 'main' });

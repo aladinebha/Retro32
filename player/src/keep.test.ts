@@ -33,6 +33,15 @@ test('a game keeps its record under its own key and touches nothing else', () =>
   assert.equal(new Keep('abd', () => box).record, undefined);
 });
 
+test('that a game was finished is kept beside what it saved', () => {
+  const box = new Box();
+  const keep = new Keep('abc', () => box);
+  assert.equal(keep.finished, false);
+  keep.finish();
+  assert.deepEqual([...box.all], [['retro32/abc/finished', 'yes']]);
+  assert.deepEqual([new Keep('abc', () => box).finished, new Keep('abd', () => box).finished], [true, false]);
+});
+
 test('many saves in a moment are few writes, and the newest is kept', () => {
   const box = new Box();
   const keep = new Keep('abc', () => box);

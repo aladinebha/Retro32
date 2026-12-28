@@ -48,6 +48,7 @@ First message. Loads the core and the scripts; answered by `ready`.
 | `limits` | Optional overrides for tests: `watchdogMs`, `stepBudgetMs`, `callsPerStep` |
 | `record` | Optional: what the game kept when it ended last (the `record` of a `frame`), at most 262,144 characters. The core reads it like the file of a stranger, and `ready` says what came of it |
 | `begin` | Optional: `"new"` begins the game from the start (the default), `"saved"` where it was saved, and `"wait"` not before a `begin` message: everything is ready then, and the scripts are loaded |
+| `goesOver` | Optional: `true` when another game follows this one. The frame in which a script calls `world.nextGame()` then ends with that step, so that nothing of a new game happens |
 
 ### `toWorker.begin`
 
@@ -145,6 +146,7 @@ Loads new compiled scripts into the running game between steps (hot reload).
 | `scene` | Optional: the scene that the game is in, when it came there since the last frame. The page gets the pictures and sounds ready that the scenes after it need |
 | `heard` | Optional: what is heard now, when that has changed since the last frame. At most 226 numbers: seconds and amount of the echo, then seven for each sound that plays (its number, the sound's position in the project's assets plus one, seconds played, loudness, side from -1 to 1, pitch, and 1 if it loops plus 2 if it is heard in the echo) |
 | `record` | Optional: what is to be kept when the game ends, when that has changed (the saved game, and the variables that are always kept), at most 262,144 characters. Whoever shows the game stores it and hands it in the next time |
+| `finished` | Optional: `true` when a script has called `world.nextGame()`: the game is over, and the player wants the one that follows |
 | `logs` | Up to 100 lines: `level` (`info`, `warn`, `error`), `text` and the `tick` of the step in which the line was written |
 | `droppedLogs` | Lines that were left out because of the log limits |
 
