@@ -120,6 +120,22 @@ test('what a picture asks for comes at once, and stays while it is drawn', async
   await assert.rejects(r.art.fetch({ kind: 'atlas', id: 999 }), /atlas 999, which is no asset/);
 });
 
+test('a scene that names more than there is room for begins all the same, and gets the rest when a picture asks for it', async () => {
+  const p = row(1);
+  // Sixteen megabytes each: twelve of them are the most that is kept ready for one scene.
+  const names = [...Array(20)].map((_, i) => `big${i}`);
+  Object.assign(p, {
+    assets: names.map((id) => ({ id, kind: 'atlas', source: `assets/${id}.png`, grid: { cell: [64, 64], columns: 2, frames: 4 } })),
+    scenes: [{ id: 's0', uses: names }],
+  });
+  const big = { width: 2048, height: 2048, data: new Uint8Array(2048 * 2048 * 4) };
+  const r = rig(p, { unpack: () => ({ width: 2048, height: 2048, picture: async () => big }) });
+  await r.into();
+  assert.ok(r.art.held.length >= 11 && r.art.held.length < 20, `${r.art.held.length}`);
+  for (let id = 1; id <= 20; id++) if (!r.renderer.has.has(id)) await r.art.fetch({ kind: 'atlas', id });
+  assert.equal(r.art.held.length, 20);
+});
+
 test('a file that does not come: the scene says so and can try again, and one for later is tried again when it is needed', async () => {
   let online = false;
   const r = rig(row(3), {

@@ -167,11 +167,11 @@ export class SceneArt implements Art {
   }
 
   /** Tells whoever waits that everything is here, or that it will not be. */
-  private answer(): void {
+  private answer(done = this.full): void {
     this.waiting = this.waiting.filter(({ places, ok, fail }) => {
       const broken = places.map((p) => this.failed.get(p)).find((e) => e !== undefined);
       if (broken) fail(broken);
-      else if (places.every((p) => this.here.has(p) || (this.full && !this.isUrgent(p)))) ok();
+      else if (places.every((p) => this.here.has(p) || (done && !this.isUrgent(p)))) ok();
       else return true;
       return false;
     });
@@ -225,6 +225,8 @@ export class SceneArt implements Art {
       this.answer();
     }
     this.working = false;
+    // A scene can name more than there is room for. What did not come now comes when a picture asks for it: nobody waits for it.
+    if (this.renderer) this.answer(true);
     this.forgetFiles();
   }
 
