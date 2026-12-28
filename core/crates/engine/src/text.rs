@@ -58,6 +58,8 @@ pub struct Font {
     line: u16,
     /// Width of a space, and of a character that the font cannot show.
     space: u16,
+    /// Pixels that the shadow of a letter lies to the right and below.
+    pub shadow: u16,
 }
 
 impl Font {
@@ -82,6 +84,7 @@ impl Font {
             spacing,
             line,
             space,
+            shadow: 1,
         })
     }
 
@@ -240,8 +243,8 @@ pub struct Text2D {
     pub layer: i16,
     pub order: i16,
     pub tint: u32,
-    /// The colour of a second picture of the letters, one pixel to the right
-    /// and below; nothing when it is clear.
+    /// The colour of a second picture of the letters, a pixel to the right and
+    /// below, or as far as the font says; nothing when it is clear.
     pub shadow: u32,
     pub space: Space,
     pub visible: bool,

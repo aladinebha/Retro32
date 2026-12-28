@@ -1050,7 +1050,7 @@ export class Edits {
   }
 
   /** Which characters the frames of a sheet show, so that texts can be written with it; `chars: null` makes it an ordinary sheet again. */
-  async setFont(id: string, value: { chars: string | null; widths?: number[]; spacing?: number; lineHeight?: number }): Promise<boolean> {
+  async setFont(id: string, value: { chars: string | null; widths?: number[]; spacing?: number; lineHeight?: number; shadow?: number }): Promise<boolean> {
     return (await this.call('sprite.setFont', { id, ...value } as JsonObject)) !== undefined;
   }
 

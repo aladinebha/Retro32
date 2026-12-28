@@ -760,6 +760,7 @@ interface FontParams {
   widths?: number[];
   spacing?: number;
   lineHeight?: number;
+  shadow?: number;
 }
 
 export const spriteSetFont = defineCommand<FontParams>({
@@ -778,6 +779,7 @@ export const spriteSetFont = defineCommand<FontParams>({
       widths: S.arr(S.int(0, 1024), { min: 1, max: MAX_CHARACTERS, description: 'The width of each character in pixels.' }),
       spacing: S.int(-64, 64, 'Pixels between two characters; default 1.'),
       lineHeight: S.int(1, 1024, 'Pixels from the top of one line to the top of the next; default: the height of the tallest frame.'),
+      shadow: S.int(1, 16, 'How many pixels the shadow of a text lies to the right and below; default 1.'),
     },
   ),
   result: S.obj({}, { characters: S.int(1), widths: S.arr(S.int(0)) }),
@@ -786,7 +788,7 @@ export const spriteSetFont = defineCommand<FontParams>({
     const { index, asset, sheet } = findSheet(ctx.project, p.id);
     const at = `/assets/${index}/font`;
     if (p.chars === null) {
-      const options = (['widths', 'spacing', 'lineHeight'] as const).filter((k) => p[k] !== undefined);
+      const options = (['widths', 'spacing', 'lineHeight', 'shadow'] as const).filter((k) => p[k] !== undefined);
       if (options.length > 0) throw new CommandError('INVALID_PARAMS', `with \`chars\` null, leave ${options.map((k) => `\`${k}\``).join(' and ')} out`);
       const [text, ...more] = writtenWith(ctx.project, p.id);
       if (text) {
@@ -808,7 +810,13 @@ export const spriteSetFont = defineCommand<FontParams>({
     if (p.widths && p.widths.length !== chars.length)
       throw new CommandError('INVALID_PARAMS', `\`widths\` has ${p.widths.length} entries for ${chars.length} characters: give one for each`);
     const widths = p.widths ?? drawnWidths(sheet, chars.length, pixelsOf(ctx, str(asset.source) ?? ''));
-    const font: SheetFont = { chars: p.chars, widths, spacing: p.spacing ?? 1, ...(p.lineHeight !== undefined ? { lineHeight: p.lineHeight } : {}) };
+    const font: SheetFont = {
+      chars: p.chars,
+      widths,
+      spacing: p.spacing ?? 1,
+      ...(p.lineHeight !== undefined ? { lineHeight: p.lineHeight } : {}),
+      ...(p.shadow !== undefined ? { shadow: p.shadow } : {}),
+    };
     needTx(ctx).set(at, font as unknown as Json);
     ctx.describe(`make "${p.id}" a font of ${chars.length} characters`);
     return { characters: chars.length, widths: [...widths] };

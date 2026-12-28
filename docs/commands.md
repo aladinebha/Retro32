@@ -5633,6 +5633,7 @@ Parameters:
 | `widths` | list of integer 0–1024 |  | The width of each character in pixels. |
 | `spacing` | integer -64–64 |  | Pixels between two characters; default 1. |
 | `lineHeight` | integer 1–1024 |  | Pixels from the top of one line to the top of the next; default: the height of the tallest frame. |
+| `shadow` | integer 1–16 |  | How many pixels the shadow of a text lies to the right and below; default 1. |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 

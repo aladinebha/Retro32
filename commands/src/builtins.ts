@@ -5,7 +5,7 @@
  * written by hand, and a test in tools checks that they cover exactly the
  * sources the engine has and that every grid fits its image.
  */
-import { BUILTIN_SOURCES, LETTERS_FONT, LETTERS_GRID, type SheetFont } from '@retro32/runtime';
+import { BUILTIN_SOURCES, faceOf, LETTERS_FONT, LETTERS_GRID, type SheetFont } from '@retro32/runtime';
 import type { BuiltinInfo } from './types.ts';
 
 export interface BuiltinNote {
@@ -63,6 +63,25 @@ export const BUILTIN_NOTES: readonly BuiltinNote[] = [
       'The letters to write texts with (Text2D): white, 7 pixels high, as wide as each letter needs, with lower case, the accents of European languages, digits, punctuation and the signs ←→↑↓▶◀▲▼♥★♪✓.',
     grid: LETTERS_GRID,
     font: LETTERS_FONT,
+  },
+  {
+    source: 'builtin:sans',
+    kinds: ['atlas'],
+    description:
+      'Smooth letters in the font of the computer that shows the game (Arial or one like it), 48 pixels large: for texts as sharp as the window. Give the Text2D a scale: 0.35 for lines, 0.25 for small ones.',
+    ...faceOf('sans'),
+  },
+  {
+    source: 'builtin:sans-bold',
+    kinds: ['atlas'],
+    description: 'The same in bold, for buttons, numbers and names.',
+    ...faceOf('sans-bold'),
+  },
+  {
+    source: 'builtin:serif',
+    kinds: ['atlas'],
+    description: 'Smooth letters with serifs (Times New Roman or one like it), 80 pixels large: for titles and old papers.',
+    ...faceOf('serif'),
   },
   {
     source: 'builtin:font',

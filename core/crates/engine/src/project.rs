@@ -1884,7 +1884,7 @@ fn worn(o: &Obj, sheet: &Sheet) -> R<u16> {
 /// Which characters the frames of a sheet show: frame `i` the `i`-th one.
 fn load_font(v: &Value, path: &str, sheet: &Sheet) -> R<Font> {
     let o = Obj::new(v, path)?;
-    o.allow(&["chars", "widths", "spacing", "lineHeight"])?;
+    o.allow(&["chars", "widths", "spacing", "lineHeight", "shadow"])?;
     let chars = string(o.req("chars")?, &o.at("chars"), MAX_CHARS)?;
     let count = chars.chars().count();
     if count > sheet.frames() as usize {
@@ -1918,8 +1918,15 @@ fn load_font(v: &Value, path: &str, sheet: &Sheet) -> R<Font> {
         Some(v) => whole(v, &o.at("lineHeight"), 1, 1024)?,
         None => sheet.largest[1],
     };
+    let shadow = match o.get("shadow") {
+        Some(v) => whole(v, &o.at("shadow"), 1, 16)?,
+        None => 1,
+    };
     match Font::new(chars.chars().zip(widths), spacing, line) {
-        Some(font) => Ok(font),
+        Some(mut font) => {
+            font.shadow = shadow;
+            Ok(font)
+        }
         None => fail(&o.at("chars"), "has a character twice"),
     }
 }

@@ -637,6 +637,7 @@ impl PacketBuilder {
         };
         let shown = t.shown(count, project.simulation.fixed_step_hz);
         let shadow = Some(colour(t.shadow)).filter(|c| c >> 24 != 0);
+        let below = i32::from(font.shadow);
         let out = match t.space {
             Space::Screen => &mut self.hud_sprites,
             Space::World => &mut self.world_sprites,
@@ -658,7 +659,7 @@ impl PacketBuilder {
                     letter.src = sheet.frame_rect(frame);
                     if let Some(tint) = shadow {
                         out.push(Sprite2D {
-                            pivot: [-(x + 1) as f32, -(y + 1) as f32],
+                            pivot: [-(x + below) as f32, -(y + below) as f32],
                             tint,
                             ..letter
                         });

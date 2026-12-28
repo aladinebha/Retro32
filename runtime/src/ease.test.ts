@@ -24,7 +24,7 @@ class Computer {
 
   /** What a picture takes that is drawn like this. */
   needs({ maxLines, contact }: Quality): number {
-    return this.cost * (Math.min(maxLines, this.lines) / 1080) ** 2 * (contact ? 1 : 0.65);
+    return this.cost * (Math.min(maxLines, this.lines) / 1080) ** 2 * (contact ? 1 : 0.5);
   }
 
   /** Which part of the pictures came late. */

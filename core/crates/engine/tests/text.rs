@@ -168,6 +168,19 @@ fn a_box_a_shadow_and_a_text_are_drawn_in_that_order() {
     );
     assert_eq!(list[2].1, [1.0, 1.0], "one pixel to the right and below");
     assert!(drawn(&mut e, 0).is_empty(), "nothing in the world");
+
+    // Large letters need a shadow that lies further away, and their font says how far.
+    let font = font().replace(r#""lineHeight": 12"#, r#""lineHeight": 12, "shadow": 3"#);
+    let words = text(
+        1,
+        [0, 0],
+        "a",
+        r##", "space": "screen", "shadow": "#000000""##,
+    );
+    let far = try_load(&font, &[words]).unwrap_or_else(|e| panic!("{e}"));
+    let mut e = Engine::new(far, Box::new(NoRules));
+    e.step(RawInput::default());
+    assert_eq!(drawn(&mut e, 1)[0].1, [3.0, 3.0]);
 }
 
 #[test]
@@ -434,6 +447,11 @@ fn the_loader_says_what_is_wrong_with_a_font_or_a_text() {
             r#""chars": "ab", "lineHeight": 0"#,
             "{}",
             "/assets/0/font/lineHeight",
+        ),
+        (
+            r#""chars": "ab", "shadow": 0"#,
+            "{}",
+            "/assets/0/font/shadow",
         ),
         (r#""chars": "ab", "size": 3"#, "{}", "size"),
         (

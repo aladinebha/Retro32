@@ -26,7 +26,7 @@ const LADDER = [
   [0.5, true],
 ] as const;
 /** What is left of the work without the fine part of it. */
-const PLAIN = 0.65;
+const PLAIN = 0.5;
 
 /** So many pictures are looked at, for at least so long (ms), before anything is decided. */
 const LOOK = { pictures: 12, ms: 500 };

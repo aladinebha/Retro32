@@ -48,6 +48,8 @@ export interface SheetFont {
   spacing?: number;
   /** Pixels from one line to the next; left out, the height of the tallest frame. */
   lineHeight?: number;
+  /** How far to the right and below the shadow of a text lies, in pixels; left out, 1. */
+  shadow?: number;
 }
 
 /** The part of an atlas asset that says how its picture is cut and played. */

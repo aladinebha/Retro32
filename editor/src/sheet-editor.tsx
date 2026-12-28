@@ -455,6 +455,7 @@ function Letters({ asset, edits }: Pick<FramesProps, 'asset' | 'edits'>) {
             max={1024}
             onCommit={(lineHeight) => spaced({ lineHeight })}
           />
+          <Field id="sheet-letter-shadow" label="Shadow" value={font.shadow} placeholder="1" min={1} max={16} onCommit={(shadow) => spaced({ shadow })} />
         </fieldset>
       ) : null}
       <div class="actions">
@@ -479,12 +480,13 @@ function Letters({ asset, edits }: Pick<FramesProps, 'asset' | 'edits'>) {
 interface Room {
   spacing?: number | null;
   lineHeight?: number | null;
+  shadow?: number | null;
 }
 
 /** The room around the letters of a font, with a change to it; `null` is the default. */
-function roomOf(font: SheetFont, change: Room = {}): { spacing?: number; lineHeight?: number } {
-  const { spacing, lineHeight } = { spacing: font.spacing, lineHeight: font.lineHeight, ...change };
-  return { ...(typeof spacing === 'number' ? { spacing } : {}), ...(typeof lineHeight === 'number' ? { lineHeight } : {}) };
+function roomOf(font: SheetFont, change: Room = {}): Pick<SheetFont, 'spacing' | 'lineHeight' | 'shadow'> {
+  const room: Room = { spacing: font.spacing ?? null, lineHeight: font.lineHeight ?? null, shadow: font.shadow ?? null, ...change };
+  return Object.fromEntries(Object.entries(room).filter(([, v]) => typeof v === 'number'));
 }
 
 /** Cutting into equal frames: what is typed is drawn over the picture before it is done. */
