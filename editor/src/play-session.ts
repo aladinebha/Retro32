@@ -36,6 +36,7 @@ import {
   runtimeHead,
   runtimeLine,
   scriptSources,
+  takesMouse,
 } from './play-model.ts';
 import { Store } from './store.ts';
 
@@ -87,8 +88,11 @@ export const IDLE: PlayState = {
 export interface FramePort {
   /** Finds out where the game page is and checks that it may be used. Rejects with the reason, in a sentence. */
   prepare(): Promise<void>;
-  /** Puts a new game page in the frame, replacing the one there. What it sends goes to `receive`. */
-  mount(): void;
+  /**
+   * Puts a new game page in the frame, replacing the one there. What it sends goes to `receive`. `mouse`: the game takes the mouse for itself after a
+   * click, so its page may ask the browser for it; no other game's page may.
+   */
+  mount(mouse: boolean): void;
   unmount(): void;
   post(message: ToRuntime): void;
   /** Gives the keyboard to the game. */
@@ -160,6 +164,8 @@ export class PlaySession {
   private generation = 0;
   /** A frame is in the page. */
   private mounted = false;
+  /** That frame may ask for the mouse. */
+  private mayTakeMouse = false;
   /** …and it has said it is up. */
   private up = false;
   /** The running game stopped reporting (a hung or crashed frame): only a new frame helps. */
@@ -209,7 +215,8 @@ export class PlaySession {
       if (gen !== this.generation || this.disposed) return;
     }
     const { project, files, revision, trial } = this.deps.read();
-    const reuse = this.up && !this.silent;
+    const mouse = takesMouse(project);
+    const reuse = this.up && !this.silent && this.mayTakeMouse === mouse;
     const afterSilence = this.mounted && this.silent;
     this.expectReports = false;
     this.trying = trial !== undefined;
@@ -264,7 +271,7 @@ export class PlaySession {
         }
         if (gen !== this.generation) return;
         const hello = this.expect('ready');
-        this.mountFrame();
+        this.mountFrame(mouse);
         await hello;
       }
       if (gen !== this.generation) return;
@@ -377,9 +384,10 @@ export class PlaySession {
     }
   }
 
-  private mountFrame(): void {
+  private mountFrame(mouse: boolean): void {
     this.inbox.reset();
-    this.deps.port.mount();
+    this.deps.port.mount(mouse);
+    this.mayTakeMouse = mouse;
     this.mounted = true;
     this.up = false;
     this.silent = false;

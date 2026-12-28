@@ -463,7 +463,10 @@ declare module 'retro32' {
     pressed(action: string): boolean;
     /** True only in the first step after the button was let go. */
     released(action: string): boolean;
-    /** The `move` or `look` stick, each axis from -1 to 1, +y up. */
+    /**
+     * The `move` or `look` stick, each axis from -1 to 1, +y up. In a game that looks around with the mouse (`"look": { "mouse": true }`), `look` is how far
+     * to turn in this step, as a part of 12 degrees: `yaw -= input.axis('look').x * 12`.
+     */
     axis(action: 'move' | 'look'): Vec2;
     /** The mouse or a finger on the picture. */
     readonly pointer: PointerApi;

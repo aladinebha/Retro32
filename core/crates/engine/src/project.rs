@@ -1309,6 +1309,35 @@ fn default_actions() -> Vec<ActionDef> {
     .collect()
 }
 
+/// The buttons of a mouse that an action may name.
+const MOUSE_BUTTONS: [&str; 7] = [
+    "Left",
+    "Middle",
+    "Right",
+    "Back",
+    "Forward",
+    "WheelUp",
+    "WheelDown",
+];
+
+fn mouse_buttons(v: &Value, path: &str) -> R<()> {
+    let a = array(v, path)?;
+    for (i, m) in a.iter().enumerate() {
+        let at = format!("{path}/{i}");
+        let name = string(m, &at, 16)?;
+        if !MOUSE_BUTTONS.contains(&name) {
+            return fail(
+                &at,
+                format!("must be one of \"{}\"", MOUSE_BUTTONS.join("\", \"")),
+            );
+        }
+        if a[..i].contains(m) {
+            return fail(path, format!("\"{name}\" is there twice"));
+        }
+    }
+    Ok(())
+}
+
 fn key_list(v: &Value, path: &str) -> R<usize> {
     let a = array(v, path)?;
     for (i, k) in a.iter().enumerate() {
@@ -1377,7 +1406,10 @@ fn load_input(v: &Value) -> R<(Vec<ActionDef>, bool, u32)> {
         let axis = name == "move" || name == "look";
         let d = Obj::new(def, &path)?;
         if axis {
-            d.allow(&["keys", "axis", "gamepad"])?;
+            d.allow(&["keys", "axis", "gamepad", "mouse"])?;
+            if opt_bool(&d, "mouse", false)? && name == "move" {
+                return fail(&d.at("mouse"), "only \"look\" can be done with the mouse");
+            }
             if let Some(k) = d.get("keys") {
                 key_list(k, &d.at("keys"))?;
             }
@@ -1391,7 +1423,10 @@ fn load_input(v: &Value) -> R<(Vec<ActionDef>, bool, u32)> {
                 }
             }
         } else {
-            d.allow(&["keys", "gamepad", "pointer"])?;
+            d.allow(&["keys", "gamepad", "pointer", "mouse"])?;
+            if let Some(m) = d.get("mouse") {
+                mouse_buttons(m, &d.at("mouse"))?;
+            }
             if opt_bool(&d, "pointer", false)? {
                 buttons |= bit;
             }

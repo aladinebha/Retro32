@@ -2253,7 +2253,7 @@
             },
             "size": {
               "type": "number",
-              "minimum": 0.000001,
+              "minimum": 1e-6,
               "maximum": 1000000,
               "description": "How many times as large as in the file."
             },
@@ -2774,6 +2774,15 @@
         "pointer": {
           "type": "boolean",
           "description": "A press of the mouse or a finger anywhere on the picture is this button too. The on-screen stick and buttons are not shown then."
+        },
+        "mouse": {
+          "type": "array",
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["Left", "Middle", "Right", "Back", "Forward", "WheelUp", "WheelDown"]
+          },
+          "description": "Buttons of the mouse. A game with one takes the mouse for itself while it is played: the first click on the picture gives it to the game, and Escape gives it back."
         }
       },
       "description": "A button action. Hosts set bit i of the step's button mask for the i-th button action in declaration order (at most 32)."
@@ -2806,6 +2815,10 @@
         },
         "gamepad": {
           "$ref": "#/$defs/keyList"
+        },
+        "mouse": {
+          "type": "boolean",
+          "description": "Only for \"look\": the mouse turns the view, and so does a finger that is drawn over the right half of the picture. \"look\" is then how far to turn in a step, as a part of 12 degrees; a stick or a key that is held all the way gives a quarter of that."
         }
       }
     },

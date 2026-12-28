@@ -57,7 +57,7 @@ export async function tryGame({ port, timers = browserTimers, signal, onProgress
     await Promise.race([port.prepare(), broken]);
     signal.throwIfAborted();
     const up = wait('ready', LOAD_MS);
-    port.mount();
+    port.mount(false);
     await up;
     const put = wait('gamePut', LOAD_MS);
     port.post(game);

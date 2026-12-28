@@ -34,6 +34,8 @@ pictures with few colours always stay exact. To keep every pixel, use the switch
 - It shows a title page with your picture, and one button. It says how far loading is, and what one can do when something goes wrong.
 - It keeps the saved game in the player's browser under a key of its own. The key is in your project, so a new version finds the saved games of the old one.
 - It has settings for the sound, a list of the keys, full screen, and a menu on Escape.
+- A game that looks around with the mouse gets it when the player presses Play, and the menu comes when Escape takes it back. How fast the view turns, and whether up is down, is set in the list
+  of keys.
 - It asks nothing from other websites, and has no source maps. Its scripts can be read by whoever looks, as with any website.
 
 ## Several games one after the other

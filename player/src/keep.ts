@@ -29,6 +29,10 @@ export interface Wishes {
   picture?: Picture;
   /** Without it the browser chooses. */
   card?: Card;
+  /** How fast the mouse or a finger turns the view: the place on the slider, 0 to 1. Half is as the game was made. */
+  turning?: number;
+  /** Whether the view goes down when the mouse goes up. */
+  upsideDown?: boolean;
   /** The language of the game, as its id. */
   language?: string;
 }
@@ -134,13 +138,15 @@ export class Keep {
     } catch {
       return {};
     }
-    const { volume, levels, language, picture, card } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
+    const { volume, levels, language, picture, card, turning, upsideDown } = (typeof read === 'object' && read !== null ? read : {}) as Record<string, unknown>;
     const wishes: Wishes = {};
     if (isPart(volume)) wishes.volume = volume;
     const known = PICTURES.find((p) => p === picture);
     if (known) wishes.picture = known;
     const which = CARDS.find((c) => c === card);
     if (which) wishes.card = which;
+    if (isPart(turning)) wishes.turning = turning;
+    if (typeof upsideDown === 'boolean') wishes.upsideDown = upsideDown;
     if (typeof levels === 'object' && levels !== null) wishes.levels = Object.fromEntries(Object.entries(levels).filter(([, v]) => isPart(v)));
     if (typeof language === 'string') wishes.language = language;
     return wishes;

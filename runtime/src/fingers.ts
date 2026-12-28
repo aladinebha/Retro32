@@ -1,5 +1,6 @@
 /** What a player touches: the picture itself, or the stick and the buttons that lie over it, whichever the game knows. */
 import type { InputMapper } from './input.ts';
+import { attachMouse } from './mouse.ts';
 import { attachPointer, pictureSize, tapPicture } from './pointer.ts';
 import type { ProjectFile } from './project.ts';
 import type { GameScreen } from './screen.ts';
@@ -12,6 +13,8 @@ export interface FingersOptions {
   actions?: readonly string[] | undefined;
   /** What stands on the button of an action. Default: its name. */
   label?: ((action: string) => string) | undefined;
+  /** A game that takes the mouse for itself has it now, or has lost it because somebody pressed Escape. */
+  onMouse?: ((taken: boolean) => void) | undefined;
 }
 
 /** Whether the first thing that this device points with is a finger. */
@@ -27,6 +30,7 @@ export function attachFingers(stage: HTMLElement, screen: GameScreen, mapper: In
   const picture = { size: pictureSize(project), picture: () => screen.picture };
   const detach: (() => void)[] = [];
   if (pointer) detach.push(attachPointer(canvas, mapper, picture));
+  if (mapper.bindings.mouse) detach.push(attachMouse(canvas, mapper, opts.onMouse));
   // The stick lies over half of the picture, and a dialogue is tapped there too.
   if (pointer !== 'game' && (opts.always || isTouch()))
     detach.push(

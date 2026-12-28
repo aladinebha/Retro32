@@ -16,8 +16,10 @@ import {
   GameHost,
   GameScreen,
   groupsOf,
+  hasMouse,
   InputMapper,
   isTouch,
+  leaveMouse,
   type PackedPicture,
   PageSound,
   type ProjectFile,
@@ -26,6 +28,7 @@ import {
   SceneArt,
   SceneMap,
   type ScreenState,
+  takeMouse,
 } from '@retro32/runtime';
 import { savedPlace } from '@retro32/runtime/saves';
 import type { Diagnostic } from '@retro32/scripting';
@@ -171,7 +174,27 @@ function showKeys(back: () => void): void {
     h('dt', '', what),
     h('dd', '', ...ways.flatMap((way, i) => [i > 0 && h('span', 'or', lang.keys.or), h('span', 'way', ...way.map((key) => h('kbd', '', key)))])),
   ]);
-  showOver([h('h2', '', lang.words.keys), h('dl', 'keys', ...rows), h('div', 'column', button(lang.words.back, 'first', back))], back);
+  const settings = mapper.bindings.look.mouse ? [turningOf()] : [];
+  showOver([h('h2', '', lang.words.keys), h('dl', 'keys', ...rows), ...settings, h('div', 'column', button(lang.words.back, 'first', back))], back);
+}
+
+/** Half way on the slider is as the game was made; at its ends the view turns a quarter as fast, or four times as fast. */
+const speedOf = (place: number): number => 16 ** (place - 0.5);
+
+/** What a player can set about the mouse, or about the finger that turns the view. */
+function turningOf(): HTMLElement {
+  const other = h('input', '');
+  Object.assign(other, { type: 'checkbox', checked: keep.wishes.upsideDown === true });
+  other.addEventListener('change', () => {
+    keep.setWishes({ upsideDown: other.checked });
+    applyWishes();
+  });
+  return h(
+    'div',
+    'sliders',
+    slider(lang.mouse.turning, keep.wishes.turning ?? 0.5, (turning) => keep.setWishes({ turning })),
+    h('label', 'check', other, h('span', '', lang.mouse.upsideDown)),
+  );
 }
 
 /** Half way on the slider is half as loud for the ear, which is less than half for the loudspeaker. */
@@ -191,6 +214,16 @@ function applyWishes(): void {
   sound.volume = loudnessOf(keep.wishes.volume ?? 1);
   const levels = keep.wishes.levels ?? {};
   sound.levels = Object.fromEntries(LOUDNESS.flatMap(({ name, groups }) => groups.map((g) => [g, loudnessOf(levels[name] ?? 1)])));
+  if (run) Object.assign(run.mapper, { turnSpeed: speedOf(keep.wishes.turning ?? 0.5), upsideDown: keep.wishes.upsideDown === true });
+}
+
+/** A game that looks around with the mouse gets it, as long as it is played. The browser gives it only after a press of the player. */
+function giveMouse(r: Run): void {
+  if (!r.mapper.bindings.mouse || isTouch()) return;
+  const playing = (): boolean => run === r && r.begun && !r.over && over.hidden && titlePage.hidden;
+  void takeMouse(screen.canvas, playing).then((given) => {
+    if (!given && playing()) say(lang.mouse.take, 4000);
+  });
 }
 
 function slider(name: string, value: number, onChange: (value: number) => void): HTMLElement {
@@ -430,7 +463,12 @@ async function prepare(): Promise<void> {
       // The title stays until there is something to see.
       if (!titlePage.hidden) showGame();
     },
-    onPauseChange: (paused) => (paused ? showMenu() : showGame()),
+    onPauseChange: (paused) => {
+      if (paused) showMenu();
+      else showGame();
+      if (paused) leaveMouse(screen.canvas);
+      else if (made?.begun) giveMouse(made);
+    },
     onRecord,
     onFinished: () => {
       if (!info.next) return false;
@@ -442,6 +480,7 @@ async function prepare(): Promise<void> {
   });
   made = { port, host, mapper, begun: false, over: false };
   run = made;
+  applyWishes();
 }
 
 async function play(goOn: boolean): Promise<void> {
@@ -461,11 +500,19 @@ async function play(goOn: boolean): Promise<void> {
   detachFingers = fingersOn(r.mapper);
   holdOrGoOn();
   r.host.start();
+  giveMouse(r);
 }
 
 /** Only what the game listens to gets a button for a finger. */
 const fingersOn = (mapper: InputMapper): (() => void) =>
-  attachFingers(fingers, screen, mapper, parts.project, { actions: info.actions, label: (a) => actionName(a, lang) });
+  attachFingers(fingers, screen, mapper, parts.project, {
+    actions: info.actions,
+    label: (a) => actionName(a, lang),
+    // Escape takes the mouse away from the game, and whoever presses it wants the menu.
+    onMouse: (taken) => {
+      if (!taken && over.hidden && titlePage.hidden) pause();
+    },
+  });
 
 function showGame(): void {
   titlePage.hidden = true;
@@ -903,7 +950,7 @@ new ResizeObserver(() => {
 /** The button for the menu is out of the way until the mouse moves. (On a phone it is always there.) */
 let stillTimer: ReturnType<typeof setTimeout> | undefined;
 window.addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'mouse') return;
+  if (e.pointerType !== 'mouse' || (screen && hasMouse(screen.canvas))) return;
   document.body.classList.remove('still');
   clearTimeout(stillTimer);
   stillTimer = setTimeout(() => document.body.classList.add('still'), 2500);

@@ -98,6 +98,8 @@ class FakePort implements FramePort {
   receive: ((data: unknown) => void) | undefined;
   sent: ToRuntime[] = [];
   mounts = 0;
+  /** For every page that was put in: may it ask the browser for the mouse. */
+  mayTakeMouse: boolean[] = [];
   unmounts = 0;
   focuses = 0;
   prepares = 0;
@@ -114,8 +116,9 @@ class FakePort implements FramePort {
     this.prepares++;
     if (this.prepareError) throw new Error(this.prepareError);
   }
-  mount(): void {
+  mount(mouse: boolean): void {
     this.mounts++;
+    this.mayTakeMouse.push(mouse);
     this.onMount(this);
   }
   unmount(): void {
@@ -669,6 +672,20 @@ test('Restart plays the project as it is now, and the state says which revision 
   await r.session.start();
   assert.equal(r.session.state.get().revision, 9);
   assert.match(r.compiled[1]?.[0]?.text ?? '', /\/\/ edited/);
+});
+
+test('only the page of a game that looks around with the mouse may ask for it, and such a game gets a new page', async () => {
+  const r = rig();
+  const play = async (input: object | undefined): Promise<boolean[]> => {
+    r.setProject({ ...projectWith([]), settings: { simulation: { fixedStepHz: 60, seed: 1 }, ...(input ? { input } : {}) } } as unknown as RObject);
+    await r.session.start();
+    return r.port.mayTakeMouse;
+  };
+  assert.deepEqual(await play(undefined), [false]);
+  assert.deepEqual(await play({ actions: { a: { mouse: ['Left'] } } }), [false], 'the buttons of the mouse can be read without taking it');
+  await play({ actions: { look: { mouse: true } } });
+  assert.deepEqual(await play({ actions: { look: { mouse: true } } }), [false, true]);
+  assert.deepEqual(await play(undefined), [false, true, false], 'the next game does not keep what the last one was allowed');
 });
 
 test('pause, step and speed are asked of the game page, and what it says back is what the editor shows', async () => {

@@ -878,6 +878,57 @@ async function measured(browser: Browser, parts: GameParts): Promise<void> {
   await v.context.close();
 }
 
+/** A game that looks around with the mouse: who has the mouse when, what reaches the game, and what the player can set. */
+async function mouse(browser: Browser): Promise<void> {
+  const parts = await gameWith(
+    `this.x = (this.x ?? 0) + input.axis('look').x * 12; this.hits = (this.hits ?? 0) + (input.pressed('hit') ? 1 : 0); ` +
+      `const now = Math.round(this.x) + ' ' + this.hits; if (now !== (this.last ?? '0 0')) { this.last = now; console.log('turned ' + now); }`,
+  );
+  const input = parts.project.settings.input as { actions: object };
+  input.actions = { ...input.actions, look: { mouse: true }, hit: { mouse: ['Left', 'WheelDown'] } };
+  const { page, said, errors, context } = await visit(browser, (await website(await packForWebsite(parts, pageParts()))).url);
+  const has = (): Promise<boolean> =>
+    page
+      .waitForFunction(() => document.pointerLockElement instanceof HTMLCanvasElement, { timeout: 5000, polling: 50 })
+      .then(() => true)
+      .catch(() => false);
+  const last = (): string => said.filter((s) => s.includes('turned ')).at(-1) ?? '';
+  const turned = async (dx: number): Promise<string> => {
+    const before = last();
+    await page.evaluate((movementX) => document.dispatchEvent(new MouseEvent('mousemove', { movementX, movementY: 0 })), dx);
+    await until(() => last() !== before, 2000);
+    // What one step cannot carry comes with the next ones.
+    await sleep(300);
+    return last();
+  };
+  await ready(page);
+  await press(page, WORDS.play);
+  await playing(page);
+  check('the game has the mouse as soon as it is played, and the press on Play is no press in the game', (await has()) && last() === '', last());
+  check('100 pixels to the right turn the view by 11 degrees', (await turned(100)).endsWith('turned 11 0'), last());
+  await page.mouse.down();
+  await sleep(100);
+  await page.mouse.up();
+  await sleep(200);
+  check('a button of the mouse reaches the game', last().endsWith('turned 11 1'), last());
+  await page.evaluate(() => document.exitPointerLock());
+  check('when Escape takes the mouse the game waits in its menu', await shows(page, WORDS.goOn));
+  await turned(500);
+  check('and the mouse turns nothing meanwhile', last().endsWith('turned 11 1'), last());
+  await press(page, WORDS.keys);
+  await page.$eval('#over .sliders input[type=range]', (e) => {
+    (e as HTMLInputElement).value = (e as HTMLInputElement).max;
+    e.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.screenshot({ path: `${shots}/mouse.png` });
+  await press(page, WORDS.back);
+  await press(page, WORDS.goOn);
+  check('going on gives it back to the game', (await playing(page)) && (await has()));
+  check('and the view turns four times as fast, as the player has set it', (await turned(50)).endsWith('turned 33 1'), last());
+  check('nothing went wrong on the way (mouse)', errors.length === 0, errors.slice(0, 3));
+  await context.close();
+}
+
 /** Nothing that is only for making games may be in what is given to others. */
 function contents(good: Map<string, Uint8Array>): void {
   const texts = [...good].filter(([p]) => /\.(html|js|css|json)$/.test(p)).map(([p, b]) => [p, new TextDecoder().decode(b)] as const);
@@ -912,6 +963,7 @@ try {
     measured: () => measured(browser, parts),
     framed: () => framed(browser, good),
     phone: () => phone(browser, good),
+    mouse: () => mouse(browser),
   };
   const only = process.argv[2] === '--only' ? process.argv[3] : undefined;
   for (const [name, group] of Object.entries(groups))

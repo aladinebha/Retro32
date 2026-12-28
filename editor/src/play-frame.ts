@@ -48,12 +48,13 @@ export class DomFramePort implements FramePort {
     this.origin ??= await this.find();
   }
 
-  mount(): void {
+  mount(mouse: boolean): void {
     if (!this.origin) throw new Error('the game page has not been found yet');
     this.unmount();
     const el = document.createElement('iframe');
-    // Scripts and the origin the Worker needs; nothing else (no forms, popups, downloads, modals or top navigation).
-    el.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    // Scripts and the origin the Worker needs; nothing else (no forms, popups, downloads, modals or top navigation). Only the page of a game that is
+    // played with the mouse may ask for it: the browser gives it after a click in the game, says so, and takes it back when Escape is pressed.
+    el.setAttribute('sandbox', `allow-scripts allow-same-origin${mouse ? ' allow-pointer-lock' : ''}`);
     el.setAttribute('allow', 'gamepad; autoplay');
     el.setAttribute('referrerpolicy', 'no-referrer');
     el.setAttribute('title', 'The running game');

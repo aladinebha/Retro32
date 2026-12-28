@@ -147,7 +147,7 @@ re-created by a hot reload and by a restart.
 | `text2D` of an entity | `text`, `length` (characters in the text as it is laid out), `shown` (how many have appeared), `done`, `finish()` (show the rest at once), `speed` (characters a second; 0 shows all), `width` (wraps at it; 0 does not wrap), `layer`, `order`, `tint`, `shadow`, `visible`. `{coins}` in a text shows the game variable `coins`, `{coins:3}` with at least three digits |
 | `dialogue` of an entity | What its `DialoguePlayer` does: `playing`, `moment` (`line`, `choice`, `wait` …), `dialogue`, `passage`, `who`, `line`, `choices`, `selected`; `play(dialogue?, passage?)`, `stop()`, `next()` (what a press does), `choose(index)`, `freeze` (whether the game gets no input meanwhile; a press on something with the tag `button` always belongs to the game). Stories and scripts share the game variables: `[set has_key]` in a story is `vars.get('has_key')` in a script |
 | `animation` of an entity | The movements of its `AnimationPlayer`, which may turn all the bones below it: `play(clip)` (goes on if that clip is on already, so it can be called in every step; a clip that is made for one bone plays over the one of the whole body), `stop(clip)` (ends one that plays over the others), `clip`, `playing`, `time`, `speed` (1 is as the clip was made), `blend` (seconds in which one movement turns into the next) |
-| `input` | `down(action)`, `pressed(action)`, `released(action)`, `axis('move' or 'look')` |
+| `input` | `down(action)`, `pressed(action)`, `released(action)`, `axis('move' or 'look')`. See [Looking around with the mouse](#looking-around-with-the-mouse) |
 | `input.pointer` | The mouse or a finger, for projects with `"pointer": true` in `settings.input` or on an action: `x`, `y` (pixels of the picture), `worldX`, `worldY` (where that is in the 2D level), `here`, `down`, `pressed`, `released`, `over(entity)` (a sprite, text, tile map or the box of a trigger or collider) |
 | `time` | `tick`, `dt`, `seconds`, `stepHz` |
 | `rng` | `float()`, `int(limit)`, `range(min, max)`, `chance(p)`, `pick(items)`; from the game's seed, so a game has the same luck each time it is opened until `stir(value)` mixes a number in, for example `rng.stir(time.tick)` when the player presses Start |
@@ -160,6 +160,34 @@ re-created by a hot reload and by a restart.
 | `cinematics` | `play(id)` (from the next step; false when it belongs to another scene), `skip()`, `playing` (`id`, `time`, `seconds`, or `undefined`). See [cinematics.md](cinematics.md) |
 | `texts` | `get(name, values?)`: a text of the project in the language of the player, with `{n}` and `{n:3}` replaced by the values that are given. What it returns is for showing, not for deciding: it differs from player to player. See [languages.md](languages.md) |
 | `log` | `info`, `warn`, `error`: lines in the runtime log |
+
+### Looking around with the mouse
+
+A game in the third or first person says so for the action `look`, and may use the buttons of the mouse like keys:
+
+```json
+"input": { "actions": {
+  "move": {}, "look": { "mouse": true },
+  "hit": { "mouse": ["Left"], "keys": ["KeyJ"], "gamepad": ["X"] },
+  "next": { "mouse": ["WheelUp", "WheelDown"], "gamepad": ["RightStick"] }
+} }
+```
+
+A click on the picture gives the mouse to the game, and Escape gives it back; the page of a published game then shows its menu. On a phone, a finger that is drawn over the right half of the
+picture turns the view, and there is room for eight buttons instead of three. The names are `Left`, `Middle`, `Right`, `Back`, `Forward`, `WheelUp` and `WheelDown`; a notch of the wheel is
+pressed for one step.
+
+A mouse says how far to turn and not how fast. So with `mouse: true` the axis `look` is the turn of this step, as a part of 12 degrees, and a stick or a key that is held all the way gives a
+quarter of that (180 degrees in a second):
+
+```ts
+const look = input.axis('look');
+this.yaw -= look.x * 12;
+this.pitch = math.clamp(this.pitch + look.y * 12, -60, 40);
+```
+
+What a quick hand moves in one step beyond 12 degrees goes to the next steps, and nothing is lost to rounding. How fast the mouse turns, and whether up is down, is set by the player in the
+list of keys of a published game, so a script needs no setting for it.
 
 ### Variables
 

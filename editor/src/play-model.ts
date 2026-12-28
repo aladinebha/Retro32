@@ -26,6 +26,12 @@ const REASON_CHARS = 200;
 
 // -- The game's id and scripts ---------------------------------------------------------------------------------
 
+/** The game looks around with the mouse, and so takes it for itself after a click (`settings.input.actions.look.mouse`, docs/scripting.md). */
+export function takesMouse(project: RObject): boolean {
+  const settings = project['settings'] as { input?: { actions?: { look?: { mouse?: unknown } } } } | undefined;
+  return settings?.input?.actions?.look?.mouse === true;
+}
+
 /**
  * The id the edited game is stored and loaded under: `edit-` and the project's id as a name (lower-case letters, digits and
  * hyphens, 58 characters at most). A project whose id has nothing usable in it is `edit-game`.

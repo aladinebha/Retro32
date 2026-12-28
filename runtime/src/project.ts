@@ -15,6 +15,8 @@ export interface KeyBinding {
   gamepad?: string[];
   /** Button actions only: a press of the mouse or a finger anywhere on the picture. */
   pointer?: boolean;
+  /** Button actions: buttons of the mouse (see `MOUSE_BUTTONS`). `look`: the mouse turns the view. */
+  mouse?: string[] | boolean;
 }
 
 export interface AxisBinding extends KeyBinding {

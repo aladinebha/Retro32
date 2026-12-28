@@ -9,12 +9,16 @@ import { isObject, JsonInput } from './schema-form.tsx';
 interface ButtonJson {
   keys?: readonly string[];
   gamepad?: readonly string[];
+  mouse?: readonly string[] | boolean;
   pointer?: boolean;
   axis?: unknown;
 }
 
 /** What presses a button: "Space or Z". */
-const waysOf = (b: ButtonJson): string => [...(b.keys ?? []).map(keyLabel), ...(b.gamepad ?? []).map((g) => `gamepad ${g}`)].join(', ');
+const waysOf = (b: ButtonJson): string =>
+  [...(b.keys ?? []).map(keyLabel), ...(Array.isArray(b.mouse) ? b.mouse : []).map((m) => `mouse ${m}`), ...(b.gamepad ?? []).map((g) => `gamepad ${g}`)].join(
+    ', ',
+  );
 
 function Toggle(p: { id: string; on: boolean; label: string; onChange(on: boolean): void }) {
   return (
@@ -35,8 +39,16 @@ export function ControlsInput({ id, value, onCommit }: { id: string; value: unkn
     const change = { [name]: { ...(own ? {} : all[name]), pointer: on ? true : null } };
     onCommit({ actions: { ...(own ? {} : all), ...change } as unknown as Json });
   };
+  const setMouse = (on: boolean): void => {
+    onCommit({ actions: { ...(own ? {} : all), look: { ...(own ? {} : all['look']), mouse: on ? true : null } } as unknown as Json });
+  };
   return (
     <div class="fields controls">
+      <Toggle id={`${id}-look`} on={all['look']?.mouse === true} label="The mouse looks around" onChange={setMouse} />
+      <p class="help">
+        For games in the third or first person. A click on the picture gives the mouse to the game, and Escape gives it back. On a phone, a finger that is drawn
+        over the right half does the same. Scripts read it as the axis “look”.
+      </p>
       <Toggle id={id} on={input.pointer === true} label="Played with the mouse and fingers" onChange={(on) => onCommit({ pointer: on ? true : null })} />
       <p class="help">
         Scripts can ask where the game is clicked or tapped, and what is there. Phones show no stick and buttons over the picture then, and also when a tap is

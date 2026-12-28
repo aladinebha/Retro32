@@ -32,10 +32,13 @@ export {
   buttonActions,
   DEFAULT_ACTIONS,
   describeKeys,
+  FULL_TURN,
   GAMEPAD_BUTTONS,
   type GamepadLike,
   InputMapper,
   keyLabel,
+  MOUSE_BUTTONS,
+  mouseName,
   POINTER,
   type PointerSample,
   type PointerUse,
@@ -43,12 +46,14 @@ export {
   quantize,
   resolveBindings,
   STICK_DEADZONE,
+  STICK_TURN,
   type StepInput,
   usesPointer,
 } from './input.ts';
 export { LETTERS_FONT, LETTERS_GRID, lettersAtlas } from './letters.ts';
 export { discMesh, faceNormal, gemMesh } from './meshes.ts';
 export { MODEL_LIMITS, type ModelFile, ModelFileError, readModelFile } from './model-file.ts';
+export { attachMouse, hasMouse, leaveMouse, takeMouse } from './mouse.ts';
 export { groupsOf, hasSounds, PageSound } from './page-sound.ts';
 export { drawPixels, PIXEL_ART_LIMITS, type PixelArt } from './pixel-art.ts';
 export { cleanPng, decodePng, decodingPng, isPng, PICTURE_LIMITS, PngError, pngSize, unpackPictures } from './png.ts';

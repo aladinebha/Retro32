@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { applyDeadzone, buttonActions, describeKeys, type GamepadLike, InputMapper, quantize, resolveBindings } from './input.ts';
+import { applyDeadzone, buttonActions, describeKeys, FULL_TURN, type GamepadLike, InputMapper, quantize, resolveBindings } from './input.ts';
 import type { InputSettings, ProjectFile } from './project.ts';
 
 const root = new URL('../../', import.meta.url);
@@ -193,4 +193,75 @@ test('clearLatched drops undelivered presses but keeps held keys', () => {
   m.keyDown('Space');
   m.clearLatched();
   assert.equal(m.sample().buttons, 0b001, 'the confirm tap is gone; jump is still held');
+});
+
+test('a game that looks around with the mouse turns as far as the mouse was moved, however it is spread over the steps', () => {
+  const m = new InputMapper(
+    { actions: { look: { mouse: true, axis: { left: ['KeyQ'], right: ['KeyE'] } }, hit: { mouse: ['Left', 'WheelUp'] } } },
+    { gamepads: () => [] },
+  );
+  assert.equal(m.bindings.mouse, true);
+  const turned = (steps: number): number => {
+    let sum = 0;
+    for (let i = 0; i < steps; i++) sum += (m.sample().look[0] / 127) * FULL_TURN;
+    return sum;
+  };
+  // 100 pixels are 11 degrees. One step can turn 12; a quicker hand is finished in the next steps.
+  m.turn(100, 0);
+  assert.ok(Math.abs(turned(1) - 11) < 0.05);
+  m.turn(200, 0);
+  assert.ok(Math.abs(turned(1) - 12) < 1e-9, 'no more than the axis can say');
+  assert.ok(Math.abs(turned(4) - 10) < 0.1, 'and the rest a step later');
+  // A hand that is so slow that each step rounds to nothing still gets there.
+  let slow = 0;
+  for (let i = 0; i < 300; i++) {
+    m.turn(0.3, 0);
+    slow += turned(1);
+  }
+  assert.ok(Math.abs(slow - 9.9) < 0.1, `${slow} degrees for 90 pixels`);
+  // Down on the table is down in the picture, and +y is up.
+  m.turn(0, 50);
+  assert.ok(m.sample().look[1] < 0);
+  m.upsideDown = true;
+  m.turn(0, 50);
+  assert.ok(m.sample().look[1] > 0);
+  m.releaseMouse();
+  m.turnSpeed = 2;
+  m.turn(50, 0);
+  assert.ok(Math.abs(turned(1) - 11) < 0.1, 'twice as fast');
+  // A key or a stick that is held is slower, or it could not be aimed with.
+  m.keyDown('KeyE');
+  assert.ok(Math.abs(turned(60) - 180) < 1, 'half a turn in a second');
+  m.keyUp('KeyE');
+  // What a flick leaves behind is over soon.
+  m.turn(100_000, 0);
+  assert.ok(turned(60) < 40);
+  assert.deepEqual(describeKeys(m.bindings), 'hit: mouse left/mouse wheelup | look: mouse');
+});
+
+test('the buttons of the mouse are pressed like keys, and are let go when the game loses the mouse', () => {
+  const m = new InputMapper({ actions: { hit: { mouse: ['Left'] }, throw: { mouse: ['Right', 'WheelDown'] } } }, { gamepads: () => [] });
+  assert.equal(m.bindings.look.mouse, false);
+  const presses: string[] = [];
+  m.onPress = (a) => presses.push(a);
+  m.setMouseButton(0, true);
+  assert.equal(m.sample().buttons, 1);
+  assert.equal(m.sample().buttons, 1, 'held');
+  m.setMouseButton(0, false);
+  m.setMouseButton(6, true);
+  m.setMouseButton(6, false);
+  assert.equal(m.sample().buttons, 0b10, 'a notch of the wheel reaches one step');
+  assert.equal(m.sample().buttons, 0);
+  m.setMouseButton(1, true);
+  assert.equal(m.sample().buttons, 0, 'a button that means nothing here');
+  m.setMouseButton(2, true);
+  m.sample();
+  m.releaseMouse();
+  assert.equal(m.sample().buttons, 0);
+  assert.deepEqual(presses, ['hit', 'throw', 'throw']);
+  m.turn(500, 500);
+  assert.deepEqual(m.sample().look, [0, 0], 'the mouse turns nothing in a game that did not ask for it');
+  const odd = resolveBindings({ actions: { hit: { mouse: ['Left', 'Third'] } } });
+  assert.deepEqual(odd.buttons[0]?.mouse, [0]);
+  assert.match(odd.warnings.join(), /hit: "Third" is not a button of a mouse \(Left, Middle, Right, Back, Forward, WheelUp, WheelDown\)/);
 });

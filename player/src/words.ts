@@ -62,6 +62,8 @@ export interface PageWords {
   time: { less: string; minute: [string, string]; hour: [string, string]; both: string; played: string };
   /** The list of keys: what stands on them, and what else does something. */
   keys: { Enter: string; Space: string; Shift: string; Escape: string; tap: string; pointer: string; or: string; readOn: string; play: string };
+  /** A game that looks around with the mouse: what presses a button, what the player can set, and how the mouse is given to the game. */
+  mouse: Record<'mouse' | 'Left' | 'Middle' | 'Right' | 'Back' | 'Forward' | 'WheelUp' | 'WheelDown' | 'turning' | 'upsideDown' | 'take', string>;
   /** The usual actions. Others are shown as the project calls them. */
   actions: Readonly<Record<string, string>>;
   by: string;
@@ -174,6 +176,19 @@ export const ENGLISH: PageWords = {
     or: 'or',
     readOn: 'Read on',
     play: 'Play',
+  },
+  mouse: {
+    mouse: 'Mouse',
+    Left: 'Left mouse button',
+    Middle: 'Mouse wheel pressed',
+    Right: 'Right mouse button',
+    Back: 'Back button of the mouse',
+    Forward: 'Forward button of the mouse',
+    WheelUp: 'Wheel up',
+    WheelDown: 'Wheel down',
+    turning: 'How fast the view turns',
+    upsideDown: 'Up and down the other way round',
+    take: 'Click the picture: then the mouse looks around',
   },
   actions: {
     move: 'Move',

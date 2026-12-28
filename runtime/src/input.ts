@@ -10,6 +10,12 @@
  * on any layout). Gamepads use the W3C "standard" mapping and are polled
  * once per displayed frame. A button pressed and released between two steps
  * still reaches the next step: presses are latched until `sample()`.
+ *
+ * A game that is played with the mouse to look around says `mouse: true` for
+ * `look` (see `mouse.ts`). A mouse has no end stop as a stick has: it says how
+ * far to turn, not how fast. So in such a game `look` is how far to turn in
+ * this step, as a part of `FULL_TURN` degrees, and a stick or a key that is
+ * held all the way gives `STICK_TURN` of it.
  */
 import type { AxisBinding, InputSettings, ProjectFile } from './project.ts';
 
@@ -52,6 +58,16 @@ export const GAMEPAD_BUTTONS: Readonly<Record<string, number>> = {
   DPadRight: 15,
   Home: 16,
 };
+/** The buttons of a mouse, as `MouseEvent.button` counts them, and its wheel, which is pressed for a moment at each notch. */
+export const MOUSE_BUTTONS: Readonly<Record<string, number>> = { Left: 0, Middle: 1, Right: 2, Back: 3, Forward: 4, WheelUp: 5, WheelDown: 6 };
+/** In a game that looks around with the mouse: how far `look` turns in one step when it is 1, in degrees. */
+export const FULL_TURN = 12;
+/** How much of that a stick or a key gives that is held all the way: 180 degrees in a second. */
+export const STICK_TURN = 0.25;
+/** Degrees for each pixel that the mouse has moved, before the player makes it faster or slower. */
+const MOUSE_DEGREES = 0.11;
+/** Turns that no step has had yet, at most: a flick of the hand is over a moment later, and does not go on for a second. */
+const MOST_TURNS = 3;
 /** Axis indices (x, y) of the standard mapping's sticks; their y axis points down. */
 const STICKS: Readonly<Record<string, readonly [number, number]>> = { LeftStick: [0, 1], RightStick: [2, 3] };
 
@@ -88,6 +104,8 @@ export interface ButtonBinding {
   pads: readonly number[];
   /** A press of the pointer anywhere on the picture is this button too. */
   pointer: boolean;
+  /** Buttons of a mouse that the game has taken (see `MOUSE_BUTTONS`). */
+  mouse: readonly number[];
 }
 
 export interface AxisBindings {
@@ -97,6 +115,8 @@ export interface AxisBindings {
   down: ReadonlySet<string>;
   sticks: readonly (readonly [number, number])[];
   dpad: boolean;
+  /** `look` only: the mouse turns the view, and a finger that is drawn over the free half of the picture. */
+  mouse: boolean;
 }
 
 export interface Bindings {
@@ -104,6 +124,8 @@ export interface Bindings {
   move: AxisBindings;
   look: AxisBindings;
   pointer: PointerUse;
+  /** Whether the game takes the mouse for itself while it is played: to look around, or for its buttons. */
+  mouse: boolean;
   /** Bindings that were ignored, with the reason. */
   warnings: readonly string[];
 }
@@ -159,7 +181,8 @@ function resolveAxis(name: string, def: AxisBinding | undefined, warnings: strin
     else if (g === 'DPad') dpad = true;
     else warnings.push(`${name}: gamepad "${g}" is not LeftStick, RightStick or DPad and was ignored`);
   }
-  return { left: new Set(dirs.left), right: new Set(dirs.right), up: new Set(dirs.up), down: new Set(dirs.down), sticks, dpad };
+  const mouse = name === 'look' && def?.mouse === true;
+  return { left: new Set(dirs.left), right: new Set(dirs.right), up: new Set(dirs.up), down: new Set(dirs.down), sticks, dpad, mouse };
 }
 
 export function resolveBindings(input?: InputSettings, pointer: PointerUse = usesPointer(input) && 'game'): Bindings {
@@ -174,12 +197,18 @@ export function resolveBindings(input?: InputSettings, pointer: PointerUse = use
       if (index === undefined) warnings.push(`${name}: gamepad "${g}" is not a standard gamepad button and was ignored`);
       else pads.push(index);
     }
+    const mouse: number[] = [];
+    for (const m of Array.isArray(def.mouse) ? def.mouse : []) {
+      const index = lookup(MOUSE_BUTTONS, m);
+      if (index === undefined) warnings.push(`${name}: "${m}" is not a button of a mouse (${Object.keys(MOUSE_BUTTONS).join(', ')}) and was ignored`);
+      else mouse.push(index);
+    }
     unknownKeys(name, def.keys ?? [], warnings);
-    buttons.push({ name, bit: buttons.length, keys: new Set(def.keys ?? []), pads, pointer: def.pointer === true });
+    buttons.push({ name, bit: buttons.length, keys: new Set(def.keys ?? []), pads, pointer: def.pointer === true, mouse });
   }
   if (buttons.length > 32) throw new Error(`${buttons.length} button actions; at most 32 fit the step input`);
   const [move, look] = [resolveAxis('move', actions['move'], warnings), resolveAxis('look', actions['look'], warnings)];
-  return { buttons, move, look, pointer, warnings };
+  return { buttons, move, look, pointer, mouse: look.mouse || buttons.some((b) => b.mouse.length > 0), warnings };
 }
 
 /** Clamps to [-1, 1] and scales to the core's integer axis range. */
@@ -247,6 +276,12 @@ export class InputMapper {
   private padDpad: [number, number] = [0, 0];
   private touchButtons = 0;
   private touchMove: [number, number] = [0, 0];
+  private mouseButtons = 0;
+  /** How far to turn that no step has had yet, in parts of `FULL_TURN`, +y up. */
+  private turned: [number, number] = [0, 0];
+  /** What the player has set: how fast the mouse or a finger turns the view (1 is as it was made), and whether up is down. */
+  turnSpeed = 1;
+  upsideDown = false;
   private pointer: PointerSample = [0, 0, POINTER.gone];
   /** Presses and releases that no step has seen yet, in order. */
   private pointerEdges: PointerSample[] = [];
@@ -301,8 +336,35 @@ export class InputMapper {
     this.latched = 0;
     this.touchButtons = 0;
     this.touchMove = [0, 0];
+    this.releaseMouse();
     this.pointer = [this.pointer[0], this.pointer[1], POINTER.gone];
     this.pointerEdges = [];
+  }
+
+  /** The mouse was moved by so many pixels (+y down), or a finger was drawn that far. */
+  turn(dx: number, dy: number, degrees = MOUSE_DEGREES): void {
+    if (!this.bindings.look.mouse || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    const much = (degrees * this.turnSpeed) / FULL_TURN;
+    const held = (v: number): number => Math.max(-MOST_TURNS, Math.min(MOST_TURNS, v));
+    this.turned = [held(this.turned[0] + dx * much), held(this.turned[1] + (this.upsideDown ? dy : -dy) * much)];
+  }
+
+  /** A button of the mouse, as `MOUSE_BUTTONS` counts them. A notch of the wheel is a press and its release. */
+  setMouseButton(button: number, down: boolean): void {
+    let bits = 0;
+    for (const b of this.bindings.buttons) if (b.mouse.includes(button)) bits |= 1 << b.bit;
+    if (down) {
+      const pressed = bits & ~this.mouseButtons;
+      this.latched |= pressed;
+      this.notify(pressed);
+    }
+    this.mouseButtons = down ? this.mouseButtons | bits : this.mouseButtons & ~bits;
+  }
+
+  /** Lets go of the mouse, when the game has lost it. */
+  releaseMouse(): void {
+    this.mouseButtons = 0;
+    this.turned = [0, 0];
   }
 
   setTouchButton(bit: number, down: boolean): void {
@@ -373,13 +435,14 @@ export class InputMapper {
 
   /** The input for one fixed step. Clears latched presses; presses and releases of the pointer go out one for each step. */
   sample(): StepInput {
-    let held = this.padButtons | this.touchButtons;
+    let held = this.padButtons | this.touchButtons | this.mouseButtons;
     // The core presses the buttons that are bound to the pointer.
     const pointer = this.pointerEdges.shift() ?? this.pointer;
     for (const k of this.held) held |= this.keyBits.get(k) ?? 0;
     const buttons = (held | this.latched) >>> 0;
     this.latched = 0;
-    const [move, look] = [this.axis(this.bindings.move, this.padMove, this.touchMove), this.axis(this.bindings.look, this.padLook, [0, 0])];
+    const move = this.axis(this.bindings.move, this.padMove, this.touchMove).map(quantize) as [number, number];
+    const look = this.looked();
     return this.bindings.pointer ? { buttons, move, look, pointer } : { buttons, move, look };
   }
 
@@ -391,7 +454,20 @@ export class InputMapper {
       x += this.padDpad[0];
       y += this.padDpad[1];
     }
-    return [quantize(x), quantize(y)];
+    return [x, y];
+  }
+
+  /** What is left over after the rounding goes to the next step, so slow hands turn the view as far as they should. */
+  private looked(): [number, number] {
+    const pushed = this.axis(this.bindings.look, this.padLook, [0, 0]);
+    if (!this.bindings.look.mouse) return [quantize(pushed[0]), quantize(pushed[1])];
+    const both = [0, 1].map((i) => {
+      const wanted = Math.max(-1, Math.min(1, pushed[i] as number)) * STICK_TURN + (this.turned[i] as number);
+      const given = quantize(wanted);
+      this.turned[i] = wanted - given / AXIS_MAX;
+      return given;
+    });
+    return both as [number, number];
   }
 
   private notify(bits: number): void {
@@ -399,6 +475,9 @@ export class InputMapper {
     for (const b of this.bindings.buttons) if (bits & (1 << b.bit)) this.onPress(b.name);
   }
 }
+
+/** The name of a button of the mouse in `MOUSE_BUTTONS`. */
+export const mouseName = (button: number): string => Object.keys(MOUSE_BUTTONS).find((name) => MOUSE_BUTTONS[name] === button) ?? '';
 
 const ARROWS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
 /** A key as a person calls it: "KeyZ" is Z, "ArrowLeft" is an arrow. */
@@ -412,8 +491,10 @@ export function describeKeys(b: Bindings): string {
   for (const btn of b.buttons) {
     const ways = [...btn.keys].map(keyLabel);
     if (btn.pointer) ways.push('tap');
+    ways.push(...btn.mouse.map((m) => `mouse ${mouseName(m).toLowerCase()}`));
     if (ways.length > 0) parts.push(`${btn.name}: ${ways.join('/')}`);
   }
+  if (b.look.mouse) parts.push('look: mouse');
   if (b.pointer === 'dialogue') parts.push('tap: go on in a dialogue');
   else if (b.pointer && !b.buttons.some((btn) => btn.pointer)) parts.push('mouse or touch');
   return parts.join(' | ');
