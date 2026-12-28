@@ -21,6 +21,8 @@ export interface PortFrame {
   record?: string | undefined;
   /** The game is over, and the player wants the one that follows. */
   finished?: boolean | undefined;
+  /** How fast the next steps should come: 0.2 is a fifth of the speed. Left out, as fast as the game is made. */
+  pace?: number | undefined;
   /** CPU time of the steps (including the scripts) and of building the packet, in ms. */
   stepMs: number;
   packetMs: number;

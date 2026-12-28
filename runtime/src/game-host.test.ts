@@ -211,3 +211,42 @@ test('what is to be kept is passed on, also when the picture of that frame canno
   await assert.rejects(host.frame(1000), /frame rejected: no graphics/);
   assert.deepEqual(kept, ['kept']);
 });
+
+test('a game that asks for slow motion gets its steps more slowly, with pictures between them, until it says otherwise', async () => {
+  let pace: number | undefined;
+  const alphas: (number | undefined)[] = [];
+  let run = 0;
+  const port: SimulationPort = {
+    stepHz: 50,
+    maxStepsPerFrame: 5,
+    advance(inputs, alpha) {
+      run += inputs.length;
+      alphas.push(alpha);
+      return Promise.resolve({ tick: run, packet: new Uint8Array(8), pace, stepMs: 0, packetMs: 0 });
+    },
+  };
+  const host = new GameHost(port, fakeRenderer(ok), new InputMapper(undefined, { gamepads: () => [] }));
+  let now = 1000;
+  const frames = async (n: number): Promise<number> => {
+    const before = run;
+    for (let i = 0; i < n; i++) {
+      now += 20;
+      await host.frame(now);
+    }
+    return run - before;
+  };
+  await frames(1);
+  assert.equal(await frames(10), 10);
+  pace = 0.25;
+  await frames(1);
+  alphas.length = 0;
+  assert.equal(await frames(8), 2);
+  assert.deepEqual(alphas.slice(0, 4), [0.25, 0.5, 0.75, 0], 'four pictures for each step');
+  // The speed that somebody has set in the page still counts.
+  host.clock.timeScale = 2;
+  assert.equal(await frames(8), 4);
+  host.clock.timeScale = 1;
+  pace = undefined;
+  await frames(1);
+  assert.equal(await frames(10), 10);
+});

@@ -21,7 +21,7 @@ import { sameHeard, splitSounds } from '@retro32/runtime/sound-list';
 import type * as R32 from 'retro32';
 import { type Diagnostic, ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
 import type { EventRecord } from './inspect.ts';
-import { LIMITS, type Limits } from './limits.ts';
+import { LIMITS, type Limits, PACE } from './limits.ts';
 import { parseStack, type SourceMap } from './sourcemap.ts';
 
 /** The part of the core a script host needs. `GameCore` provides it. */
@@ -308,6 +308,8 @@ export class ScriptHost {
   private heardIsNews = false;
   /** A script has asked for the game that follows, and the page does not know it yet. */
   finished = false;
+  /** How fast the game goes at the moment, and for how many more steps (`world.pace`). Only the page's clock needs it, so it is no part of the state. */
+  private paced = { rate: 1, steps: 0 };
 
   constructor(core: CoreBridge, opts: HostOptions) {
     this.core = core;
@@ -1053,6 +1055,13 @@ export class ScriptHost {
       shake(strength, seconds = 0.4) {
         host.call({ op: 'shake', strength, seconds });
       },
+      pace(rate, seconds = 0.4) {
+        host.count();
+        if (!(rate >= PACE.slowest && rate <= PACE.fastest))
+          throw new ScriptApiError(`world.pace needs a rate from ${PACE.slowest} to ${PACE.fastest}, not ${rate}`);
+        if (!(seconds >= 0 && seconds <= PACE.longest)) throw new ScriptApiError(`world.pace needs 0 to ${PACE.longest} seconds, not ${seconds}`);
+        host.paced = { rate, steps: rate === 1 ? 0 : Math.max(1, Math.round((seconds * rate) / host.dt)) };
+      },
       reloadScene() {
         host.call({ op: 'scene', reload: true });
       },
@@ -1321,6 +1330,7 @@ export class ScriptHost {
   /** Runs one fixed step with scripts. Returns true when the step loaded a scene. */
   step(input: StepInput): boolean {
     this.beginStep();
+    if (this.paced.steps > 0) this.paced.steps--;
     this.core.stepBegin(input);
     this.inStep = true;
     const waits = this.dispatchEvents();
@@ -1329,8 +1339,16 @@ export class ScriptHost {
     const changed = this.core.stepEnd();
     // What began in this step has its tick, like the other events of it.
     this.noteSounds(this.core.tick - 1);
-    if (changed) this.start();
+    if (changed) {
+      this.paced.steps = 0;
+      this.start();
+    }
     return changed;
+  }
+
+  /** How fast the next step should come: 1 is as fast as the game is made. */
+  get pace(): number {
+    return this.paced.steps > 0 ? this.paced.rate : 1;
   }
 
   /** Keeps what is heard now for the page, and what began for whoever asks what happened. */

@@ -431,6 +431,12 @@ declare module 'retro32' {
      * hit), metres in 3D (0.1 is one); `seconds` how long it takes (0.4 when left out, at most 60). A new shake takes the place of the last one.
      */
     shake(strength: number, seconds?: number): void;
+    /**
+     * Lets the whole game go slower (or faster) for a moment, and then as before: `world.pace(0.2, 0.5)` is a fifth of its speed for half a second on the
+     * player's clock. `rate` is from 0.02 to 4. Nothing changes inside the game: the steps are the same and only come more slowly, with pictures between
+     * them, so a test or a record of it stays the same. A new pace takes the place of the last one; `world.pace(1)` ends it. Sounds keep their speed.
+     */
+    pace(rate: number, seconds?: number): void;
   }
 
   /**

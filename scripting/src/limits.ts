@@ -60,3 +60,6 @@ export const LIMITS = {
 } as const;
 
 export type Limits = { -readonly [K in keyof typeof LIMITS]: number };
+
+/** `world.pace`: how slow and how fast a script may let the game go, and for how long at most (seconds on the player's clock). */
+export const PACE = { slowest: 0.02, fastest: 4, longest: 10 } as const;

@@ -160,6 +160,7 @@ async function handle(data: unknown): Promise<void> {
             heard: r.heard,
             record: r.record,
             finished: r.finished || undefined,
+            pace: r.pace === 1 ? undefined : r.pace,
             logs: r.logs,
             droppedLogs: r.droppedLogs,
           },

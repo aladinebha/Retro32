@@ -52,6 +52,8 @@ export interface FrameResult {
   record: string | undefined;
   /** The game is over, and the player wants the one that follows. */
   finished: boolean;
+  /** How fast the next steps should come (`world.pace`); 1 is as fast as the game is made. */
+  pace: number;
   logs: LogEntry[];
   droppedLogs: number;
 }
@@ -230,6 +232,7 @@ export class Simulation {
       heard: this.host.takeHeard(),
       record,
       finished: this.host.takeFinished(),
+      pace: this.host.pace,
       logs,
       droppedLogs,
     };

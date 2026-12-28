@@ -1040,3 +1040,24 @@ test('a script changes the sky, the fog and the light, and what it sets is what 
     assert.match(failureOf(await start({ t: text }, { in3d: {}, entities: [scripted(1, 'T', 't')] }))?.message ?? 'no failure', message);
   }
 });
+
+test('slow motion lasts as long as it was asked for on the clock of the player, ends with the scene, and is no part of the state', async () => {
+  const slow = (step: string) => `
+    import { Behavior, time, world } from 'retro32';
+    export default class Slow extends Behavior { onUpdate() { if (time.tick === 2) { ${step} } } }
+  `;
+  const paces = async (step: string, frames = 12): Promise<{ paces: number[]; hash: unknown }> => {
+    const game = await start({ slow: slow(step) }, { entities: [scripted(1, 'A', 'slow')] });
+    const paces = Array.from({ length: frames }, () => game.sim.frame([IDLE], undefined).pace);
+    return { paces, hash: game.sim.hash() };
+  };
+  // Half a second at a tenth of the speed is 3 of 60 steps.
+  const asked = await paces('world.pace(0.1, 0.5);');
+  assert.deepEqual(asked.paces, [1, 1, 0.1, 0.1, 0.1, 1, 1, 1, 1, 1, 1, 1]);
+  assert.equal(asked.hash, (await paces('')).hash);
+  assert.deepEqual((await paces('world.pace(0.02, 0.01);', 5)).paces, [1, 1, 0.02, 1, 1], 'one step at least');
+  assert.deepEqual((await paces('world.pace(0.1, 9); world.pace(1);', 5)).paces, [1, 1, 1, 1, 1]);
+  assert.deepEqual((await paces('world.pace(0.1, 9); world.reloadScene();', 5)).paces, [1, 1, 1, 1, 1]);
+  const game = await start({ slow: slow('world.pace(0);') }, { entities: [scripted(1, 'A', 'slow')] });
+  assert.match(failureOf(game, 4)?.message ?? '', /world\.pace needs a rate from 0\.02 to 4, not 0/);
+});

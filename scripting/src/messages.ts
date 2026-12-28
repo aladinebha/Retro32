@@ -18,7 +18,7 @@
 import { MAX_HEARD_NUMBERS } from '@retro32/runtime/sound-list';
 import type { Diagnostic } from './errors.ts';
 import { COMPONENT_NAMES } from './inspect.ts';
-import { LIMITS } from './limits.ts';
+import { LIMITS, PACE } from './limits.ts';
 
 export class ProtocolError extends Error {
   override name = 'ProtocolError';
@@ -283,6 +283,8 @@ export const fromWorker = union({
     record: optional(recordText),
     /** The game is over, and the player wants the one that follows. */
     finished: optional(bool),
+    /** How fast the next steps should come, when that is not as fast as the game is made. */
+    pace: optional(float(PACE.slowest, PACE.fastest)),
     logs: list(logEntry, LIMITS.logLinesPerFrame),
     droppedLogs: int(0, 0x7fff_ffff),
   }),

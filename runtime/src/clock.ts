@@ -28,6 +28,8 @@ export class FixedStepClock {
   readonly maxStepsPerFrame: number;
   paused = false;
   timeScale = 1;
+  /** Slow motion that the game itself has asked for; it comes on top of `timeScale`. */
+  pace = 1;
   /** Simulated time thrown away because a frame needed more than the cap. */
   droppedMs = 0;
   private accumulator = 0;
@@ -51,7 +53,7 @@ export class FixedStepClock {
       this.pendingSingle = 0;
       return { steps, alpha: 1 };
     }
-    const elapsed = Math.max(0, nowMs - prev) * Math.max(0, this.timeScale);
+    const elapsed = Math.max(0, nowMs - prev) * Math.max(0, this.timeScale * this.pace);
     this.accumulator += elapsed;
     // The epsilon keeps rounding error from losing a step when a frame lasts exactly n steps.
     let steps = Math.floor((this.accumulator + EPSILON_MS) / this.stepMs);

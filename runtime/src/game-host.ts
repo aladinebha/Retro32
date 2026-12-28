@@ -165,6 +165,7 @@ export class GameHost {
       this.screen.enter?.(done.scene);
       this.opts.sound?.enter?.(done.scene);
     }
+    this.clock.pace = done.pace ?? 1;
     if (done.heard) this.opts.sound?.hear(done.heard);
     // Before the picture: what was saved stays saved when it cannot be drawn.
     if (done.record !== undefined) this.opts.onRecord?.(done.record);
