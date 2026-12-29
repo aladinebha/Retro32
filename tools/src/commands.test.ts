@@ -312,6 +312,9 @@ test('prefabs, scenes and the entry scene', async (t) => {
     assert.equal((await r.fail('project.update', { publish: { next } })).code, 'INVALID_PARAMS', next);
   await r.call('project.update', { publish: { next: null } });
   assert.equal('next' in (r.doc.project.publish as object), false);
+  await r.call('project.update', { publish: { picture: 'low' } });
+  assert.equal((r.doc.project.publish as { picture: string }).picture, 'low');
+  assert.equal((await r.fail('project.update', { publish: { picture: 'fitting' } })).code, 'INVALID_PARAMS');
 
   // deleting a scene is something a person has to approve
   const e = await r.fail('scene.delete', { id: 'main' });

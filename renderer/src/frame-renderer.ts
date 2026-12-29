@@ -129,7 +129,7 @@ export interface Quality {
   shadows: boolean;
   glow: boolean;
   antialias: boolean;
-  /** Lines of the picture that a wet ground shows, at most. */
+  /** Lines of the picture that a wet ground shows, at most. 0: it shows none and is only darker, and the scene is not drawn a second time for it. */
   mirrorLines: number;
   /** How often the sun is looked for between here and there, for its rays between shadows where a scene has light in its air; 0 leaves them out. */
   rays: number;
@@ -141,14 +141,19 @@ export interface Quality {
   finer: number;
   /** Lamps that shine at once, at most. */
   lamps: number;
+  /** Fine things are drawn only from so many times as far as the game says, 0.1 to 1. The core does this, not the renderer: the host has to tell it. */
+  near: number;
 }
 
-/** `light` is for phones, `full` for most computers, and `top` for one with a graphics card of its own. */
+/** `low` is for a computer whose graphics are a part of its processor, `light` for phones, `full` for most computers, and `top` for one with a graphics card of its own. */
 export const QUALITY = {
-  light: { maxLines: 1080, shadows: true, glow: true, antialias: true, mirrorLines: 360, rays: 0, contact: false, lampRays: 0, finer: 1, lamps: 8 },
-  full: { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: 8, contact: true, lampRays: 10, finer: 1, lamps: 16 },
-  top: { maxLines: 2160, shadows: true, glow: true, antialias: true, mirrorLines: 1080, rays: 16, contact: true, lampRays: 18, finer: 2, lamps: 16 },
+  low: { maxLines: 600, shadows: true, glow: true, antialias: false, mirrorLines: 0, rays: 0, contact: false, lampRays: 0, finer: 1, lamps: 6, near: 0.4 },
+  light: { maxLines: 1080, shadows: true, glow: true, antialias: true, mirrorLines: 360, rays: 0, contact: false, lampRays: 0, finer: 1, lamps: 8, near: 1 },
+  full: { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: 8, contact: true, lampRays: 10, finer: 1, lamps: 16, near: 1 },
+  top: { maxLines: 2160, shadows: true, glow: true, antialias: true, mirrorLines: 1080, rays: 16, contact: true, lampRays: 18, finer: 2, lamps: 16, near: 1 },
 } as const satisfies Record<string, Quality>;
+/** Lines of what is seen through a window to another place where a wet ground shows nothing: the window has to show something. */
+const FEWEST_MIRRORED = 180;
 /** The largest picture that the sun takes, in pixels on a side. */
 const LARGEST_SHADOW = 4096;
 
@@ -430,6 +435,7 @@ export class Renderer {
     const res = this.resources;
     const smooth = (pass.flags & PassFlags.Smooth) !== 0;
     const lights = Array.from({ length: Math.min(h.lightCount, this.quality.lamps) }, (_, i) => readLight3D(pkt, pass, i));
+    if (this.quality.mirrorLines === 0) h.wet.strength = 0;
     h.shadowSize = this.quality.shadows ? Math.max(h.shadowSize, Math.min(h.shadowSize * this.quality.finer, LARGEST_SHADOW)) : 0;
     packFrameUniforms(h, this.frameUniforms, size.width, size.height, lights, this.quality.rays);
     const sunny = castsShadows(h);
@@ -533,7 +539,7 @@ export class Renderer {
 
   /** The pictures that a wet ground shows: half as fine as the one that they are in, and not smaller than one of an old console. */
   private mirrored(height: number, size: Size, beyond: boolean): Mirrored {
-    const lines = Math.min(size.height, Math.max(size.height / 2, 270), this.quality.mirrorLines);
+    const lines = Math.min(size.height, Math.max(size.height / 2, 270), this.quality.mirrorLines || FEWEST_MIRRORED);
     const own = { width: Math.max(1, Math.round((size.width * lines) / size.height)), height: Math.max(1, Math.round(lines)) };
     const [here, there] = this.mirrorUniforms;
     packMirrored(this.frameUniforms, here, height, own, false);

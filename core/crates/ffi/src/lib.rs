@@ -411,6 +411,18 @@ pub extern "C" fn r32_game_packet(alpha: f32) -> u32 {
     with_game(0, |g| keep_packet(g, |e| place(e.build_packet(alpha))))
 }
 
+/// Fine things are drawn only from `near` (0.1 to 1) times as far as the game
+/// says, for a device that is too slow for them. It changes the packets, and
+/// nothing in the game.
+#[unsafe(no_mangle)]
+pub extern "C" fn r32_game_set_near(near: f32) {
+    with_game((), |g| {
+        if let Some(e) = g.engine.as_mut() {
+            e.set_near(near);
+        }
+    });
+}
+
 /// Builds the frame packet for the current step with the tiles that a view of
 /// `width` by `height` pixels shows, whose middle is at (`x`, `y`) in the
 /// world: for a host that puts its own camera into the packet, as the editor

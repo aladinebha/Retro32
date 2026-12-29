@@ -13,8 +13,10 @@ export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** `refused`: the browser keeps nothing for this page. `full`: there was no room for the last thing. */
 export type KeepTrouble = 'refused' | 'full';
 
-export const PICTURES = ['light', 'full', 'top'] as const;
+export const PICTURES = ['low', 'light', 'full', 'top'] as const;
 export type Picture = (typeof PICTURES)[number];
+/** `fitting`: the best that runs well here. */
+export type PictureWish = Picture | 'fitting';
 /** Which graphics card, on a computer that has two: the strong one, or the one that saves the battery. */
 export const CARDS = ['strong', 'saving'] as const;
 export type Card = (typeof CARDS)[number];
@@ -25,8 +27,8 @@ export interface Wishes {
   volume?: number;
   /** Groups of sounds that are to be less loud, 0 to 1. */
   levels?: Record<string, number>;
-  /** How much is drawn for the eye alone; without it, it is what the computer draws in time. */
-  picture?: Picture | undefined;
+  /** How much is drawn for the eye alone; without it, it is what the game begins with. */
+  picture?: PictureWish | undefined;
   /** Even the least picture was no more than enough for the graphics card that drew it. */
   slow?: boolean;
   /** Without it the browser chooses. */
@@ -146,7 +148,7 @@ export class Keep {
     >;
     const wishes: Wishes = {};
     if (isPart(volume)) wishes.volume = volume;
-    const known = PICTURES.find((p) => p === picture);
+    const known = (['fitting', ...PICTURES] as const).find((p) => p === picture);
     if (known) wishes.picture = known;
     if (slow === true) wishes.slow = true;
     const which = CARDS.find((c) => c === card);

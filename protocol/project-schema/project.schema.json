@@ -156,6 +156,10 @@
           "description": "The published game that follows this one: its folder on the same website, seen from the folder of this one, such as `../chapter-2/`. The page goes on with it when a script calls `world.nextGame()`.",
           "type": "string",
           "pattern": "^\\.\\./[a-z0-9][a-z0-9_-]{0,63}/$"
+        },
+        "picture": {
+          "description": "How much is drawn at most until the player chooses something else under Picture: `low` for a game that is much for the graphics of a small computer. The title page says then that the picture can be better. Without it, a player gets the best picture that runs well on their device.",
+          "enum": ["low", "light", "full", "top"]
         }
       }
     }

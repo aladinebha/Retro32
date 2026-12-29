@@ -42,13 +42,13 @@ type Word =
       | 'done'
       | 'menu'
     )
-  | ('saved' | 'everything' | 'again' | 'details' | 'copy' | 'copied' | 'away');
+  | ('saved' | 'everything' | 'again' | 'details' | 'copy' | 'copied' | 'away' | 'better');
 
 export interface PageWords {
   words: Record<Word, string>;
   loudness: Record<(typeof LOUDNESS)[number]['name'], string>;
   /** How much is drawn for the eye alone; `fitting` is what this computer draws in time. */
-  picture: Record<'fitting' | 'light' | 'full' | 'top', string>;
+  picture: Record<'fitting' | 'low' | 'light' | 'full' | 'top', string>;
   /** The graphics card: which one draws, what to do on Windows, and the choice elsewhere. `slow`: it was too slow for the game. */
   card: Record<'now' | 'none' | 'windows' | 'which' | 'strong' | 'saving' | 'next' | 'slow', string>;
   /** What is asked before something is lost. */
@@ -96,8 +96,15 @@ export const ENGLISH: PageWords = {
     copy: 'Copy',
     copied: 'Copied',
     away: 'The browser has lost the picture and is getting it back…',
+    better: 'The picture is set low, so that the game runs on most computers. With a good graphics card it can look much better: choose it under Picture.',
   },
-  picture: { fitting: 'As good as it runs well here', light: 'Light, for phones', full: 'Normal', top: 'Top, for a strong graphics card' },
+  picture: {
+    fitting: 'As good as it runs well here',
+    low: 'Low, runs on most computers',
+    light: 'Light, for phones',
+    full: 'Normal',
+    top: 'Top, for a strong graphics card',
+  },
   card: {
     now: 'Drawn by: {name}',
     none: 'This browser draws without a graphics card, and that is slow. Its settings may have hardware acceleration switched off.',

@@ -9,7 +9,7 @@
  */
 
 import { withTexts } from '@retro32/protocol/texts';
-import { askCardName, type CardWish, isSoftware, mayAsk, QUALITY, Renderer } from '@retro32/renderer';
+import { askCardName, type CardWish, isSoftware, mayAsk, QUALITY, type Quality, Renderer } from '@retro32/renderer';
 import {
   attachFingers,
   browserGamepads,
@@ -39,7 +39,7 @@ import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { button, byId, h, icon } from './dom.ts';
 import { FilesBeside, FilesInside, FileTrouble, type GameFiles } from './files.ts';
 import { FILES, type GameInfo, type SmallPicture, scriptFile } from './info.ts';
-import { CARDS, type Card, Keep, PICTURES, type Picture } from './keep.ts';
+import { CARDS, type Card, Keep, PICTURES, type Picture, type PictureWish } from './keep.ts';
 import { actionName, keyLines } from './keys.ts';
 import { chooseLanguage, type GameLanguage, type LanguageFile, ownName } from './language.ts';
 import { smallPath, unpackInBrowser } from './small-pictures.ts';
@@ -211,11 +211,32 @@ const cardWish = keep.wishes.card && mayAsk(navigator.userAgent) ? CARD_WISHES[k
 let cardNow: { name: string | undefined } | undefined;
 
 /** As long as the player has not said what to draw, it is what this computer draws in time. A phone begins with less, so that it stays cool. */
-const ease = new Ease(QUALITY[isTouch() ? 'light' : 'full']);
+const fitting = new Ease(QUALITY[isTouch() ? 'light' : 'full']);
+/** A game that is much for a small computer begins with less, and still climbs down from there when that is too much. */
+const begins = new Map<Picture, Ease>();
+function atFirst(): Ease {
+  const { picture } = info;
+  if (!picture) return fitting;
+  const ease = begins.get(picture) ?? new Ease(QUALITY[picture]);
+  begins.set(picture, ease);
+  return ease;
+}
+/** What draws in time, as long as the player has not said that it has to be a certain picture. */
+const easeNow = (): Ease | undefined => {
+  const { picture } = keep.wishes;
+  if (picture === 'fitting') return fitting;
+  return picture ? undefined : atFirst();
+};
+
+/** The page and the core both have to know how much is drawn. */
+function draws(quality: Quality): void {
+  screen.quality = quality;
+  if (run) run.port.near = quality.near;
+}
 
 function applyWishes(): void {
   const { picture } = keep.wishes;
-  screen.quality = picture ? QUALITY[picture] : ease.quality;
+  draws(picture && picture !== 'fitting' ? QUALITY[picture] : (easeNow() ?? fitting).quality);
   sound.volume = loudnessOf(keep.wishes.volume ?? 1);
   const levels = keep.wishes.levels ?? {};
   sound.levels = Object.fromEntries(LOUDNESS.flatMap(({ name, groups }) => groups.map((g) => [g, loudnessOf(levels[name] ?? 1)])));
@@ -242,20 +263,22 @@ function slider(name: string, value: number, onChange: (value: number) => void):
 }
 
 function showPicture(back: () => void): void {
-  const one = (picture: Picture | undefined): HTMLElement =>
-    button(lang.picture[picture ?? 'fitting'], picture === keep.wishes.picture ? 'first' : 'second', () => {
+  const now = keep.wishes.picture ?? info.picture ?? 'fitting';
+  const one = (picture: PictureWish): HTMLElement =>
+    button(lang.picture[picture], picture === now ? 'first' : 'second', () => {
       keep.setWishes({ picture });
       applyWishes();
       back();
     });
-  showOver([h('h2', '', lang.words.picture), h('div', 'column', ...[undefined, ...PICTURES].map(one)), ...aboutCard()], back);
+  showOver([h('h2', '', lang.words.picture), h('div', 'column', ...(['fitting', ...PICTURES] as const).map(one)), ...aboutCard()], back);
 }
 
 /** Looks whether the last picture came in time. */
 function fitPicture({ stepMs, packetMs, stats }: FrameInfo): void {
-  if (keep.wishes.picture || !stats) return;
+  const ease = easeNow();
+  if (!ease || !stats) return;
   const next = ease.seen(performance.now(), stepMs + packetMs + stats.cpuMs, screen.picture?.height ?? 0);
-  if (next) screen.quality = next;
+  if (next) draws(next);
   if (ease.weak !== (keep.wishes.slow === true)) keep.setWishes({ slow: ease.weak });
 }
 
@@ -393,8 +416,14 @@ function tools(back: () => void, ...more: (HTMLElement | false)[]): HTMLElement 
 
 function showTitle(): void {
   const { saved = null, problem = null } = run?.port.info?.record ?? {};
-  const slow = keep.wishes.slow && !keep.wishes.picture && !isTouch() && lang.card.slow;
-  const news = [problem && lang.record[problem.id], keep.trouble && lang.keep[keep.trouble], slow].filter((t) => typeof t === 'string');
+  const slow = keep.wishes.slow && easeNow() && !isTouch() && lang.card.slow;
+  const better =
+    !slow &&
+    !keep.wishes.picture &&
+    (info.picture === 'low' || (info.picture === 'light' && !isTouch())) &&
+    parts.text.includes('"Camera3D"') &&
+    lang.words.better;
+  const news = [problem && lang.record[problem.id], keep.trouble && lang.keep[keep.trouble], slow, better].filter((t) => typeof t === 'string');
   const anew = (): void => ask(lang.ask.newGame, () => void play(false));
   const place = saved && (parts.project.scenes?.find((s) => s.id === saved.scene) as { name?: string } | undefined)?.name;
   const hz = run?.port.stepHz ?? 60;
@@ -496,6 +525,7 @@ async function prepare(): Promise<void> {
   });
   made = { port, host, mapper, begun: false, over: false };
   run = made;
+  port.near = screen.quality.near;
   applyWishes();
 }
 

@@ -58,6 +58,7 @@ function ladder(most: Quality, lines: number): Rung[] {
     lampRays: 0,
     finer: 1,
     lamps: Math.min(most.lamps, 8),
+    near: Math.min(most.near, 0.6),
   };
   const rungs: Rung[] = [];
   for (const [share, without] of LADDER) {

@@ -159,3 +159,14 @@ test('a game that is written in French has a French page, with nothing to choose
     ['texts/fr.json'],
   );
 });
+
+test('the page is told with which picture the game begins', async () => {
+  const of = async (picture?: 'low'): Promise<(string | undefined)[]> => {
+    const g = game();
+    const parts = { ...g, about: { ...g.about, ...(picture ? { picture } : {}) } };
+    const pages = [new TextDecoder().decode((await packForWebsite(parts, page)).get('index.html')), await packAsOneFile(parts, page)];
+    return pages.map((text) => (JSON.parse(/id="game"[^>]*>([^<]*)</.exec(text)?.[1] ?? '') as GameInfo).picture);
+  };
+  assert.deepEqual(await of('low'), ['low', 'low']);
+  assert.deepEqual(await of(), [undefined, undefined]);
+});

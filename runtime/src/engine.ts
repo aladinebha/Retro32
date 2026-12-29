@@ -32,6 +32,7 @@ interface GameExports {
   r32_game_step(...input: InputNumbers): number;
   r32_game_packet(alpha: number): number;
   r32_game_packet_for(x: number, y: number, zoom: number, width: number, height: number, snap: number): number;
+  r32_game_set_near(near: number): void;
   r32_game_left_out(): number;
   r32_game_packet_ptr(): number;
   r32_game_hash(): bigint;
@@ -73,6 +74,7 @@ const REQUIRED: readonly (keyof GameExports)[] = [
   'r32_game_step',
   'r32_game_packet',
   'r32_game_packet_for',
+  'r32_game_set_near',
   'r32_game_left_out',
   'r32_game_packet_ptr',
   'r32_game_hash',
@@ -323,6 +325,11 @@ export class GameCore {
    */
   packet(alpha: number): Uint8Array {
     return this.copyPacket(this.x.r32_game_packet(alpha));
+  }
+
+  /** Fine things are drawn only from `near` (0.1 to 1) times as far as the game says, in all packets from now on. It changes nothing in the game. */
+  setNear(near: number): void {
+    this.x.r32_game_set_near(near);
   }
 
   /**

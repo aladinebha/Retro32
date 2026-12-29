@@ -56,6 +56,24 @@ and call `world.nextGame()` in the script that ends the game. Then:
 Publish all of them with the same version of the engine. If one was made with another, the page of that one is opened instead, and the player presses Play there. Variables are not carried
 over from one game to the next. The Publish window of the editor does not show `next` yet; it leaves it as it is.
 
+## How good the picture is at first
+
+A player gets the best picture that runs well on their device: the page watches how long the pictures take, and draws less when that is too long. A game that is much for most computers can begin with less instead:
+
+```json
+"publish": { "key": "…", "picture": "low" }
+```
+
+| Picture | Lines at most | What it has |
+|---|---|---|
+| `low` | 600 | For a computer whose graphics are a part of its processor. Shadows of the sun and glow; edges are not smoothed, a wet ground shows no reflection, at most 6 lamps shine at once, and things with a `range` change to the simple version at 0.4 times the distance (from 100 m on less, from 200 m on not at all) |
+| `light` | 1,080 | What a phone gets: reflections in 360 lines, 8 lamps |
+| `full` | 1,440 | Rays of light in the air, shade where things touch, shadows of lamps, 16 lamps |
+| `top` | 2,160 | The same, finer: for a strong graphics card |
+
+The title page then says that the picture is set low and can be better, until the player has chosen one under Picture. From `low` the page still goes down to fewer lines when that is too much, and never up by itself; "As good as it runs well
+here" is one of the choices. The Publish window of the editor does not show `picture` yet; it leaves it as it is.
+
 ## Good to know
 
 - Unpack the ZIP on a website. Opened from a folder on a computer, browsers do not let a page read its files; take the single file for that.

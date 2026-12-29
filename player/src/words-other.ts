@@ -29,9 +29,12 @@ const FRENCH: PageWords = {
     copy: 'Copier',
     copied: 'Copié',
     away: 'Le navigateur a perdu l’image et la récupère…',
+    better:
+      'L’image est réglée au plus bas, pour que le jeu tourne sur la plupart des ordinateurs. Avec une bonne carte graphique, elle peut être bien plus belle : choisissez-la sous Image.',
   },
   picture: {
     fitting: 'Aussi belle que possible ici',
+    low: 'Basse, pour la plupart des ordinateurs',
     light: 'Légère, pour les téléphones',
     full: 'Normale',
     top: 'Maximale, pour une carte graphique puissante',
@@ -170,8 +173,16 @@ const GERMAN: PageWords = {
     copy: 'Kopieren',
     copied: 'Kopiert',
     away: 'Der Browser hat das Bild verloren und holt es zurück …',
+    better:
+      'Das Bild ist einfach eingestellt, damit das Spiel auf den meisten Computern läuft. Mit einer guten Grafikkarte kann es viel schöner sein: Wähle es unter Bild.',
   },
-  picture: { fitting: 'So gut, wie es hier flüssig läuft', light: 'Leicht, für Handys', full: 'Normal', top: 'Beste, für eine starke Grafikkarte' },
+  picture: {
+    fitting: 'So gut, wie es hier flüssig läuft',
+    low: 'Einfach, für die meisten Computer',
+    light: 'Leicht, für Handys',
+    full: 'Normal',
+    top: 'Beste, für eine starke Grafikkarte',
+  },
   card: {
     now: 'Gezeichnet von: {name}',
     none: 'Dieser Browser zeichnet ohne Grafikkarte, und das ist langsam. Vielleicht ist in seinen Einstellungen die Hardwarebeschleunigung ausgeschaltet.',
@@ -309,8 +320,16 @@ const SPANISH: PageWords = {
     copy: 'Copiar',
     copied: 'Copiado',
     away: 'El navegador ha perdido la imagen y la está recuperando…',
+    better:
+      'La imagen está en baja calidad para que el juego funcione en la mayoría de los ordenadores. Con una buena tarjeta gráfica puede verse mucho mejor: elígelo en Imagen.',
   },
-  picture: { fitting: 'La mejor que va fluida aquí', light: 'Ligera, para móviles', full: 'Normal', top: 'Máxima, para una tarjeta gráfica potente' },
+  picture: {
+    fitting: 'La mejor que va fluida aquí',
+    low: 'Baja, para la mayoría de los ordenadores',
+    light: 'Ligera, para móviles',
+    full: 'Normal',
+    top: 'Máxima, para una tarjeta gráfica potente',
+  },
   card: {
     now: 'Dibujado por: {name}',
     none: 'Este navegador dibuja sin tarjeta gráfica, y eso es lento. Quizá la aceleración por hardware esté desactivada en sus ajustes.',
@@ -445,8 +464,16 @@ const ITALIAN: PageWords = {
     copy: 'Copia',
     copied: 'Copiato',
     away: 'Il browser ha perso l’immagine e la sta recuperando…',
+    better:
+      'L’immagine è impostata bassa, così il gioco funziona sulla maggior parte dei computer. Con una buona scheda grafica può essere molto più bella: sceglila sotto Immagine.',
   },
-  picture: { fitting: 'La migliore che qui resta fluida', light: 'Leggera, per telefoni', full: 'Normale', top: 'Massima, per una scheda grafica potente' },
+  picture: {
+    fitting: 'La migliore che qui resta fluida',
+    low: 'Bassa, per la maggior parte dei computer',
+    light: 'Leggera, per telefoni',
+    full: 'Normale',
+    top: 'Massima, per una scheda grafica potente',
+  },
   card: {
     now: 'Disegnato da: {name}',
     none: 'Questo browser disegna senza scheda grafica, ed è lento. Forse l’accelerazione hardware è disattivata nelle sue impostazioni.',
@@ -576,8 +603,16 @@ const PORTUGUESE: PageWords = {
     copy: 'Copiar',
     copied: 'Copiado',
     away: 'O navegador perdeu a imagem e está a recuperá-la…',
+    better:
+      'A imagem está em qualidade baixa, para que o jogo funcione na maioria dos computadores. Com uma boa placa gráfica pode ficar muito melhor: escolha-a em Imagem.',
   },
-  picture: { fitting: 'A melhor que aqui corre bem', light: 'Leve, para telemóveis', full: 'Normal', top: 'Máxima, para uma placa gráfica potente' },
+  picture: {
+    fitting: 'A melhor que aqui corre bem',
+    low: 'Baixa, para a maioria dos computadores',
+    light: 'Leve, para telemóveis',
+    full: 'Normal',
+    top: 'Máxima, para uma placa gráfica potente',
+  },
   card: {
     now: 'Desenhado por: {name}',
     none: 'Este navegador desenha sem placa gráfica, e isso é lento. Talvez a aceleração de hardware esteja desligada nas suas definições.',

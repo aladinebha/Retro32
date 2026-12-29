@@ -224,8 +224,10 @@ export class Simulation {
     return classes.size;
   }
 
+  private near = 1;
+
   /** Runs `inputs.length` fixed steps with scripts, then builds a packet for `alpha` if one is wanted. */
-  frame(inputs: readonly StepInput[], alpha: number | undefined): FrameResult {
+  frame(inputs: readonly StepInput[], alpha: number | undefined, near = 1): FrameResult {
     if (this.failure) throw new ScriptFailure(this.failure);
     if (!this.begun) throw new ScriptFailure({ kind: 'worker', message: 'a frame was asked for before the game has begun' });
     const t0 = this.opts.now();
@@ -240,6 +242,8 @@ export class Simulation {
     const t1 = this.opts.now();
     let packet: ArrayBuffer | undefined;
     if (alpha !== undefined) {
+      if (near !== this.near) this.core.setNear(near);
+      this.near = near;
       const view = this.core.packet(alpha);
       const whole = this.host.effects?.addTo(view) ?? view;
       packet = (whole === view ? view.slice() : whole).buffer as ArrayBuffer;

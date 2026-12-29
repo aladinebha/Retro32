@@ -149,7 +149,7 @@ async function handle(data: unknown): Promise<void> {
     case 'frame': {
       if (!sim) return fail(m.seq, new ScriptFailure({ kind: 'worker', message: 'frame requested before the game was loaded' }));
       try {
-        const r = sim.frame(decodeInputs(m.inputs), m.alpha);
+        const r = sim.frame(decodeInputs(m.inputs), m.alpha, m.near);
         send(
           {
             type: 'frame',

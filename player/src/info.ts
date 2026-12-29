@@ -1,3 +1,4 @@
+import type { Picture } from './keep.ts';
 import type { GameLanguage } from './language.ts';
 
 /** A picture that is packed smaller: its width, its height, and 1 when how solid it is stands below it (`small-pictures.ts`). */
@@ -27,6 +28,8 @@ export interface GameInfo {
   page?: string;
   /** The game that follows this one: its folder, seen from this one. */
   next?: string;
+  /** What is drawn at most until the player chooses. Without it, what runs well on their device. */
+  picture?: Picture;
 }
 
 /** The files of a published game that are always there, and two that only some have: Jolt Physics for loose things, and Effekseer for effects. The scripts are in `scripts/`, and pictures and sounds where they are in the project. */

@@ -75,6 +75,18 @@
                 "type": "null"
               }
             ]
+          },
+          "picture": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": ["low", "light", "full", "top"],
+                "description": "What is drawn at most until the player chooses something else."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false

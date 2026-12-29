@@ -119,6 +119,10 @@ export class GameScreen {
   }
 
   /** How much is drawn for the eye alone, by this renderer and all that come after it. */
+  get quality(): Readonly<Quality> {
+    return this.wanted ?? this.renderer.quality;
+  }
+
   set quality(quality: Readonly<Quality>) {
     this.wanted = quality;
     this.renderer.quality = { ...quality };

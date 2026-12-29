@@ -1095,7 +1095,7 @@ fn load_texts(v: &Value) -> R<Vec<(String, String)>> {
 /// game knows nothing of it, so it is only checked.
 fn check_publish(v: &Value) -> R<()> {
     let o = Obj::new(v, "/publish")?;
-    o.allow(&["key", "by", "about", "cover", "next"])?;
+    o.allow(&["key", "by", "about", "cover", "next", "picture"])?;
     let key = string(o.req("key")?, "/publish/key", 32)?;
     if key.len() < 8
         || !key
@@ -1115,6 +1115,17 @@ fn check_publish(v: &Value) -> R<()> {
         c.allow(&["play", "step"])?;
         string(c.req("play")?, "/publish/cover/play", 128)?;
         int(c.req("step")?, "/publish/cover/step", 0, 1_000_000)?;
+    }
+    if let Some(picture) = o.get("picture")
+        && !matches!(
+            string(picture, "/publish/picture", 8)?,
+            "low" | "light" | "full" | "top"
+        )
+    {
+        return fail(
+            "/publish/picture",
+            "must be \"low\", \"light\", \"full\" or \"top\"",
+        );
     }
     if let Some(next) = o.get("next")
         && !is_folder_beside(string(next, "/publish/next", 68)?)

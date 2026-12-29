@@ -255,6 +255,8 @@ export const toWorker = union({
     inputs: list(int(-0x8000_0000, 0xffff_ffff), LIMITS.stepsPerFrame * INPUT_NUMBERS),
     /** The interpolation factor for the packet, or absent when no packet is wanted. */
     alpha: optional(float(0, 1)),
+    /** Fine things are drawn only from so many times as far as the game says (`Quality.near`). */
+    near: optional(float(0, 1)),
   }),
   query: shape({ type: literal('query'), seq: int(1, 0x7fff_ffff), what: literal('hash', 'worldHash', 'status') }),
   inspect: shape({ type: literal('inspect'), seq: int(1, 0x7fff_ffff), query: inspectQuery }),

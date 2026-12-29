@@ -101,3 +101,13 @@ test('wishes come back, and nonsense in their place is left out', () => {
     assert.deepEqual([volume, levels ?? {}, card], [undefined, {}, undefined]);
   }
 });
+
+test('the picture that somebody chose comes back, also the one that fits by itself', () => {
+  const box = new Box();
+  for (const picture of ['low', 'fitting', 'top'] as const) {
+    new Keep('abc', () => box).setWishes({ picture });
+    assert.equal(new Keep('abc', () => box).wishes.picture, picture);
+  }
+  box.setItem('retro32/abc/wishes', '{"picture":"ultra"}');
+  assert.equal(new Keep('abc', () => box).wishes.picture, undefined);
+});

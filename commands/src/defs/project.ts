@@ -326,6 +326,7 @@ export const projectUpdate = defineCommand<{ name?: string; kind?: ProjectKind; 
             S.str({ pattern: '^\\.\\./[a-z0-9][a-z0-9_-]{0,63}/$', description: 'Its folder, seen from the folder of this one, such as "../chapter-2/".' }),
             { type: 'null' },
           ),
+          picture: S.oneOf(S.enums(['low', 'light', 'full', 'top'], 'What is drawn at most until the player chooses something else.'), { type: 'null' }),
         },
       ),
     },

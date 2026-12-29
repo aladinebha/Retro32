@@ -14,6 +14,7 @@ const FULL: Quality = {
   lampRays: 10,
   finer: 1,
   lamps: 16,
+  near: 1,
 };
 
 /** A computer that needs `cost` ms for a picture of 1080 lines with everything in it, and a screen that shows a picture every `refresh` ms. */

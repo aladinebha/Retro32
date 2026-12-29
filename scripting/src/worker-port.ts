@@ -194,6 +194,9 @@ export class WorkerPort implements SimulationPort {
     return this.seq;
   }
 
+  /** Fine things are drawn only from so many times as far as the game says, 0.1 to 1 (`Quality.near`). */
+  near = 1;
+
   async advance(inputs: readonly StepInput[], alpha: number | undefined): Promise<PortFrame> {
     if (this.failure) throw new WorkerFailure(this.failure);
     if (inputs.length > LIMITS.stepsPerFrame)
@@ -202,7 +205,7 @@ export class WorkerPort implements SimulationPort {
     const flat: number[] = [];
     for (const i of inputs) flat.push(...inputNumbers(i));
     const m = await this.request(seq, 'frame', this.opts.watchdogMs ?? LIMITS.watchdogMs, () => {
-      const msg: ToWorker = { type: 'frame', seq, inputs: flat, alpha };
+      const msg: ToWorker = { type: 'frame', seq, inputs: flat, alpha, ...(this.near < 1 ? { near: this.near } : {}) };
       this.worker.postMessage(msg);
     });
     if (m.type !== 'frame') throw new WorkerFailure({ kind: 'worker', message: `the Worker answered a frame with "${m.type}"` });

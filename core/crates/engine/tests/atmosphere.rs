@@ -303,6 +303,23 @@ fn a_thing_can_be_for_near_or_for_far_away() {
     );
     assert_eq!(walk(-9.0), [-10.0, -30.0, -300.0], "21 m: the far one");
     assert_eq!(walk(-11.0), [-10.0, -30.0, -300.0], "19 m: the near one");
+    // A slow device changes sooner to what is for far away, and misses nothing.
+    walk(0.0);
+    e.set_near(0.4);
+    assert_eq!(
+        seen(&mut e),
+        [-10.0, -30.0, -300.0],
+        "the far one, from 8 m"
+    );
+    let draws = |e: &mut Engine| e.build_packet(1.0).unwrap().to_vec();
+    let slow = draws(&mut e);
+    e.set_near(1.0);
+    seen(&mut e);
+    e.set_near(0.05);
+    let odd = draws(&mut e);
+    e.set_near(1.0);
+    assert_eq!(odd, draws(&mut e), "nonsense changes nothing");
+    assert_ne!(slow, odd);
 }
 
 #[test]

@@ -379,6 +379,12 @@ impl Engine {
         self.builder.build(&self.project, &self.world, alpha, None)
     }
 
+    /// How near the fine version of a thing is drawn (see
+    /// [`crate::packet::PacketBuilder::set_near`]); no part of the game's state.
+    pub fn set_near(&mut self, near: f32) {
+        self.builder.set_near(near);
+    }
+
     /// Frame packet for the current state with the tiles that `look` shows,
     /// for a host that puts its own camera into the packet.
     pub fn build_packet_for(&mut self, look: Look) -> Result<&[u8], WriteError> {

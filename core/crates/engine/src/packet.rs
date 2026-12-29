@@ -171,11 +171,32 @@ pub struct PacketBuilder {
     /// Of the things that are only drawn from near or from far away, those
     /// that were in the last picture, sorted.
     ranged: Vec<Entity>,
+    /// How much sooner things change to what is for far away; nothing: as the
+    /// game says it. See [`PacketBuilder::set_near`].
+    near: Option<f32>,
 }
+
+/// Distances up to here become shorter by the whole of what a slow device
+/// asks for, and from twice as far on they stay as they are.
+const NEAR_THINGS: f32 = 100.0;
 
 impl PacketBuilder {
     pub fn new() -> PacketBuilder {
         PacketBuilder::default()
+    }
+
+    /// For a device that is too slow for all of the fine things: what is only
+    /// drawn from near is left out, or changed for what is there from far
+    /// away, at `near` (0.1 to 1) times the distance. Both ends of a range
+    /// move alike, so nothing is missing between the two.
+    pub fn set_near(&mut self, near: f32) {
+        self.near = (0.1..1.0).contains(&near).then_some(near);
+    }
+
+    fn sooner(&self, far: f32) -> f32 {
+        let Some(near) = self.near else { return far };
+        let share = math::clamp(far / NEAR_THINGS - 1.0, 0.0, 1.0);
+        far * (near + (1.0 - near) * share)
     }
 
     /// Builds the packet for the world's current step. The slice stays valid
@@ -824,7 +845,7 @@ impl PacketBuilder {
             Err(_) => 0.0,
         };
         let far = (t.position - eye).length();
-        far >= range[0] * (1.0 - more) && far < range[1] * (1.0 + more)
+        far >= self.sooner(range[0]) * (1.0 - more) && far < self.sooner(range[1]) * (1.0 + more)
     }
 
     fn collect_draws(&mut self, world: &World, alpha: f32) {

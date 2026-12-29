@@ -9,6 +9,7 @@ import { encodePng, type ImageData8, type ProjectFile, SceneArt, SceneMap } from
 import { base64OfBytes } from '@retro32/runtime/base64';
 import { hasEffects, hasLooseThings } from '@retro32/scripting/loose';
 import { FILES, type GameInfo, type SmallPicture, scriptFile, textsFile } from './info.ts';
+import type { Picture } from './keep.ts';
 import type { GameLanguage, LanguageFile } from './language.ts';
 import { smallPath } from './small-pictures.ts';
 import { ENGLISH } from './words.ts';
@@ -21,6 +22,8 @@ export interface AboutGame {
   about?: string;
   /** The folder of the game that follows it on the same website, seen from its own. */
   next?: string;
+  /** What is drawn at most until the player chooses. */
+  picture?: Picture;
 }
 
 /** The parts of the page itself, as the build has made them (`tools/src/build-player.ts`). */
@@ -245,6 +248,7 @@ export async function packForWebsite(game: GameParts, page: PageParts): Promise<
       ...spoken(languages.list, game.about),
       page: await buildOf(new Map(['player.js', 'player.css'].map((path) => [path, beside.get(path) as Uint8Array]))),
       ...(game.about.next ? { next: game.about.next } : {}),
+      ...(game.about.picture ? { picture: game.about.picture } : {}),
     },
     end: `    <script src="${at('player.js')}" defer></script>`,
   });
@@ -271,6 +275,7 @@ export async function packAsOneFile(game: GameParts, page: PageParts): Promise<s
       build,
       files: sizesOf(files),
       inPage: true,
+      ...(game.about.picture ? { picture: game.about.picture } : {}),
       ...smallOf(game),
       ...(game.actions ? { actions: game.actions } : {}),
       ...spoken(languages.list, game.about),
