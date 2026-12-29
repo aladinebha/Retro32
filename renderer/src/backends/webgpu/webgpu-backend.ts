@@ -1,7 +1,8 @@
 /// <reference types="@webgpu/types" />
 import { SPRITE_RECT_STRIDE, SPRITE_VERTEX_STRIDE } from '../../renderer-2d/sprite-batch.ts';
 import { BILLBOARD_VERTEX_STRIDE, type BillboardBatch } from '../../renderer-3d/billboard-batch.ts';
-import { BONE_FLOATS, DRAW_UNIFORM_SIZE, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
+import type { Kind, Run } from '../../renderer-3d/runs.ts';
+import { BONE_FLOATS, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
 import compositeSrc from '../../shaders/wgsl/composite.wgsl';
 import finishSrc from '../../shaders/wgsl/finish.wgsl';
 import scene3dSrc from '../../shaders/wgsl/scene3d.wgsl';
@@ -9,14 +10,12 @@ import spriteSrc from '../../shaders/wgsl/sprite.wgsl';
 import {
   type Backend,
   type BackendEvents,
-  drawnIn,
   FINISH_UNIFORM_SIZE,
   type FinishPassInput,
   type Laid,
   LIGHT_VERTEX_STRIDE,
   type LightsPassInput,
   type NdcRect,
-  type Part3D,
   type Picture,
   rgbaToFloats,
   type ScenePassInput,
@@ -113,6 +112,8 @@ class GrowableBuffer {
   }
 }
 
+const invalid = (wrong: string): Error => new Error(`WebGPU validation error during the frame: ${wrong}`);
+
 export class WebGpuBackend implements Backend {
   readonly name = 'webgpu' as const;
   readonly notes: string[] = [];
@@ -126,6 +127,8 @@ export class WebGpuBackend implements Backend {
   private nearestRepeat: GPUSampler;
   private spritePipelines: GPURenderPipeline[];
   private smoothPipelines: GPURenderPipeline[];
+  /** What was wrong with a picture that nobody has been told of yet. */
+  private wrong: string | undefined;
   /** For meshes, by what they do (see `pipeline`), and those that are being made for later. */
   private meshPipelines = new Map<string, GPURenderPipeline>();
   private describeMesh: (it: MeshJob) => GPURenderPipelineDescriptor;
@@ -335,7 +338,7 @@ export class WebGpuBackend implements Backend {
     this.frameLayouts = { one: frameLayout(false), many: frameLayout(true) };
     const drawLayout = device.createBindGroupLayout({
       entries: [
-        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'uniform', hasDynamicOffset: true } },
+        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       ],
     });
@@ -527,7 +530,7 @@ export class WebGpuBackend implements Backend {
     this.spriteUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.spriteUniformGroup = device.createBindGroup({ layout: spriteLayout0, entries: [{ binding: 0, resource: { buffer: this.spriteUniforms } }] });
     this.spriteTexLayout = spriteLayout1;
-    this.drawUniforms = new GrowableBuffer(device, GPUBufferUsage.UNIFORM, 'draw-uniforms');
+    this.drawUniforms = new GrowableBuffer(device, GPUBufferUsage.STORAGE, 'draw-uniforms');
     this.bones = new GrowableBuffer(device, GPUBufferUsage.STORAGE, 'bones');
     this.compositeUniforms = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.spriteVertices = new GrowableBuffer(device, GPUBufferUsage.VERTEX, 'sprite-vertices');
@@ -838,7 +841,7 @@ export class WebGpuBackend implements Backend {
         });
         upsideDown.setBindGroup(0, this.frameWith(1, { numbers: which, shadows }));
         // Both sides: seen from below, the far side of a thing closes the gap where it stands on the ground.
-        this.drawMeshes(upsideDown, input, role, ({ bent }) => ({ job: 'mirrored', samples: 1, bent, twoSides: true }));
+        this.drawRuns(upsideDown, input, input.runs[role], ({ bent }) => ({ job: 'mirrored', samples: 1, bent, twoSides: true }));
         this.drawThrough(upsideDown, input, role, 1);
         if (input.billboards && role === 'mirror') this.drawBillboards(upsideDown, input.billboards, input, 1);
         upsideDown.end();
@@ -863,7 +866,7 @@ export class WebGpuBackend implements Backend {
     });
     pass.setBindGroup(0, this.frameWith(samples, { shadows, ...seen, ...(!inside && { far: depth }) }));
     if (inside) this.drawFirst(pass, input, samples, true);
-    this.drawMeshes(pass, input, 'here', ({ bent, doubleSided, holes }) => ({ job: 'colour', samples, bent, twoSides: doubleSided, holes }));
+    this.drawRuns(pass, input, input.runs.here, ({ bent, doubleSided, holes }) => ({ job: 'colour', samples, bent, twoSides: doubleSided, holes }));
     this.drawThrough(pass, input, 'here', samples);
     if (input.billboards) this.drawBillboards(pass, input.billboards, input, samples);
     pass.end();
@@ -872,10 +875,10 @@ export class WebGpuBackend implements Backend {
     void this.warm(samples, inside);
   }
 
-  /** The numbers of all draws, and the bones that they bend with. */
+  /** The numbers of all things, and the bones that they bend with. */
   private giveDraws(input: ScenePassInput): void {
     const q = this.device.queue;
-    const bytes = input.draws.length * DRAW_UNIFORM_STRIDE;
+    const bytes = input.drawCount * DRAW_UNIFORM_STRIDE;
     const db = this.drawUniforms.ensure(Math.max(DRAW_UNIFORM_STRIDE, bytes));
     if (bytes > 0) q.writeBuffer(db, 0, input.drawUniforms.buffer, input.drawUniforms.byteOffset, bytes);
     const boneBytes = input.boneCount * BONE_FLOATS * 4;
@@ -885,7 +888,7 @@ export class WebGpuBackend implements Backend {
     this.drawGroup = this.device.createBindGroup({
       layout: this.drawLayout,
       entries: [
-        { binding: 0, resource: { buffer: db, size: DRAW_UNIFORM_SIZE } },
+        { binding: 0, resource: { buffer: db } },
         { binding: 1, resource: { buffer: bones } },
       ],
     });
@@ -911,40 +914,48 @@ export class WebGpuBackend implements Backend {
     });
     pass.setBindGroup(0, this.frameWith(samples));
     if (part === 'first') this.drawFirst(pass, input, samples, false);
-    else this.drawMeshes(pass, input, 'sun', ({ bent, holes }) => ({ job: 'sun', samples, bent, twoSides: true, holes }));
+    else this.drawRuns(pass, input, input.runs.sun, ({ bent, holes }) => ({ job: 'sun', samples, bent, twoSides: true, holes }));
     pass.end();
   }
 
   private drawFirst(pass: GPURenderPassEncoder, input: ScenePassInput, samples: number, inside: boolean): void {
-    for (const i of input.first) {
-      const { bent, doubleSided, holes } = input.draws[i]!;
-      this.drawMesh(pass, input, i, { job: 'first', samples, bent, twoSides: doubleSided, holes, inside });
-    }
+    this.drawRuns(pass, input, input.runs.first, ({ bent, doubleSided, holes }) => ({ job: 'first', samples, bent, twoSides: doubleSided, holes, inside }));
   }
 
   /** What is seen through, over all that is solid, the farthest first. */
-  private drawThrough(pass: GPURenderPassEncoder, input: ScenePassInput, part: Part3D, samples: number): void {
-    for (const i of input.through) {
-      const d = input.draws[i]!;
-      if (drawnIn(part, d, true)) this.drawMesh(pass, input, i, { job: d.clear!, samples, bent: d.bent, twoSides: d.doubleSided });
+  private drawThrough(pass: GPURenderPassEncoder, input: ScenePassInput, part: 'here' | 'mirror' | 'beyond', samples: number): void {
+    this.drawRuns(pass, input, input.runs.through[part], (d) => ({ job: d.clear!, samples, bent: d.bent, twoSides: d.doubleSided }));
+  }
+
+  /** One order for each run; and what a run has in common with the one before it is not told again. */
+  private drawRuns(pass: GPURenderPassEncoder, input: ScenePassInput, runs: readonly Run[], jobFor: (d: Kind) => MeshJob): void {
+    if (runs.length === 0) return;
+    pass.setBindGroup(2, this.drawGroup!);
+    let last: { pipeline?: GPURenderPipeline; group?: GPUBindGroup; mesh?: GpuMesh } = {};
+    for (const { kind, at, count } of runs) {
+      const mesh = this.meshes.get(kind.meshHandle);
+      if (!mesh) continue;
+      const pipeline = this.pipeline(jobFor(kind));
+      const group = this.pictures(kind, input.smooth);
+      if (pipeline !== last.pipeline) pass.setPipeline(pipeline);
+      if (group !== last.group) pass.setBindGroup(1, group);
+      if (mesh !== last.mesh) {
+        pass.setVertexBuffer(0, mesh.vertices);
+        if (mesh.skin) pass.setVertexBuffer(1, mesh.skin);
+        pass.setIndexBuffer(mesh.indices, mesh.indexFormat);
+      }
+      last = { pipeline, group, mesh };
+      pass.drawIndexed(mesh.indexCount, count, 0, 0, at);
     }
   }
 
-  private drawMeshes(pass: GPURenderPassEncoder, input: ScenePassInput, part: Part3D, jobFor: (d: ScenePassInput['draws'][number]) => MeshJob): void {
-    input.draws.forEach((d, i) => {
-      if (drawnIn(part, d)) this.drawMesh(pass, input, i, jobFor(d));
-    });
-  }
-
-  private drawMesh(pass: GPURenderPassEncoder, input: ScenePassInput, i: number, job: MeshJob): void {
-    const d = input.draws[i]!;
-    const mesh = this.meshes.get(d.meshHandle);
-    if (!mesh) return;
+  /** The texture of a thing, with what shines in it and what is laid over it. */
+  private pictures(d: Kind, smooth: boolean): GPUBindGroup {
     const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
-    const filtered = input.smooth && tex !== this.white;
+    const filtered = smooth && tex !== this.white;
     const shines = d.glowHandle ? this.textures.get(d.glowHandle) : undefined;
     const fine = d.detailHandle ? this.textures.get(d.detailHandle) : undefined;
-    // One number for the three, as this is asked for each thing in each picture: there are never two million textures.
+    // One number for the three, as this is asked for each run in each picture: there are never two million textures.
     const which = ((shines ? d.glowHandle : 0) * 0x200000 + (fine ? d.detailHandle : 0)) * 2 + (filtered ? 1 : 0);
     let group = tex.sceneGroups.get(which);
     if (!group) {
@@ -963,13 +974,7 @@ export class WebGpuBackend implements Backend {
       });
       tex.sceneGroups.set(which, group);
     }
-    pass.setPipeline(this.pipeline(job));
-    pass.setBindGroup(1, group);
-    pass.setBindGroup(2, this.drawGroup!, [i * DRAW_UNIFORM_STRIDE]);
-    pass.setVertexBuffer(0, mesh.vertices);
-    if (d.bent && mesh.skin) pass.setVertexBuffer(1, mesh.skin);
-    pass.setIndexBuffer(mesh.indices, mesh.indexFormat);
-    pass.drawIndexed(mesh.indexCount);
+    return group;
   }
 
   private drawBillboards(pass: GPURenderPassEncoder, boards: BillboardBatch, input: ScenePassInput, samples: number): void {
@@ -1074,6 +1079,8 @@ export class WebGpuBackend implements Backend {
       await this.device.popErrorScope();
       return undefined;
     }
+    const before = this.wrong;
+    this.wrong = undefined;
     const encoder = this.device.createCommandEncoder({ label: 'end-frame' });
     const { picture } = this;
     if (picture && this.outputCleared) {
@@ -1096,12 +1103,24 @@ export class WebGpuBackend implements Backend {
     }
     this.device.queue.submit([encoder.finish()]);
     this.outputTexture = undefined;
-    const error = await this.device.popErrorScope();
-    if (error) {
-      readback?.destroy();
-      throw new Error(`WebGPU validation error during the frame: ${error.message}`);
+    const asked = this.device.popErrorScope().then((error) => error?.message);
+    if (!readback) {
+      // Another process answers whether all was well, a few milliseconds later. Nobody waits for that: it is told with the next picture.
+      asked.then(
+        (wrong) => {
+          this.wrong ??= wrong;
+        },
+        // The device is gone, and `lostReason` says so.
+        () => undefined,
+      );
+      if (before !== undefined) throw invalid(before);
+      return undefined;
     }
-    if (!readback) return undefined;
+    const wrong = before ?? (await asked);
+    if (wrong !== undefined) {
+      readback.destroy();
+      throw invalid(wrong);
+    }
     await readback.mapAsync(GPUMapMode.READ);
     const src = new Uint8Array(readback.getMappedRange());
     const data = new Uint8Array(w * h * 4);

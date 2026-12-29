@@ -110,21 +110,6 @@ export function aroundBones(bones: ArrayLike<number>, first: number, reach: Floa
   return [x, y, z, Math.hypot(high[0]! - x, high[1]! - y, high[2]! - z)];
 }
 
-/** A thing that is asked how far away it is: `near` is where it begins before the eye, `holes` that parts of it are cut out. */
-export interface Asked {
-  which: number;
-  near: number;
-  holes: boolean;
-}
-
-/**
- * The order in which that costs least: what is near hides what is far, so that nothing has to be worked out for it, and what is solid is quicker than
- * what has holes, for which each pixel asks a picture. The same is nearest in the end, whatever the order was.
- */
-export function nearFirst(all: Asked[]): number[] {
-  return all.sort((a, b) => Number(a.holes) - Number(b.holes) || a.near - b.near || a.which - b.which).map((it) => it.which);
-}
-
 /** Whether something of the ball may be in the picture. */
 export function mayBeSeen(sides: Sides, [x, y, z, radius]: Ball): boolean {
   for (let i = 0; i < 24; i += 4) if (sides[i]! * x + sides[i + 1]! * y + sides[i + 2]! * z + sides[i + 3]! < -radius) return false;

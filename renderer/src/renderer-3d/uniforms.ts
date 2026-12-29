@@ -19,10 +19,8 @@ import type { Ball } from './cull.ts';
 
 /** Bytes per frame uniform block. */
 export const FRAME_UNIFORM_SIZE = 1168;
-/** Bytes reserved per draw in the draw uniform buffer (WebGPU dynamic-offset alignment). */
+/** Bytes from the numbers of one thing to those of the next: 192 are used, and WebGL 2 may begin to read at any multiple of 256. */
 export const DRAW_UNIFORM_STRIDE = 256;
-/** Bytes actually used by one draw block. */
-export const DRAW_UNIFORM_SIZE = 192;
 
 /**
  * Frame block:

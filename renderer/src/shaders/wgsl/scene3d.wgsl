@@ -25,7 +25,8 @@ struct Draw {
   tint: vec4f,
   flags: vec4f, // 1 unlit + 2 a window + 4 without fog + 8 it has an edge + 16 it is added, repeats of the texture in a metre, first bone, how strongly it shines by itself
   skin: vec4f,  // relief, gloss, metal; how far the wind moves it, or how bright its edge is
-  lamps: vec4u, // how many lamps reach it, and which: four bits for each one; and the fine picture laid over its texture: 256 x (how often in 4096 metres) + how much of it
+  // How many lamps reach it, and which: four bits for each one; and the fine picture laid over its texture: 256 x (how often in 4096 metres) + how much of it.
+  @size(80) lamps: vec4u,
 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var shadowTex: texture_depth_2d;
@@ -40,8 +41,10 @@ struct Draw {
 @group(1) @binding(2) var glowTex: texture_2d<f32>;
 @group(1) @binding(3) var detailTex: texture_2d<f32>;
 @group(1) @binding(4) var detailSampler: sampler;
-@group(2) @binding(0) var<uniform> draw: Draw;
+@group(2) @binding(0) var<storage, read> draws: array<Draw>;
 @group(2) @binding(1) var<storage, read> bones: array<mat3x4f>;
+// Which of the things a corner belongs to. Those that are alike are drawn with one order.
+var<private> thing: u32;
 
 struct VsOut {
   @builtin(position) @invariant pos: vec4f,
@@ -116,7 +119,7 @@ fn lampsOn(at: vec3f, n: vec3f, v: vec3f, dull: f32, back: vec3f, smooth_: bool,
 
 // The place on a side of a thing in metres, seen from where the side looks. A block, which reaches from -0.5 to 0.5, begins with a whole picture at a corner.
 fn metres(position: vec3f, normal: vec3f) -> vec2f {
-  let p = (position + 0.5) * vec3f(length(draw.model[0].xyz), length(draw.model[1].xyz), length(draw.model[2].xyz));
+  let p = (position + 0.5) * vec3f(length(draws[thing].model[0].xyz), length(draws[thing].model[1].xyz), length(draws[thing].model[2].xyz));
   let n = abs(normal);
   if (n.y >= n.x && n.y >= n.z) {
     return vec2f(p.x, select(p.z, -p.z, normal.y < 0.0));
@@ -128,24 +131,24 @@ fn metres(position: vec3f, normal: vec3f) -> vec2f {
 }
 
 fn laidOn(position: vec3f, normal: vec3f, uv: vec2f) -> vec2f {
-  if (draw.flags.y > 0.0) {
-    return metres(position, normal) * draw.flags.y;
+  if (draws[thing].flags.y > 0.0) {
+    return metres(position, normal) * draws[thing].flags.y;
   }
   return uv;
 }
 
 // The rows of what the bones do to a corner, each as much as the corner hangs from it.
 fn bend(which: vec4u, weights: vec4f) -> mat3x4f {
-  let first = u32(draw.flags.z);
+  let first = u32(draws[thing].flags.z);
   return bones[first + which.x] * weights.x + bones[first + which.y] * weights.y + bones[first + which.z] * weights.z + bones[first + which.w] * weights.w;
 }
 
 // The wind: the foot of a thing stands still, and the higher a part is, the more it moves. Leaves tremble a little on their own.
 fn blown(at: vec4f, high: f32) -> vec4f {
-  if (draw.skin.w <= 0.0 || (u32(draw.flags.x) & 8u) != 0u) {
+  if (draws[thing].skin.w <= 0.0 || (u32(draws[thing].flags.x) & 8u) != 0u) {
     return at;
   }
-  let much = draw.skin.w * clamp(high, 0.0, 12.0) * 0.02;
+  let much = draws[thing].skin.w * clamp(high, 0.0, 12.0) * 0.02;
   let t = frame.wet2.z;
   let slow = sin(t * 1.1 + at.x * 0.13 + at.z * 0.17) + 0.5 * sin(t * 2.3 + at.z * 0.31);
   let quick = sin(t * 5.3 + at.x * 3.1 + at.y * 2.3 + at.z * 2.7) * 0.35;
@@ -153,12 +156,14 @@ fn blown(at: vec4f, high: f32) -> vec4f {
 }
 
 @vertex
-fn vs(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> VsOut {
-  return corner(position, normal, uv, vcolor, blown(draw.model * vec4f(position, 1.0), position.y * length(draw.model[1].xyz)), (draw.normalMat * vec4f(normal, 0.0)).xyz);
+fn vs(@builtin(instance_index) one: u32, @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> VsOut {
+  thing = one;
+  return corner(position, normal, uv, vcolor, blown(draws[thing].model * vec4f(position, 1.0), position.y * length(draws[thing].model[1].xyz)), (draws[thing].normalMat * vec4f(normal, 0.0)).xyz);
 }
 
 @vertex
 fn bentVs(
+  @builtin(instance_index) one: u32,
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
   @location(2) uv: vec2f,
@@ -166,6 +171,7 @@ fn bentVs(
   @location(4) which: vec4u,
   @location(5) weights: vec4f,
 ) -> VsOut {
+  thing = one;
   let rows = bend(which, weights);
   return corner(position, normal, uv, vcolor, vec4f(vec4f(position, 1.0) * rows, 1.0), vec4f(normal, 0.0) * rows);
 }
@@ -186,23 +192,23 @@ fn placed(world: vec4f) -> vec4f {
 fn corner(position: vec3f, normal: vec3f, uv: vec2f, vcolor: vec4f, world: vec4f, facing: vec3f) -> VsOut {
   let clip = placed(world);
   var o: VsOut;
-  o.color = vec4f(vcolor.rgb * draw.tint.rgb, vcolor.a * draw.tint.a);
+  o.color = vec4f(vcolor.rgb * draws[thing].tint.rgb, vcolor.a * draws[thing].tint.a);
   o.world = world.xyz;
   let n = normalize(facing);
   o.normal = n;
-  let kind = u32(draw.flags.x);
-  o.skin = vec4f(draw.skin.xyz, select(0.0, draw.skin.w, (kind & 8u) != 0u));
-  o.lamps = draw.lamps;
-  o.place = position * vec3f(length(draw.model[0].xyz), length(draw.model[1].xyz), length(draw.model[2].xyz));
+  let kind = u32(draws[thing].flags.x);
+  o.skin = vec4f(draws[thing].skin.xyz, select(0.0, draws[thing].skin.w, (kind & 8u) != 0u));
+  o.lamps = draws[thing].lamps;
+  o.place = position * vec3f(length(draws[thing].model[0].xyz), length(draws[thing].model[1].xyz), length(draws[thing].model[2].xyz));
   let window = select(0.0, 2.0, (kind & 2u) != 0u);
   let isLit = frame.ambient.w > 0.5 && (kind & 1u) == 0u;
-  o.look = vec2f(select(0.0, 1.0, isLit) + window + select(0.0, 4.0, (kind & 16u) != 0u), draw.flags.w);
+  o.look = vec2f(select(0.0, 1.0, isLit) + window + select(0.0, 4.0, (kind & 16u) != 0u), draws[thing].flags.w);
   o.lit = o.color.rgb;
   o.sun = vec3f(0.0);
   o.shadow = vec3f(0.0);
   if (isLit) {
     if (frame.style2.w < 0.5) {
-      o.lit = o.color.rgb * (shade(n) + lampsOn(world.xyz, n, n, 1.0, n, false, draw.lamps.xyz).soft);
+      o.lit = o.color.rgb * (shade(n) + lampsOn(world.xyz, n, n, 1.0, n, false, draws[thing].lamps.xyz).soft);
       o.sun = o.color.rgb * frame.lightColor.rgb * max(dot(n, frame.lightDir.xyz), 0.0);
     }
     if (frame.shadow.x > 0.0) {
@@ -703,16 +709,18 @@ struct SeenOut {
 };
 
 @vertex
-fn seen(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> SeenOut {
+fn seen(@builtin(instance_index) one: u32, @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> SeenOut {
+  thing = one;
   var o: SeenOut;
-  o.pos = frame.shadowMat * blown(draw.model * vec4f(position, 1.0), position.y * length(draw.model[1].xyz));
+  o.pos = frame.shadowMat * blown(draws[thing].model * vec4f(position, 1.0), position.y * length(draws[thing].model[1].xyz));
   o.uv = laidOn(position, normal, uv);
-  o.alpha = vcolor.a * draw.tint.a;
+  o.alpha = vcolor.a * draws[thing].tint.a;
   return o;
 }
 
 @vertex
 fn bentSeen(
+  @builtin(instance_index) one: u32,
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
   @location(2) uv: vec2f,
@@ -720,10 +728,11 @@ fn bentSeen(
   @location(4) which: vec4u,
   @location(5) weights: vec4f,
 ) -> SeenOut {
+  thing = one;
   var o: SeenOut;
   o.pos = frame.shadowMat * vec4f(vec4f(position, 1.0) * bend(which, weights), 1.0);
   o.uv = uv;
-  o.alpha = vcolor.a * draw.tint.a;
+  o.alpha = vcolor.a * draws[thing].tint.a;
   return o;
 }
 
@@ -741,12 +750,14 @@ fn firstAt(world: vec4f, uv: vec2f, alpha: f32) -> FirstOut {
 }
 
 @vertex
-fn first(@location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> FirstOut {
-  return firstAt(blown(draw.model * vec4f(position, 1.0), position.y * length(draw.model[1].xyz)), laidOn(position, normal, uv), vcolor.a * draw.tint.a);
+fn first(@builtin(instance_index) one: u32, @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f, @location(3) vcolor: vec4f) -> FirstOut {
+  thing = one;
+  return firstAt(blown(draws[thing].model * vec4f(position, 1.0), position.y * length(draws[thing].model[1].xyz)), laidOn(position, normal, uv), vcolor.a * draws[thing].tint.a);
 }
 
 @vertex
 fn bentFirst(
+  @builtin(instance_index) one: u32,
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
   @location(2) uv: vec2f,
@@ -754,7 +765,8 @@ fn bentFirst(
   @location(4) which: vec4u,
   @location(5) weights: vec4f,
 ) -> FirstOut {
-  return firstAt(vec4f(vec4f(position, 1.0) * bend(which, weights), 1.0), uv, vcolor.a * draw.tint.a);
+  thing = one;
+  return firstAt(vec4f(vec4f(position, 1.0) * bend(which, weights), 1.0), uv, vcolor.a * draws[thing].tint.a);
 }
 
 @fragment

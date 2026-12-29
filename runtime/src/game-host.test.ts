@@ -156,6 +156,43 @@ test('stopping and restarting during a frame leaves one loop, and frames do not 
   frames.length = 0;
 });
 
+test('a picture that takes longer than the screen gives it is followed at once by one more, with all the time that has passed', async () => {
+  const { core, steps } = fakeCore();
+  const waiting: (() => void)[] = [];
+  const host = new GameHost(
+    core,
+    fakeRenderer(() => new Promise((ok) => waiting.push(() => ok({ ok: true, stats: {} })))),
+    new InputMapper(undefined, { gamepads: () => [] }),
+  );
+  const done = async (): Promise<void> => {
+    waiting.shift()?.();
+    for (let i = 0; i < 12; i++) await Promise.resolve();
+  };
+  host.start();
+  await runFrames(1000);
+  assert.equal(waiting.length, 1);
+  await done();
+  assert.equal(waiting.length, 0, 'one that is in time is followed by the next at the beat of the screen');
+  await runFrames(1017);
+  assert.equal(steps.length, 1);
+  // Now the screen shows three pictures while one is made.
+  await runFrames(1034);
+  await runFrames(1050);
+  await runFrames(1067);
+  assert.equal(waiting.length, 1, 'only one picture is made at a time');
+  assert.equal(steps.length, 1);
+  await done();
+  assert.equal(waiting.length, 1, 'the next one does not wait for the screen');
+  assert.equal(steps.length, 4, 'and only one is made for all the time that has passed');
+  await done();
+  assert.equal(waiting.length, 0);
+  await runFrames(1084);
+  assert.equal(steps.length, 5);
+  await done();
+  host.stop();
+  frames.length = 0;
+});
+
 test('presses made around a pause do not reach the game after it', async () => {
   const { core, steps } = fakeCore();
   const input = new InputMapper(undefined, { gamepads: () => [] });

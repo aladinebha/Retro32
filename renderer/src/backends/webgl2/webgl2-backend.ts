@@ -1,6 +1,7 @@
 import { SPRITE_RECT_STRIDE, SPRITE_VERTEX_STRIDE, type SpriteBatchOutput } from '../../renderer-2d/sprite-batch.ts';
 import { BILLBOARD_VERTEX_STRIDE, type BillboardBatch } from '../../renderer-3d/billboard-batch.ts';
-import { BONE_FLOATS, DRAW_UNIFORM_SIZE, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
+import { MOST_IN_RUN, type Run } from '../../renderer-3d/runs.ts';
+import { BONE_FLOATS, DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE } from '../../renderer-3d/uniforms.ts';
 import billboardFrag from '../../shaders/glsl/billboard.frag';
 import billboardVert from '../../shaders/glsl/billboard.vert';
 import blurFrag from '../../shaders/glsl/blur.frag';
@@ -20,14 +21,12 @@ import spriteSmoothVert from '../../shaders/glsl/sprite-smooth.vert';
 import {
   type Backend,
   type BackendEvents,
-  drawnIn,
   FINISH_UNIFORM_SIZE,
   type FinishPassInput,
   type Laid,
   LIGHT_VERTEX_STRIDE,
   type LightsPassInput,
   type NdcRect,
-  type Part3D,
   type Picture,
   rgbaToFloats,
   type ScenePassInput,
@@ -171,7 +170,9 @@ export class WebGl2Backend implements Backend {
   private frame = 0;
   private spriteUbo: WebGLBuffer;
   private frameUbo: WebGLBuffer;
+  /** The numbers of all things of a scene, and how many bytes there are for them. */
   private drawUbo: WebGLBuffer;
+  private drawSize = 0;
   private spriteVao: WebGLVertexArrayObject;
   private spriteVbo: WebGLBuffer;
   private spriteIbo: WebGLBuffer;
@@ -250,8 +251,6 @@ export class WebGl2Backend implements Backend {
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
     gl.bufferData(gl.UNIFORM_BUFFER, FRAME_UNIFORM_SIZE, gl.DYNAMIC_DRAW);
     this.drawUbo = must(gl.createBuffer(), 'buffer');
-    gl.bindBuffer(gl.UNIFORM_BUFFER, this.drawUbo);
-    gl.bufferData(gl.UNIFORM_BUFFER, DRAW_UNIFORM_SIZE, gl.DYNAMIC_DRAW);
 
     this.finishUbo = must(gl.createBuffer(), 'buffer');
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.finishUbo);
@@ -350,7 +349,7 @@ export class WebGl2Backend implements Backend {
     for (const sh of it.shaders) gl.deleteShader(sh);
     for (const [name, place] of [
       ['Frame', 1],
-      ['Draw', 2],
+      ['Draws', 2],
     ] as const) {
       const block = gl.getUniformBlockIndex(it.program, name);
       if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(it.program, block, place);
@@ -713,7 +712,7 @@ export class WebGl2Backend implements Backend {
     this.source(3, this.black, null);
     this.source(4, this.black, null);
     this.source(6, this.black, null);
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, this.drawUbo);
+    this.giveDraws(input);
     if (input.boneCount > 0) this.writeBones(input.bones, input.boneCount);
     let shadow = this.noShadow;
     if (input.shadowSize > 0) {
@@ -723,7 +722,7 @@ export class WebGl2Backend implements Backend {
       gl.viewport(0, 0, map.width, map.height);
       gl.clearDepth(1);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      this.drawMeshes(input, 'sun', 'sun', true);
+      this.drawRuns(input, input.runs.sun, 'sun', true);
       shadow = map.depth;
     }
     if (input.mirrored) {
@@ -744,14 +743,14 @@ export class WebGl2Backend implements Backend {
     gl.colorMask(false, false, false, false);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(0.05, 4);
-    for (const i of input.first) this.drawMesh(input, i, 'first', input.draws[i]!.doubleSided);
+    this.drawRuns(input, input.runs.first, 'first');
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.colorMask(true, true, true, true);
     if (input.contact) this.source(6, this.farFrom(to), null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
     this.source(1, shadow, null);
     gl.depthFunc(gl.LEQUAL);
-    this.drawMeshes(input, 'here', 'colour', false);
+    this.drawRuns(input, input.runs.here, 'colour');
     this.drawThrough(input, 'here');
     if (input.billboards) this.drawBillboards(input.billboards, input);
     gl.bindVertexArray(null);
@@ -783,54 +782,73 @@ export class WebGl2Backend implements Backend {
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.frameUbo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uniforms);
     // Both sides: seen from below, the far side of a thing closes the gap where it stands on the ground.
-    this.drawMeshes(input, role, 'mirrored', true);
+    this.drawRuns(input, input.runs[role], 'mirrored', true);
     this.drawThrough(input, role);
     if (input.billboards && role === 'mirror') this.drawBillboards(input.billboards, input);
     return t;
   }
 
-  private drawMeshes(input: ScenePassInput, part: Part3D, job: Job, bothSides: boolean): void {
-    input.draws.forEach((d, i) => {
-      if (drawnIn(part, d)) this.drawMesh(input, i, job, bothSides || d.doubleSided);
-    });
-  }
-
   /** What is seen through, over all that is solid, the farthest first. */
-  private drawThrough(input: ScenePassInput, part: Part3D): void {
+  private drawThrough(input: ScenePassInput, part: 'here' | 'mirror' | 'beyond'): void {
     const gl = this.gl;
-    if (input.through.length === 0) return;
+    const runs = input.runs.through[part];
+    if (runs.length === 0) return;
     gl.enable(gl.BLEND);
     gl.depthMask(false);
-    for (const i of input.through) {
-      const d = input.draws[i]!;
-      if (!drawnIn(part, d, true)) continue;
-      this.blend(d.clear === 'light' ? 1 : 0);
-      this.drawMesh(input, i, 'through', d.doubleSided);
-    }
+    this.drawRuns(input, runs, 'through');
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
 
-  private drawMesh(input: ScenePassInput, i: number, job: Job, twoSides: boolean): void {
+  /** One order for each run; and what a run has in common with the one before it is not told again. */
+  private drawRuns(input: ScenePassInput, runs: readonly Run[], job: Job, bothSides = false): void {
     const gl = this.gl;
-    const d = input.draws[i]!;
-    const mesh = this.meshes.get(d.meshHandle);
-    if (!mesh) return;
-    gl.useProgram(this.meshProgram(job, d.bent, d.holes));
-    const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
-    if (twoSides) gl.disable(gl.CULL_FACE);
-    else gl.enable(gl.CULL_FACE);
-    gl.bindBuffer(gl.UNIFORM_BUFFER, this.drawUbo);
-    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.drawUniforms, (i * DRAW_UNIFORM_STRIDE) / 4, DRAW_UNIFORM_SIZE / 4);
-    const filtered = input.smooth && tex !== this.white;
-    const sampler = this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null;
-    if (job !== 'sun' && job !== 'first') {
-      this.source(5, (d.glowHandle && this.textures.get(d.glowHandle)?.texture) || this.black, sampler);
-      this.source(7, (d.detailHandle && this.textures.get(d.detailHandle)?.texture) || this.black, this.samplers[3] ?? null);
+    const coloured = job !== 'sun' && job !== 'first';
+    const white = this.samplers[3] ?? null;
+    let last: { program?: WebGLProgram; twoSides?: boolean; mesh?: GlMesh; pictures: (WebGLTexture | null)[]; sampler?: WebGLSampler | null } = {
+      pictures: [],
+    };
+    for (const { kind, at, count } of runs) {
+      const mesh = this.meshes.get(kind.meshHandle);
+      if (!mesh) continue;
+      const program = this.meshProgram(job, kind.bent, kind.holes);
+      if (program !== last.program) gl.useProgram(program);
+      const twoSides = bothSides || kind.doubleSided;
+      if (twoSides !== last.twoSides) {
+        if (twoSides) gl.disable(gl.CULL_FACE);
+        else gl.enable(gl.CULL_FACE);
+      }
+      if (kind.clear) this.blend(kind.clear === 'light' ? 1 : 0);
+      const tex = (kind.textureHandle && this.textures.get(kind.textureHandle)) || this.white;
+      const filtered = input.smooth && tex !== this.white;
+      const sampler = this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null;
+      const other = sampler !== last.sampler;
+      const pictures = [tex.texture];
+      if (coloured) {
+        pictures.push(
+          (kind.glowHandle && this.textures.get(kind.glowHandle)?.texture) || this.black,
+          (kind.detailHandle && this.textures.get(kind.detailHandle)?.texture) || this.black,
+        );
+        if (other || pictures[1] !== last.pictures[1]) this.source(5, pictures[1]!, sampler);
+        if (pictures[2] !== last.pictures[2]) this.source(7, pictures[2]!, white);
+      }
+      if (other || pictures[0] !== last.pictures[0]) this.source(0, pictures[0]!, sampler);
+      if (mesh !== last.mesh) gl.bindVertexArray(mesh.vao);
+      last = { program, twoSides, mesh, pictures, sampler };
+      gl.bindBufferRange(gl.UNIFORM_BUFFER, 2, this.drawUbo, at * DRAW_UNIFORM_STRIDE, MOST_IN_RUN * DRAW_UNIFORM_STRIDE);
+      gl.drawElementsInstanced(gl.TRIANGLES, mesh.indexCount, mesh.indexType, 0, count);
     }
-    this.source(0, tex.texture, sampler);
-    gl.bindVertexArray(mesh.vao);
-    gl.drawElements(gl.TRIANGLES, mesh.indexCount, mesh.indexType, 0);
+  }
+
+  /** The numbers of all things at once. A shader is given room for as many as one order can draw, also after the last of them. */
+  private giveDraws(input: ScenePassInput): void {
+    const gl = this.gl;
+    const bytes = (input.drawCount + MOST_IN_RUN) * DRAW_UNIFORM_STRIDE;
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.drawUbo);
+    if (bytes > this.drawSize) this.drawSize = 2 ** Math.ceil(Math.log2(bytes));
+    // A new one each time: the card may still read the old one, for the picture before this.
+    gl.bufferData(gl.UNIFORM_BUFFER, this.drawSize, gl.DYNAMIC_DRAW);
+    if (input.drawCount > 0) gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.drawUniforms, 0, (input.drawCount * DRAW_UNIFORM_STRIDE) / 4);
   }
 
   private drawBillboards(boards: BillboardBatch, input: ScenePassInput): void {

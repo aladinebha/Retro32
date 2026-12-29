@@ -295,7 +295,9 @@ Rules (and, in the same order, the script host) receive one list of events per s
 - Packets are rejected as a whole, before any GPU work, when they break the
   format or exceed the renderer budgets (`protocol/frame-packet.md`).
 - WebGPU pipeline failures fall back to WebGL2 under `auto`; validation errors
-  fail the frame.
+  fail the frame after the one they were in, because nobody waits for the answer
+  of the browser's graphics process
+  ([ADR 0082](adr/0082-fewer-orders-and-no-waiting.md)).
 - When the browser takes the graphics away (a lost WebGPU device or WebGL2
   context), `GameScreen` puts a new canvas with a new renderer in the place of
   the old one and fills it again, and `GameHost` holds the game in its step

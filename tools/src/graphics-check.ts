@@ -242,6 +242,33 @@ async function twice(browser: Browser, site: Site): Promise<void> {
   await page.close();
 }
 
+/**
+ * Whether all was well with a picture is answered by another process, when the picture is long gone. A game does not wait for that, and it is told all
+ * the same: a mistake is not only written down.
+ */
+async function wrongLater(browser: Browser, site: Site): Promise<void> {
+  const { page, errors } = await open(browser, `${site.runtimeOrigin}/run.html?hooks=1&backend=webgpu&game=coin-run`);
+  await until(async () => (await stateOf(page)).tick > 20);
+  await page.evaluate(`(() => {
+    const device = document.getElementById('view').getContext('webgpu').getConfiguration().device;
+    const real = device.popErrorScope.bind(device);
+    device.popErrorScope = () => {
+      delete device.popErrorScope;
+      return real().then(() => new Promise((ok) => setTimeout(() => ok({ message: 'made for this check' }), 60)));
+    };
+  })()`);
+  const failure = (): string => errors.find((line) => line.includes('made for this check')) ?? '';
+  const took = await until(async () => failure() !== '', 5000);
+  const at = await stateOf(page);
+  await sleep(300);
+  check(
+    'webgpu: a mistake that is reported when its picture is gone still ends the game, and is told',
+    Number.isFinite(took) && (await stateOf(page)).tick === at.tick,
+    `after ${took} ms at step ${at.tick}: "${failure()}"`,
+  );
+  await page.close();
+}
+
 const launch = (): Promise<Browser> =>
   puppeteer.launch({ executablePath: chromePath(), headless: true, args: [...CHROME_ARGS, '--autoplay-policy=user-gesture-required'] });
 
@@ -256,6 +283,7 @@ try {
   await tapped(browser, site);
   await refused(browser, site);
   await twice(browser, site);
+  await wrongLater(browser, site);
   await crash(site, 'webgl2', 'coin-run');
   await crash(site, 'webgpu', 'gem-garden');
 } finally {

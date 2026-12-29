@@ -33,7 +33,8 @@ import { WebGl2Backend } from './backends/webgl2/webgl2-backend.ts';
 import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { BillboardBatcher } from './renderer-3d/billboard-batch.ts';
-import { type Asked, aroundBones, type Ball, ballOf, mayBeSeen, nearFirst, placed, reachOfBones, type Sides, sidesOf } from './renderer-3d/cull.ts';
+import { aroundBones, type Ball, ballOf, mayBeSeen, placed, reachOfBones, type Sides, sidesOf } from './renderer-3d/cull.ts';
+import { arrange, type Thing } from './renderer-3d/runs.ts';
 import {
   BONE_FLOATS,
   castsShadows,
@@ -48,16 +49,7 @@ import {
   packWet,
   SHADOW_MATRIX,
 } from './renderer-3d/uniforms.ts';
-import {
-  type Backend,
-  type BackendEvents,
-  type BackendName,
-  FINISH_UNIFORM_SIZE,
-  type Mirrored,
-  type NdcRect,
-  type Picture,
-  type ScenePassDraw,
-} from './shared/backend.ts';
+import { type Backend, type BackendEvents, type BackendName, FINISH_UNIFORM_SIZE, type Mirrored, type NdcRect, type Picture } from './shared/backend.ts';
 import { type CardWish, mayAsk } from './shared/card.ts';
 import { type PresentLayout, presentLayout } from './shared/layout.ts';
 import {
@@ -109,6 +101,8 @@ export interface FrameStats {
   spriteBatches: number;
   spritesCulled: number;
   draws3d: number;
+  /** With how many orders the camera's picture of them is drawn: those that are alike need one. */
+  orders3d: number;
   /** Those of `draws3d` that the camera cannot see. They may still throw a shadow into the picture, or be seen in a wet ground. */
   culled3d: number;
   billboards: number;
@@ -263,7 +257,9 @@ export class Renderer {
   private bones = new Float32Array(0);
   private boards = new BillboardBatcher();
   private finishUniforms = new Float32Array(FINISH_UNIFORM_SIZE / 4);
-  private sceneDraws: ScenePassDraw[] = [];
+  private things: Thing[] = [];
+  /** The numbers of the things as they come; `drawUniforms` has them in the order in which they are drawn. */
+  private packed = new Float32Array(0);
   private warnedKinds = new Set<number>();
 
   /** When the last picture was drawn. */
@@ -494,8 +490,8 @@ export class Renderer {
     return { rect, window, picture };
   }
 
-  /** Returns how many things are not in the picture of the camera. */
-  private drawScene(pkt: PacketView, pass: PassView, h: Scene3DHeader, size: Size, rect: NdcRect): number {
+  /** Returns how many things are not in the picture of the camera, and with how many orders the others are drawn. */
+  private drawScene(pkt: PacketView, pass: PassView, h: Scene3DHeader, size: Size, rect: NdcRect): { culled: number; orders: number } {
     const res = this.resources;
     const smooth = (pass.flags & PassFlags.Smooth) !== 0;
     const lights = Array.from({ length: Math.min(h.lightCount, this.quality.lamps) }, (_, i) => readLight3D(pkt, pass, i));
@@ -510,10 +506,11 @@ export class Renderer {
     };
     let culled = 0;
     const floatsPerDraw = DRAW_UNIFORM_STRIDE / 4;
-    if (this.drawUniforms.length < h.count * floatsPerDraw) this.drawUniforms = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
-    this.sceneDraws.length = 0;
-    const through: { which: number; far: number }[] = [];
-    const asked: Asked[] = [];
+    if (this.packed.length < h.count * floatsPerDraw) {
+      this.packed = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
+      this.drawUniforms = new Float32Array(this.packed.length);
+    }
+    this.things.length = 0;
     let windows = false;
     let others = false;
     let deep = false;
@@ -528,7 +525,7 @@ export class Renderer {
       const detail = this.quality.detail ? this.details.get(this.draw.textureId) : undefined;
       const over = detail && res.get('texture', detail.texture);
       if (over) over.used = this.drawn;
-      packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw, boneCount, lampsAt(ball, lights), over && detail);
+      packDrawUniforms(this.draw, this.packed, i * floatsPerDraw, boneCount, lampsAt(ball, lights), over && detail);
       if (first !== undefined && rest) {
         const needed = boneCount + rest.length / 16;
         if (this.bones.length < needed * BONE_FLOATS) {
@@ -551,9 +548,7 @@ export class Renderer {
       const [x, y, z, radius] = ball ?? [this.draw.model[12]!, this.draw.model[13]!, this.draw.model[14]!, 0];
       const far = -(h.view[2]! * x + h.view[6]! * y + h.view[10]! * z + h.view[14]!);
       const holes = this.holes.mesh.has(this.draw.meshId) || this.holes.texture.has(this.draw.textureId) || this.draw.tint >>> 24 < 128;
-      if (clear) through.push({ which: i, far });
-      else if (!beyond && seen.here) asked.push({ which: i, near: far - radius, holes });
-      this.sceneDraws.push({
+      this.things.push({
         meshHandle: res.get('mesh', this.draw.meshId)?.handle ?? 0,
         textureHandle: this.draw.textureId ? (res.get('texture', this.draw.textureId)?.handle ?? 0) : 0,
         bent: rest !== undefined,
@@ -565,21 +560,26 @@ export class Renderer {
         detailHandle: over?.handle ?? 0,
         beyond,
         seen,
+        far,
+        near: far - radius,
       });
     }
     packWet(this.frameUniforms, (pkt.frame % 216_000) / 60, windows && others);
     const contact = this.quality.contact && deep && (h.flags & Scene3DFlags.PixelLight) !== 0 && (h.flags & Scene3DFlags.Lighting) !== 0;
     this.frameUniforms[47] = contact ? 1 + this.quality.lampRays : 0;
-    through.sort((a, b) => b.far - a.far || a.which - b.which);
+    const mirrored = h.wet.strength > 0 || windows;
+    const { order, runs } = arrange(this.things, { mirrored, beyond: windows && others });
+    order.forEach((i, at) => {
+      this.drawUniforms.set(this.packed.subarray(i * floatsPerDraw, (i + 1) * floatsPerDraw), at * floatsPerDraw);
+    });
     const effects = pkt.passes.find((it) => it.kind === PassKind.Effects3D);
     this.backend.scenePass({
       ...size,
       clear: pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined,
       frameUniforms: this.frameUniforms,
       drawUniforms: this.drawUniforms,
-      draws: this.sceneDraws,
-      first: nearFirst(asked),
-      through: through.map((it) => it.which),
+      drawCount: order.length,
+      runs,
       bones: this.bones,
       boneCount,
       billboards: this.boards.build(pkt, pass, h, (id) => res.get('atlas', id), smooth, effects && readEffects3D(pkt, effects)),
@@ -588,10 +588,10 @@ export class Renderer {
       antialias: this.quality.antialias && (h.flags & Scene3DFlags.Antialias) !== 0,
       shadowSize: sunny ? h.shadowSize : 0,
       contact,
-      mirrored: h.wet.strength > 0 || windows ? this.mirrored(h.wet.height, size, windows && others) : undefined,
+      mirrored: mirrored ? this.mirrored(h.wet.height, size, windows && others) : undefined,
       rect,
     });
-    return culled;
+    return { culled, orders: runs.here.length + runs.through.here.length };
   }
 
   /** The ball in which a thing is, in the world; nothing when that is not known. */
@@ -692,6 +692,7 @@ export class Renderer {
       spriteBatches: 0,
       spritesCulled: 0,
       draws3d: 0,
+      orders3d: 0,
       culled3d: 0,
       billboards: 0,
       lights: 0,
@@ -723,7 +724,9 @@ export class Renderer {
           stats.passes++;
         } else if (pass.kind === PassKind.Scene3D) {
           const h = readScene3DHeader(pkt, pass);
-          stats.culled3d += this.drawScene(pkt, pass, h, sizeOf(h.internalWidth, h.internalHeight), rect);
+          const { culled, orders } = this.drawScene(pkt, pass, h, sizeOf(h.internalWidth, h.internalHeight), rect);
+          stats.culled3d += culled;
+          stats.orders3d += orders;
           stats.draws3d += h.count;
           stats.billboards += h.billboardCount;
           stats.lights += h.lightCount;

@@ -192,31 +192,33 @@ export class GameHost {
     this.clock.resetTiming();
     this.quiet();
     this.dirty = true;
+    let latest = 0;
+    let waits = false;
     const loop = async (now: number) => {
       if (!current()) return;
-      // A frame of a stopped loop may still be rendering; wait for it.
+      // The next picture is asked for before this one is made: when one takes a little longer than the screen gives it, the next begins as soon as it is
+      // done, and not at the beat of the screen after that, which would be half as many pictures.
+      this.raf = requestAnimationFrame(loop);
+      latest = now;
+      if (waits) return;
+      waits = true;
+      // The picture before this one, or one of a stopped loop, may still be in the making.
       await this.settled;
-      if (!current()) return;
-      if (this.held) {
-        this.raf = requestAnimationFrame(loop);
-        return;
-      }
-      const run = this.frame(now);
+      waits = false;
+      if (!current() || this.held) return;
+      const run = this.frame(latest);
       this.settled = run.then(
         () => undefined,
         () => undefined,
       );
       try {
         const info = await run;
-        if (!current()) return;
-        this.opts.onFrame?.(info);
+        if (current()) this.opts.onFrame?.(info);
       } catch (e) {
         if (!current()) return;
         this.stop();
         this.opts.onError?.(e instanceof Error ? e : new Error(String(e)));
-        return;
       }
-      if (current()) this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
     // A hidden page gets no frames: forget the gap instead of fast-forwarding through it.

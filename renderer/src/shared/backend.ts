@@ -1,45 +1,13 @@
 /** Contract implemented by the WebGPU and WebGL2 backends. */
 import type { SpriteBatchOutput } from '../renderer-2d/sprite-batch.ts';
 import type { BillboardBatch } from '../renderer-3d/billboard-batch.ts';
+import type { Runs } from '../renderer-3d/runs.ts';
 import type { ImageData8, MeshData } from './resources.ts';
 
 export type BackendName = 'webgpu' | 'webgl2';
 
 /** Output-space rectangle in normalised device coordinates: x0, y0 (bottom-left), x1, y1. */
 export type NdcRect = [number, number, number, number];
-
-export interface ScenePassDraw {
-  meshHandle: number;
-  /** 0 = untextured (white). */
-  textureHandle: number;
-  doubleSided: boolean;
-  /** Whether it bends with bones, whose places are in `bones` from the number on that its uniforms say. */
-  bent: boolean;
-  /** Whether it stands in the light of the sun, so that there is a shadow behind it. */
-  casts: boolean;
-  /** Something behind it is seen: it is laid over that, or added to it, after all that is solid. */
-  clear: 'glass' | 'light' | undefined;
-  /** Parts of it are cut out, which its texture, its corners or its colour say. */
-  holes: boolean;
-  /** The texture that says what shines by itself; 0 = nothing does. */
-  glowHandle: number;
-  /** The fine picture that is laid over the texture; 0 = none. */
-  detailHandle: number;
-  /** It is on the other side, and only drawn for what a window shows. */
-  beyond: boolean;
-  /** Whether it may be in the picture of the camera, of the sun, and in those that a wet ground shows. */
-  seen: { here: boolean; sun: boolean; mirror: boolean };
-}
-
-/** What of a scene is drawn: what the sun sees, what is here, the same in a wet ground, or what is on the other side of that. */
-export type Part3D = 'sun' | 'here' | 'mirror' | 'beyond';
-
-/** Whether a thing is in that part. What is seen through is asked for on its own, after the rest (see `ScenePassInput.through`). */
-export const drawnIn = (part: Part3D, d: ScenePassDraw, clear = false): boolean => {
-  if ((d.clear !== undefined) !== clear) return false;
-  if (part === 'beyond') return d.beyond && d.seen.mirror;
-  return !d.beyond && d.seen[part] && (part !== 'sun' || d.casts);
-};
 
 /** A picture of the scene upside down, which the wet ground shows: the first is of what is here, the second of the other side. */
 export interface Mirrored {
@@ -59,13 +27,11 @@ export interface ScenePassInput {
   /** RGBA8 clear colour, or undefined for transparent. */
   clear: number | undefined;
   frameUniforms: Float32Array<ArrayBuffer>;
+  /** The numbers of all things, one after the other as `runs` counts them, and how many things there are. */
   drawUniforms: Float32Array<ArrayBuffer>;
-  draws: readonly ScenePassDraw[];
-  /** Those of the draws that are asked what is nearest in each pixel, in the order in which that costs least. */
-  first: readonly number[];
-  /** Those of the draws through which something is seen, the farthest first. */
-  through: readonly number[];
-  /** The matrices of the bones of all draws, three rows of four numbers for each. */
+  drawCount: number;
+  runs: Runs;
+  /** The matrices of the bones of all things, three rows of four numbers for each. */
   bones: Float32Array<ArrayBuffer>;
   boneCount: number;
   billboards: BillboardBatch | undefined;
