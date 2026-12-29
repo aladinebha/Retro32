@@ -29,9 +29,20 @@ export interface AtlasDesc {
   grid?: AtlasGrid;
 }
 
+/** A fine picture that is laid over a texture, for whoever comes so close that the texture itself is blurred. From far away nothing is seen of it. */
+export interface DetailDesc {
+  /** ID of the texture that is laid over it. It repeats, whatever it does elsewhere. */
+  texture: number;
+  /** Metres that it covers, on every side of a thing. */
+  size: number;
+  /** How much of it is seen, 0 to 1. */
+  strength: number;
+}
+
 export interface TextureDesc {
   image: ImageData8;
   repeat: boolean;
+  detail?: DetailDesc | undefined;
 }
 
 export interface MeshData {

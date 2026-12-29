@@ -38,7 +38,8 @@ out vec3 vNormal;
 out vec3 vShadow;
 flat out vec2 vLook;
 flat out vec4 vSkin;
-flat out uvec3 vLamps;
+flat out uvec4 vLamps;
+out vec3 vPlace;
 // The place on a side of a thing in metres, seen from where the side looks. A block, which reaches from -0.5 to 0.5, begins with a whole picture at a corner.
 vec2 metres() {
   vec3 p = (aPos + 0.5) * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
@@ -96,7 +97,8 @@ void main() {
   vNormal = n;
   int kind = int(drawFlags.x);
   vSkin = vec4(skin.xyz, (kind & 8) != 0 ? skin.w : 0.0);
-  vLamps = reached.xyz;
+  vLamps = reached;
+  vPlace = aPos * vec3(length(model[0].xyz), length(model[1].xyz), length(model[2].xyz));
   bool window = (kind & 2) != 0;
   bool lit = ambient.w > 0.5 && (kind & 1) == 0;
   vLook = vec2((lit ? 1.0 : 0.0) + (window ? 2.0 : 0.0) + ((kind & 16) != 0 ? 4.0 : 0.0), drawFlags.w);

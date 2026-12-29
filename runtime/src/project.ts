@@ -35,6 +35,8 @@ export interface AssetEntry extends Sheet, Partial<Omit<SoundAsset, 'id' | 'kind
   kind: 'atlas' | 'texture' | 'mesh' | 'script' | 'sound' | 'effect';
   source: string;
   repeat?: boolean;
+  /** Textures: another texture that is laid over this one where somebody comes close to it. It covers `size` metres, and `strength` says how much of it is seen. */
+  detail?: { texture: string; size: number; strength?: number };
   /** Meshes: how a simple shape is made. */
   shape?: Shape;
   /** Meshes that bend: the names of their bones, in the order of the model file. */

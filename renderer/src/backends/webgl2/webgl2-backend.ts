@@ -118,7 +118,7 @@ function definesFor(job: Job, bent: boolean, holes: boolean): { vert: string; fr
 }
 
 /** Where the textures of the 3D shaders are. The bones have a place of their own, between them. */
-const UNITS = { uTex: 0, uShadow: 1, uBones: 2, uMirror: 3, uBeyond: 4, uGlow: 5, uFar: 6 } as const;
+const UNITS = { uTex: 0, uShadow: 1, uBones: 2, uMirror: 3, uBeyond: 4, uGlow: 5, uFar: 6, uDetail: 7 } as const;
 
 const VERSION = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
 /** The 3D shaders, which share the numbers of a pass. */
@@ -824,7 +824,10 @@ export class WebGl2Backend implements Backend {
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, input.drawUniforms, (i * DRAW_UNIFORM_STRIDE) / 4, DRAW_UNIFORM_SIZE / 4);
     const filtered = input.smooth && tex !== this.white;
     const sampler = this.samplers[(filtered ? 2 : 0) + (tex.repeat ? 1 : 0)] ?? null;
-    if (job !== 'sun' && job !== 'first') this.source(5, (d.glowHandle && this.textures.get(d.glowHandle)?.texture) || this.black, sampler);
+    if (job !== 'sun' && job !== 'first') {
+      this.source(5, (d.glowHandle && this.textures.get(d.glowHandle)?.texture) || this.black, sampler);
+      this.source(7, (d.detailHandle && this.textures.get(d.detailHandle)?.texture) || this.black, this.samplers[3] ?? null);
+    }
     this.source(0, tex.texture, sampler);
     gl.bindVertexArray(mesh.vao);
     gl.drawElements(gl.TRIANGLES, mesh.indexCount, mesh.indexType, 0);

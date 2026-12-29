@@ -109,21 +109,24 @@ function scripts(name: string): Map<string, string> {
   );
 }
 
+/** What is said against a change; nothing when it is made. */
+function refusal(doc: Document, change: (tx: Transaction) => void): string {
+  const tx = doc.begin();
+  try {
+    change(tx);
+    doc.commit(tx, { method: 'x', summary: 'x' });
+    return '';
+  } catch (e) {
+    doc.abort(tx);
+    return (e as Error).message;
+  }
+}
+
 test('a part that was fine is looked at again when what it names has changed', () => {
   const doc = new Document({ now: () => 0, rules: projectRules() });
   const project = JSON.parse(readFileSync(`${root}examples/coin-run/project.json`, 'utf8')) as JsonObject;
   doc.load(project, scripts('coin-run'), { method: 'x', summary: 'x' });
-  const refused = (change: (tx: Transaction) => void): string => {
-    const tx = doc.begin();
-    try {
-      change(tx);
-      doc.commit(tx, { method: 'x', summary: 'x' });
-      return '';
-    } catch (e) {
-      doc.abort(tx);
-      return (e as Error).message;
-    }
-  };
+  const refused = (change: (tx: Transaction) => void): string => refusal(doc, change);
   // Nothing about the entities changes here, only the asset they show.
   assert.match(
     refused((tx) => tx.set('/assets/0/id', 'renamed')),
@@ -181,5 +184,35 @@ test('the lists are as long as the schema allows', () => {
       translations: schema.properties.translations?.maxItems,
     },
     LIST_LIMITS,
+  );
+});
+
+test('an asset that names another one, as effects and textures do, is looked at again when that one goes', () => {
+  const doc = new Document({ now: () => 0, rules: projectRules() });
+  const project = JSON.parse(readFileSync(`${root}tests/fixtures/valid-projects/effect.json`, 'utf8')) as JsonObject & { assets: JsonObject[] };
+  const [picture, effect] = project.assets as [JsonObject, JsonObject];
+  project.assets = [
+    effect,
+    { id: 'wall', kind: 'texture', source: 'builtin:crate', detail: { texture: 'sand', size: 1 } },
+    picture,
+    { id: 'sand', kind: 'texture', source: 'builtin:checker' },
+  ];
+  assert.deepEqual(doc.load(project, new Map(), { method: 'x', summary: 'x' }).issues, []);
+  // Something else changes first, so that all of them are known to be fine.
+  assert.equal(
+    refusal(doc, (tx) => tx.set('/name', 'Still fine')),
+    '',
+  );
+  assert.match(
+    refusal(doc, (tx) => tx.remove('/assets/2')),
+    /\/assets\/0\/effect\/pictures\/.* is not an atlas of the project/,
+  );
+  assert.match(
+    refusal(doc, (tx) => tx.remove('/assets/3')),
+    /\/assets\/1\/detail\/texture "sand" is not a texture of the project/,
+  );
+  assert.match(
+    refusal(doc, (tx) => tx.set('/assets/3/id', 'grit')),
+    /\/assets\/1\/detail\/texture "sand"/,
   );
 });

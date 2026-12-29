@@ -97,6 +97,7 @@ export function assetUses(project: RObject, but: ReadonlySet<string> = new Set()
     seen.add(`${dialogue}/${step.atlas}`);
     add(step.atlas, { who: `the dialogue ${dialogue}`, component: 'story', field: 'background' });
   }
+  for (const a of assetsOf(project, 'texture')) if (a.detail) add(a.detail.texture, { who: `the texture ${a.id}`, component: 'texture', field: 'detail' });
   return out;
 }
 

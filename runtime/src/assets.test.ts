@@ -58,6 +58,30 @@ test('binding errors name the asset', () => {
   assert.throws(() => bindAssets(sink, [{ id: 'big', kind: 'atlas', source: 'builtin:coin', grid: { cell: [16, 16], columns: 8, frames: 8 } }]), /asset "big"/);
 });
 
+test('a fine texture is laid over another one by its number, also when it comes later in the list', () => {
+  const laid: unknown[] = [];
+  const sink = Object.assign(new FakeSink(), { createTexture: (id: number, desc: TextureDesc) => laid.push([id, desc.detail]) });
+  const texture = (id: string, detail?: { texture: string; size: number; strength?: number }) => ({
+    id,
+    kind: 'texture' as const,
+    source: 'builtin:checker',
+    ...(detail && { detail }),
+  });
+  bindAssets(sink, [
+    texture('wall', { texture: 'sand', size: 2, strength: 0.5 }),
+    { id: 'cube', kind: 'mesh', source: 'builtin:cube' },
+    texture('sand', { texture: 'wall', size: 3 }),
+    texture('lost', { texture: 'nobody', size: 1 }),
+    texture('plain'),
+  ]);
+  assert.deepEqual(laid, [
+    [1, { texture: 3, size: 2, strength: 0.5 }],
+    [3, { texture: 1, size: 3, strength: 1 }],
+    [4, undefined],
+    [5, undefined],
+  ]);
+});
+
 test('every built-in source produces valid data', () => {
   for (const [name, src] of BUILTIN_SOURCES) {
     if (src.type === 'image') assert.doesNotThrow(() => validateImage(src.create()), name);

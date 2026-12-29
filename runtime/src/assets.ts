@@ -7,7 +7,7 @@
  * see `png.ts`) and model files (`assets/hero.glb`, see `model-file.ts`), which the caller reads and hands over unpacked.
  */
 import { cube, plane } from '@retro32/renderer/primitives';
-import { type AtlasDesc, type ImageData8, MESH_VERTEX_STRIDE, type MeshData, type TextureDesc } from '@retro32/renderer/resources';
+import { type AtlasDesc, type DetailDesc, type ImageData8, MESH_VERTEX_STRIDE, type MeshData, type TextureDesc } from '@retro32/renderer/resources';
 import { bannerAtlas, checkerTexture, coinAtlas, crateTexture, flagAtlas, fontAtlas, heroAtlas, levelAtlas, particlesAtlas, tilesAtlas } from './art.ts';
 import { FACE_NAMES, faceAtlas } from './faces.ts';
 import { lettersAtlas } from './letters.ts';
@@ -132,7 +132,11 @@ export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [
   assets.forEach((a, i) => {
     if (a.kind !== 'atlas' && a.kind !== 'texture' && a.kind !== 'mesh') return;
     const own = handles[i] as readonly number[];
-    bindOne(sink, a, own, { picture: pictures.get(a.source), model: models.get(a.source) });
+    bindOne(sink, a, own, {
+      picture: pictures.get(a.source),
+      model: models.get(a.source),
+      detail: detailOf(a, (id) => 1 + assets.findIndex((x) => x.id === id)),
+    });
     out.push({ id: a.id, kind: a.kind, handle: own[0] as number, source: a.source });
   });
   return out;
@@ -147,12 +151,18 @@ export function handlesOf(assets: readonly AssetEntry[]): number[][] {
   return assets.map((a, i) => [i + 1, ...(a.kind === 'atlas' ? Object.keys(a.palettes ?? {}).map(() => recoloured++) : [])]);
 }
 
+/** What the renderer is told of the fine picture that is laid over a texture: `handle` gives its number for its name. */
+export function detailOf(a: Pick<AssetEntry, 'detail'>, handle: (id: string) => number | undefined): DetailDesc | undefined {
+  const texture = a.detail && handle(a.detail.texture);
+  return a.detail && texture ? { texture, size: a.detail.size, strength: a.detail.strength ?? 1 } : undefined;
+}
+
 /** Creates the resources of one asset that is art, under its numbers (`handlesOf`). `file` is what is in its own file, if it has one. Returns the bytes that they take. */
 export function bindOne(
   sink: ResourceSink,
   a: AssetEntry,
   [handle = 0, ...recoloured]: readonly number[],
-  { picture: own, model }: { picture?: ImageData8 | undefined; model?: ModelFile | undefined },
+  { picture: own, model, detail }: { picture?: ImageData8 | undefined; model?: ModelFile | undefined; detail?: DetailDesc | undefined },
 ): number {
   const where = `asset "${a.id}" (${a.source})`;
   const src = own ? image(() => own) : model ? mesh(() => model.mesh) : BUILTIN_SOURCES.get(a.source);
@@ -169,7 +179,7 @@ export function bindOne(
     if (src.type !== 'image') throw new Error(`is a mesh, not an image for a ${a.kind}`);
     if (a.kind !== 'atlas') {
       const picture = src.create();
-      sink.createTexture(handle, { image: picture, repeat: a.repeat ?? true });
+      sink.createTexture(handle, { image: picture, repeat: a.repeat ?? true, detail });
       // It has smaller copies of itself for what is far away.
       return Math.ceil((picture.data.byteLength * 4) / 3);
     }

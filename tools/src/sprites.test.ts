@@ -161,6 +161,31 @@ test('renaming an asset changes everything that names it, and it keeps its place
   assert.equal((await r.call('asset.rename', { id: 'coin', to: 'coin' })).changed, false);
 });
 
+test('a fine texture over another one: laid on, listed, renamed with it, kept from being removed, and taken away', async (t) => {
+  const r = await heroGame(t);
+  await r.call('asset.add', { id: 'wall', kind: 'texture', source: 'builtin:crate' });
+  await r.call('asset.add', { id: 'sand', kind: 'texture', source: 'builtin:checker' });
+  const wall = async () => ((await r.call('asset.list')).assets as JsonObject[]).find((a) => a.id === 'wall');
+  await r.call('asset.update', { id: 'wall', detail: { texture: 'sand', size: 2 } });
+  assert.deepEqual((await wall())?.detail, { texture: 'sand', size: 2 });
+  assert.equal((await r.call('asset.rename', { id: 'sand', to: 'grit' })).updated, 1);
+  assert.deepEqual((await wall())?.detail, { texture: 'grit', size: 2 });
+  assert.match((await r.fail('asset.remove', { id: 'grit' })).message, /detail\/texture.*"grit" is not a texture of the project/);
+  await r.call('asset.update', { id: 'wall', detail: { texture: 'grit', size: 0.5, strength: 0.25 } });
+  assert.deepEqual((await wall())?.detail, { texture: 'grit', size: 0.5, strength: 0.25 });
+  for (const [id, detail] of [
+    ['wall', { texture: 'wall', size: 1 }],
+    ['wall', { texture: 'hero', size: 1 }],
+    ['wall', { texture: 'nobody', size: 1 }],
+    ['hero', { texture: 'grit', size: 1 }],
+  ] as const)
+    assert.equal((await r.fail('asset.update', { id, detail })).code, 'VALIDATION_FAILED', `${detail.texture} over ${id}`);
+  assert.equal((await r.fail('asset.update', { id: 'wall', detail: { texture: 'grit', size: 0 } })).code, 'INVALID_PARAMS');
+  await r.call('asset.update', { id: 'wall', detail: false });
+  assert.equal((await wall())?.detail, undefined);
+  await r.call('asset.remove', { id: 'grit' });
+});
+
 test('pivots and bounds: for the sheet, for single frames, and taken away again', async (t) => {
   const r = await heroGame(t);
   await r.call('sprite.setFrameMetadata', { id: 'hero', pivot: [16, 32], bounds: [8, 4, 16, 28] });

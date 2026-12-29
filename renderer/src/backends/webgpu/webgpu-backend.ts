@@ -351,6 +351,8 @@ export class WebGpuBackend implements Backend {
         { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
         { binding: 2, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
       ],
     });
     this.drawLayout = drawLayout;
@@ -941,7 +943,9 @@ export class WebGpuBackend implements Backend {
     const tex = (d.textureHandle && this.textures.get(d.textureHandle)) || this.white;
     const filtered = input.smooth && tex !== this.white;
     const shines = d.glowHandle ? this.textures.get(d.glowHandle) : undefined;
-    const which = (shines ? d.glowHandle * 2 : 0) + (filtered ? 1 : 0);
+    const fine = d.detailHandle ? this.textures.get(d.detailHandle) : undefined;
+    // One number for the three, as this is asked for each thing in each picture: there are never two million textures.
+    const which = ((shines ? d.glowHandle : 0) * 0x200000 + (fine ? d.detailHandle : 0)) * 2 + (filtered ? 1 : 0);
     let group = tex.sceneGroups.get(which);
     if (!group) {
       group = this.device.createBindGroup({
@@ -953,6 +957,8 @@ export class WebGpuBackend implements Backend {
             resource: filtered ? (tex.repeat ? this.filteredRepeat : this.filteredClamp) : tex.repeat ? this.nearestRepeat : this.nearestClamp,
           },
           { binding: 2, resource: (shines?.texture ?? this.black).createView() },
+          { binding: 3, resource: (fine?.texture ?? this.black).createView() },
+          { binding: 4, resource: this.filteredRepeat },
         ],
       });
       tex.sceneGroups.set(which, group);

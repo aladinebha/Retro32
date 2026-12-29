@@ -952,7 +952,7 @@ Result:
 
 ### asset.rename
 
-**Rename an asset.** Gives an asset another id and changes every component (of entities and prefabs), scene, character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path. Scripts play sounds by their ids and are not changed: `scripts` names those that have the old one in quotes.
+**Rename an asset.** Gives an asset another id and changes every component (of entities and prefabs), scene, character, dialogue and texture that names it. The asset keeps its place in the list and its handle. A script file keeps its path. Scripts play sounds by their ids and are not changed: `scripts` names those that have the old one in quotes.
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -996,7 +996,7 @@ Example, a better name for the player art:
 
 ### asset.update
 
-**Change an asset.** Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. The length of a sound file is measured anew. A picture or a sound file that is no longer used stays in the project (picture.delete, sound.delete).
+**Change an asset.** Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand), `repeat` or `detail` (textures; `detail: false` takes it away) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. The length of a sound file is measured anew. A picture or a sound file that is no longer used stays in the project (picture.delete, sound.delete).
 
 _scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
 
@@ -1009,6 +1009,7 @@ Parameters:
 | `grid` | object |  | How an atlas image is cut into frames: frame i is at column i mod columns and row i div columns. |
 | `rects` | list of list of exactly 4 of integer 0–4095 |  | Frames cut by hand, instead of a grid: frame i is the i-th rectangle [x, y, width, height] in the pixels of the picture. |
 | `repeat` | boolean |  |  |
+| `detail` | object or boolean |  |  |
 | `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
 | `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
 

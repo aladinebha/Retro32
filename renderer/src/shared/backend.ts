@@ -23,6 +23,8 @@ export interface ScenePassDraw {
   holes: boolean;
   /** The texture that says what shines by itself; 0 = nothing does. */
   glowHandle: number;
+  /** The fine picture that is laid over the texture; 0 = none. */
+  detailHandle: number;
   /** It is on the other side, and only drawn for what a window shows. */
   beyond: boolean;
   /** Whether it may be in the picture of the camera, of the sun, and in those that a wet ground shows. */

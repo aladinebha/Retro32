@@ -25,7 +25,7 @@ struct Draw {
   tint: vec4f,
   flags: vec4f, // 1 unlit + 2 a window + 4 without fog + 8 it has an edge + 16 it is added, repeats of the texture in a metre, first bone, how strongly it shines by itself
   skin: vec4f,  // relief, gloss, metal; how far the wind moves it, or how bright its edge is
-  lamps: vec4u, // how many lamps reach it, and which: four bits for each one
+  lamps: vec4u, // how many lamps reach it, and which: four bits for each one; and the fine picture laid over its texture: 256 x (how often in 4096 metres) + how much of it
 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var shadowTex: texture_depth_2d;
@@ -38,6 +38,8 @@ struct Draw {
 @group(1) @binding(0) var tex: texture_2d<f32>;
 @group(1) @binding(1) var texSampler: sampler;
 @group(1) @binding(2) var glowTex: texture_2d<f32>;
+@group(1) @binding(3) var detailTex: texture_2d<f32>;
+@group(1) @binding(4) var detailSampler: sampler;
 @group(2) @binding(0) var<uniform> draw: Draw;
 @group(2) @binding(1) var<storage, read> bones: array<mat3x4f>;
 
@@ -56,7 +58,9 @@ struct VsOut {
   @location(9) @interpolate(flat) look: vec2f,
   // Relief, gloss, metal, and how bright the edge is; the wind has done its part.
   @location(10) @interpolate(flat) skin: vec4f,
-  @location(11) @interpolate(flat) lamps: vec3u,
+  @location(11) @interpolate(flat) lamps: vec4u,
+  // Where it is on the thing itself, in metres: a fine picture stays where it is when the thing moves.
+  @location(12) place: vec3f,
 };
 
 // The light in the shade: the colour of the sky for what looks up, that of the ground for what looks down.
@@ -188,7 +192,8 @@ fn corner(position: vec3f, normal: vec3f, uv: vec2f, vcolor: vec4f, world: vec4f
   o.normal = n;
   let kind = u32(draw.flags.x);
   o.skin = vec4f(draw.skin.xyz, select(0.0, draw.skin.w, (kind & 8u) != 0u));
-  o.lamps = draw.lamps.xyz;
+  o.lamps = draw.lamps;
+  o.place = position * vec3f(length(draw.model[0].xyz), length(draw.model[1].xyz), length(draw.model[2].xyz));
   let window = select(0.0, 2.0, (kind & 2u) != 0u);
   let isLit = frame.ambient.w > 0.5 && (kind & 1u) == 0u;
   o.look = vec2f(select(0.0, 1.0, isLit) + window + select(0.0, 4.0, (kind & 16u) != 0u), draw.flags.w);
@@ -338,8 +343,16 @@ fn wetted(c: vec3f, t: vec3f, solid: f32, i: VsOut) -> vec3f {
   return c * dark * (1.0 - amount * seen.a) + seen.rgb * amount;
 }
 
-// The slope of a surface whose picture has dark parts that lie lower. `size` is that of the texture, the others are how things change to the right and down.
-fn rough(n: vec3f, uv: vec2f, height: f32, size: vec2f, ux: vec2f, uy: vec2f, px: vec3f, py: vec3f, deep: f32) -> vec3f {
+// How bright a colour is.
+fn brightness(c: vec3f) -> f32 {
+  return dot(c, vec3f(0.3, 0.59, 0.11));
+}
+
+// The slope of a surface whose picture has dark parts that lie lower. The last ones are how things change to the right and down, and how deep it is.
+fn rough(map: texture_2d<f32>, how: sampler, n: vec3f, at: Laid, height: f32, px: vec3f, py: vec3f, deep: f32) -> vec3f {
+  let size = vec2f(textureDimensions(map));
+  let ux = at.ux;
+  let uy = at.uy;
   let a = cross(py, n);
   let b = cross(n, px);
   let side = select(1.0, -1.0, dot(px, a) < 0.0);
@@ -350,8 +363,8 @@ fn rough(n: vec3f, uv: vec2f, height: f32, size: vec2f, ux: vec2f, uy: vec2f, px
     return n;
   }
   let far = max(vec2f(1.0), max(abs(ux), abs(uy)) * size) / size;
-  let right = dot(textureSampleGrad(tex, texSampler, uv + vec2f(far.x, 0.0), ux, uy).rgb, vec3f(0.3, 0.59, 0.11)) - height;
-  let down = dot(textureSampleGrad(tex, texSampler, uv + vec2f(0.0, far.y), ux, uy).rgb, vec3f(0.3, 0.59, 0.11)) - height;
+  let right = brightness(textureSampleGrad(map, how, at.uv + vec2f(far.x, 0.0), ux, uy).rgb) - height;
+  let down = brightness(textureSampleGrad(map, how, at.uv + vec2f(0.0, far.y), ux, uy).rgb) - height;
   return normalize(n - (along * right + across * down) * (deep * 7.0 / sqrt(longest)));
 }
 
@@ -504,15 +517,33 @@ fn air(world: vec3f, pixel: vec2f) -> vec3f {
   return sum * frame.shadow2.w;
 }
 
-struct Texel {
+// Where a picture is on a surface, and how that changes to the right and down.
+struct Laid {
   uv: vec2f,
-  colour: vec4f,
-  glow: vec3f,
   ux: vec2f,
   uy: vec2f,
+};
+
+struct Texel {
+  at: Laid,
+  colour: vec4f,
+  height: f32, // how bright the texture is there, before anything is laid over it
+  glow: vec3f,
   px: vec3f,
   py: vec3f,
+  fine: Laid,
+  much: f32,   // how much is seen of the fine picture that is laid over the texture
+  ridge: f32,  // how bright that one is there
 };
+
+// A place on a thing as its side sees it that looks there most. What lies exactly between two sides, as many walls and roofs do, goes to the same one
+// at every pixel: `way` is never quite exact.
+fn sideOf(p: vec3f, way: vec3f) -> vec2f {
+  if (way.y > max(way.x, way.z) * 1.07) {
+    return p.xz;
+  }
+  return select(vec2f(p.x, -p.y), vec2f(p.z, -p.y), way.x > way.z * 1.07);
+}
 
 // How much a surface turns away from the eye: 0 it is seen from the front, 1 at the edge of the thing.
 fn aslant(i: VsOut) -> f32 {
@@ -527,7 +558,38 @@ fn texel(i: VsOut) -> Texel {
     let edge = aslant(i);
     glow *= mix(1.0, edge * edge, i.skin.w);
   }
-  return Texel(uv, t, glow, dpdx(uv), dpdy(uv), dpdx(i.world), dpdy(i.world));
+  let ox = dpdx(i.place);
+  let oy = dpdy(i.place);
+  var o: Texel;
+  o.at = Laid(uv, dpdx(uv), dpdy(uv));
+  o.colour = t;
+  o.height = brightness(t.rgb);
+  o.glow = glow;
+  o.px = dpdx(i.world);
+  o.py = dpdy(i.world);
+  o.much = select(f32(i.lamps.w & 255u) / 255.0, 0.0, frame.wet2.y > 0.5);
+  if (o.much > 0.0) {
+    // It makes the texture brighter and darker by as much as it is brighter and darker than its own middle; from far away that is nothing.
+    let often = f32(i.lamps.w >> 8u) / 4096.0;
+    let way = abs(cross(ox, oy));
+    o.fine = Laid(sideOf(i.place, way) * often, sideOf(ox, way) * often, sideOf(oy, way) * often);
+    let fine = textureSampleGrad(detailTex, detailSampler, o.fine.uv, o.fine.ux, o.fine.uy).rgb;
+    let middle = textureSampleLevel(detailTex, detailSampler, o.fine.uv, 16.0).rgb;
+    o.ridge = brightness(fine);
+    o.colour = vec4f(t.rgb * mix(vec3f(1.0), min(fine / max(middle, vec3f(0.04)), vec3f(2.0)), o.much), t.a);
+  }
+  return o;
+}
+
+// How a surface with depth is turned. A texture that is seen larger than it is made has no depth to tell of, only soft humps; a fine one over it has.
+fn turnedAs(t: Texel, n: vec3f, deep: f32) -> vec3f {
+  if (t.much <= 0.0) {
+    return rough(tex, texSampler, n, t.at, t.height, t.px, t.py, deep);
+  }
+  let texels = max(abs(t.at.ux), abs(t.at.uy)) * vec2f(textureDimensions(tex));
+  let blurred = clamp(1.0 - 2.0 * max(texels.x, texels.y), 0.0, 1.0);
+  let coarse = rough(tex, texSampler, n, t.at, t.height, t.px, t.py, deep * (1.0 - 0.75 * blurred * t.much));
+  return rough(detailTex, detailSampler, coarse, t.fine, t.ridge, t.px, t.py, deep * t.much);
 }
 
 // The colour of a surface with all the light that is on it, before the ground is wet and the air is between.
@@ -547,7 +609,7 @@ fn litAs(t: Texel, i: VsOut) -> vec3f {
     sun = sunHere(i.shadow);
   }
   if (i.skin.x + i.skin.y <= 0.0 || frame.wet2.y > 0.5) {
-    let light = shade(n) + lampsSeen(i.world, n, n, n, 1.0, n, false, i.lamps, floor(i.pos.xy)).soft + frame.lightColor.rgb * max(dot(n, frame.lightDir.xyz), 0.0) * sun;
+    let light = shade(n) + lampsSeen(i.world, n, n, n, 1.0, n, false, i.lamps.xyz, floor(i.pos.xy)).soft + frame.lightColor.rgb * max(dot(n, frame.lightDir.xyz), 0.0) * sun;
     if (i.skin.w <= 0.0 || frame.wet2.y > 0.5) {
       return own * light;
     }
@@ -557,12 +619,12 @@ fn litAs(t: Texel, i: VsOut) -> vec3f {
   if (dot(n, v) < 0.0) {
     n = -n;
   }
-  let bright = dot(t.colour.rgb, vec3f(0.3, 0.59, 0.11));
+  let bright = brightness(t.colour.rgb);
   let plain = n;
   if (i.skin.x > 0.0) {
-    n = rough(n, t.uv, bright, vec2f(textureDimensions(tex)), t.ux, t.uy, t.px, t.py, i.skin.x);
+    n = turnedAs(t, n, i.skin.x);
   }
-  let lit = surface(own, n, plain, v, bright, sun, i.world, i.skin, openHere(n, i.world, floor(i.pos.xy)), i.lamps, floor(i.pos.xy));
+  let lit = surface(own, n, plain, v, bright, sun, i.world, i.skin, openHere(n, i.world, floor(i.pos.xy)), i.lamps.xyz, floor(i.pos.xy));
   if (i.skin.w > 0.0) {
     return lit + rim(plain, v, i.skin.w);
   }

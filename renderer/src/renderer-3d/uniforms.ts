@@ -14,6 +14,7 @@ import {
   unpackRgba,
 } from '@retro32/protocol';
 import { normalMatrix } from '../shared/math.ts';
+import type { DetailDesc } from '../shared/resources.ts';
 import type { Ball } from './cull.ts';
 
 /** Bytes per frame uniform block. */
@@ -192,9 +193,9 @@ export function lampsAt(ball: Ball | undefined, lights: readonly Light3D[]): Lam
  *   vec4 tint;
  *   vec4 flags  (1 unlit + 2 a window + 4 without fog + 8 it has an edge + 16 it is added, repeats of the texture in a metre, first bone, how strongly it shines by itself)
  *   vec4 skin   (relief, gloss, metal, sway or edge)
- *   uvec4 lamps (the list of its lamps, 0)
+ *   uvec4 lamps (the list of its lamps, the fine picture that is laid over its texture)
  */
-export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0, bone = 0, lamps: LampList = [0, 0, 0]): void {
+export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0, bone = 0, lamps: LampList = [0, 0, 0], detail?: DetailDesc): void {
   out.set(d.model, offsetFloats);
   normalMatrix(d.model, out, offsetFloats + 16);
   const t = unpackRgba(d.tint);
@@ -208,7 +209,16 @@ export function packDrawUniforms(d: Draw3D, out: Float32Array, offsetFloats = 0,
     (made === 'light' ? 16 : 0);
   out.set([kind, drawRepeat(d.flags), bone, d.glowId ? d.glow : 0], offsetFloats + 36);
   out.set(unpackRgba(d.skin), offsetFloats + 40);
-  new Uint32Array(out.buffer, out.byteOffset + (offsetFloats + 44) * 4, 4).set(lamps);
+  const words = new Uint32Array(out.buffer, out.byteOffset + (offsetFloats + 44) * 4, 4);
+  words.set(lamps);
+  words[3] = packDetail(detail);
+}
+
+/** How a fine picture is laid on, in one number: how often in 4096 metres, and in the lowest eight bits how much of it is seen. 0: there is none. */
+export function packDetail(detail: DetailDesc | undefined): number {
+  if (!detail) return 0;
+  const often = Math.min(0xffffff, Math.max(1, Math.round(4096 / detail.size)));
+  return often * 256 + Math.round(Math.min(1, Math.max(0, detail.strength)) * 255);
 }
 
 /** Numbers of one bone as the shaders take it: three rows of four. */

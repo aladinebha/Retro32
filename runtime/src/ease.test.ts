@@ -14,6 +14,7 @@ const FULL: Quality = {
   lampRays: 10,
   finer: 1,
   lamps: 16,
+  detail: true,
   near: 1,
 };
 

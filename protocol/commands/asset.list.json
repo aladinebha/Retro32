@@ -92,6 +92,32 @@
             "repeat": {
               "type": "boolean"
             },
+            "detail": {
+              "type": "object",
+              "properties": {
+                "texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "The id of the other texture."
+                },
+                "size": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 1000,
+                  "description": "Metres that it covers, on every side of a thing."
+                },
+                "strength": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How much of it is seen; default 1."
+                }
+              },
+              "required": ["texture", "size"],
+              "additionalProperties": false,
+              "description": "Textures only: another texture that is laid over this one, so that it is not blurred for whoever comes close. From far away nothing is seen of it."
+            },
             "seconds": {
               "type": "number",
               "minimum": 0

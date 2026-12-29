@@ -1550,6 +1550,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
     }
     let mut out: Vec<AssetDef> = Vec::new();
     let mut pictures = Vec::new();
+    let mut details = Vec::new();
     for (i, item) in a.iter().enumerate() {
         let path = format!("/assets/{i}");
         let o = Obj::new(item, &path)?;
@@ -1566,6 +1567,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "font",
             "palettes",
             "repeat",
+            "detail",
             "shape",
             "joints",
             "moves",
@@ -1660,6 +1662,17 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             }
             None => kind == AssetKind::Texture,
         };
+        if let Some(v) = o.get("detail") {
+            let path = o.at("detail");
+            if kind != AssetKind::Texture {
+                return fail(&path, "only textures have a detail");
+            }
+            let (at, over) = check_detail(v, &path)?;
+            if over == id {
+                return fail(&at, "must be another texture");
+            }
+            details.push((at, over));
+        }
         if let Some(v) = o.get("shape") {
             if kind != AssetKind::Mesh {
                 return fail(&o.at("shape"), "only meshes have a shape");
@@ -1742,6 +1755,14 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             return fail(&path, format!("\"{id}\" is not an atlas of the project"));
         }
     }
+    for (path, id) in details {
+        let known = out
+            .iter()
+            .any(|a| a.id == id && a.kind == AssetKind::Texture);
+        if !known {
+            return fail(&path, format!("\"{id}\" is not a texture of the project"));
+        }
+    }
     let mut next = out.len() as AssetHandle + 1;
     for sheet in out.iter_mut().filter_map(|a| a.sheet.as_mut()) {
         sheet.first_palette = next;
@@ -1764,6 +1785,18 @@ fn check_imported(v: &Value, path: &str) -> R<()> {
         opt_bool(&o, key, false)?;
     }
     check_mark(&o, "hash")
+}
+
+/// Checks what is laid over a texture where somebody comes close to it, which
+/// only hosts draw, and gives where it names which texture.
+fn check_detail(v: &Value, path: &str) -> R<(String, String)> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["texture", "size", "strength"])?;
+    let at = o.at("texture");
+    let texture = string(o.req("texture")?, &at, 64)?.to_string();
+    float(o.req("size")?, &o.at("size"), 0.01, 1.0e3)?;
+    opt_float(&o, "strength", 1.0, 0.0, 1.0)?;
+    Ok((at, texture))
 }
 
 /// Checks an effect, which only hosts read, and gives where it names which

@@ -64,7 +64,7 @@ function assetContent(o: RObject): string {
   const grid = isRObject(o.grid) ? o.grid : undefined;
   const cell = Array.isArray(grid?.cell) ? grid.cell.join('x') : '';
   const origin = Array.isArray(grid?.origin) ? grid.origin.join(',') : '0,0';
-  const rest = ['kind', 'source', 'repeat', 'rects', 'pivot', 'bounds', 'frameData', 'clips', 'palettes'].map((k) => sorted(o[k] ?? null));
+  const rest = ['kind', 'source', 'repeat', 'detail', 'rects', 'pivot', 'bounds', 'frameData', 'clips', 'palettes'].map((k) => sorted(o[k] ?? null));
   return JSON.stringify([grid ? [cell, origin, grid.columns, grid.frames] : null, ...rest]);
 }
 

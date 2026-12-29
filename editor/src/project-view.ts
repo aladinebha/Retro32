@@ -27,6 +27,8 @@ export interface AssetView extends Sheet {
   kind: AssetKind;
   source: string;
   repeat?: boolean;
+  /** Of a texture: the fine one that is laid over it, how many metres it covers and how much of it is seen. */
+  detail?: { texture: string; size: number; strength?: number };
   shape?: Shape;
   /** Of a mesh that bends: the names of its bones. */
   joints?: string[];

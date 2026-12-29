@@ -804,8 +804,8 @@ export class Edits {
     return id;
   }
 
-  /** Changes what an asset is made of: its source, the grid that cuts a sprite sheet into frames, whether a texture repeats. */
-  async updateAsset(id: string, patch: { source?: string; grid?: JsonObject; repeat?: boolean }): Promise<boolean> {
+  /** Changes what an asset is made of: its source, the grid that cuts a sprite sheet into frames, whether a texture repeats and what is laid over it. */
+  async updateAsset(id: string, patch: { source?: string; grid?: JsonObject; repeat?: boolean; detail?: JsonObject | false }): Promise<boolean> {
     return (await this.call('asset.update', { id, ...patch })) !== undefined;
   }
 

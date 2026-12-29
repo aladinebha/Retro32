@@ -77,6 +77,20 @@ A `MeshRenderer` says what its surface is like, each with a number from 0 to 1:
 
 All but `sway` need `lighting: pixel`. They use the texture that is there, so nothing else has to be drawn or loaded. A wet ground also stands in the low parts of a picture with relief.
 
+### A fine picture over a large one
+
+A picture that covers a whole house is blurred for whoever stands in front of its wall. A texture can therefore have another one laid over it, its `detail`:
+
+```json
+{ "id": "house", "kind": "texture", "source": "assets/house.png", "detail": { "texture": "plaster", "size": 1.2, "strength": 0.7 } }
+```
+
+`size` is how many metres the fine one covers, on every side of a thing, and `strength` how much of it is seen (0 to 1). It makes the texture brighter and darker and does not change its colour, and from far
+away nothing is seen of it. A surface with `relief` gets the depth of the fine picture too. One small picture of plaster is enough for all houses. Good ones are grey, repeat without an edge, and have no
+large marks: plaster 1 to 2 metres, cut stone 1.5 to 3, concrete 1.5, wood 1. One with joints puts them on everything that the texture is on, also on a door.
+
+In the editor it is under **Close up** of a texture; agents use `asset.update` with `detail`, and `"detail": false` takes it away. It is not drawn in the quality *low*.
+
 Of a thing with an `edge`, what shines by itself (`glow`) shines there and hardly in its middle. A script that raises `glowStrength` for a moment makes a figure flash, and the player sees that a blow
 is coming.
 

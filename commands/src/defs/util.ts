@@ -51,6 +51,14 @@ export const ASSET_FIELDS = [
   { component: 'SoundSource', field: 'sound', kind: 'sound' },
 ] as const;
 
+/** The textures that have another one laid over them (`detail`): which they are, and where they name it. */
+export function* detailUses(project: RObject, texture: string): Generator<{ who: string; pointer: string }> {
+  for (const [i, a] of list(project.assets).entries()) {
+    const asset = obj(a);
+    if (obj(asset?.detail)?.texture === texture) yield { who: str(asset?.id) ?? '', pointer: `/assets/${i}/detail/texture` };
+  }
+}
+
 export const ID_PATTERN = '^[a-z0-9][a-z0-9_-]{0,63}$';
 
 export const SCENE_ID = S.str({

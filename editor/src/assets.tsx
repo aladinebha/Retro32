@@ -351,6 +351,9 @@ function AssetDetail(p: {
           />
         </div>
       ) : null}
+      {asset.kind === 'texture' ? (
+        <DetailFields asset={asset} others={assetsOf(host.project, 'texture').filter((a) => a.id !== asset.id)} edits={edits} />
+      ) : null}
       <div class="uses">
         <h4>{uses.length === 0 ? 'Not used yet' : `Used by ${new Set(uses.map((u) => u.who)).size}`}</h4>
         {uses.length > 0 ? (
@@ -423,6 +426,74 @@ function AssetDetail(p: {
         />
       ) : null}
     </section>
+  );
+}
+
+/** The fine texture that is laid over this one for whoever comes close: which one, how many metres it covers, and how much of it is seen. */
+function DetailFields({ asset, others, edits }: { asset: AssetView; others: readonly AssetView[]; edits: Edits }) {
+  const now = asset.detail;
+  // A field the person emptied is shown again as the project has it.
+  const [again, setAgain] = useState(0);
+  if (!now && others.length === 0) return null;
+  const commit = (next: { texture: string; size: number; strength?: number } | false): void => {
+    void edits.updateAsset(asset.id, { detail: next }).then((ok) => {
+      if (!ok) setAgain((n) => n + 1);
+    });
+  };
+  const id = `asset-detail-${asset.id}`;
+  return (
+    <fieldset class="grid-fields" key={again}>
+      <legend>Close up</legend>
+      <div class="field-row">
+        <div class="field-head">
+          <label for={id}>Laid over it</label>
+        </div>
+        <select
+          id={id}
+          value={now?.texture ?? ''}
+          title="A fine texture that is seen when somebody comes close, so that this one is not blurred there"
+          onChange={(e) => {
+            const texture = e.currentTarget.value;
+            commit(texture !== '' && { size: 1, strength: 0.6, ...now, texture });
+          }}
+        >
+          <option value="">Nothing</option>
+          {others.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.id}
+            </option>
+          ))}
+        </select>
+      </div>
+      {now ? (
+        <>
+          <div class="field-row">
+            <div class="field-head">
+              <label for={`${id}-size`}>Metres it covers</label>
+            </div>
+            <NumberInput
+              id={`${id}-size`}
+              value={now.size}
+              min={0.01}
+              max={1000}
+              onCommit={(n) => (n === null ? setAgain(again + 1) : commit({ ...now, size: n }))}
+            />
+          </div>
+          <div class="field-row">
+            <div class="field-head">
+              <label for={`${id}-strength`}>How much of it</label>
+            </div>
+            <NumberInput
+              id={`${id}-strength`}
+              value={now.strength ?? 1}
+              min={0}
+              max={1}
+              onCommit={(n) => (n === null ? setAgain(again + 1) : commit({ ...now, strength: n }))}
+            />
+          </div>
+        </>
+      ) : null}
+    </fieldset>
   );
 }
 

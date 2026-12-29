@@ -2445,6 +2445,30 @@
           "type": "boolean",
           "description": "Textures only: wrap UVs (default true)."
         },
+        "detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["texture", "size"],
+          "description": "Textures only: another texture that is laid over this one. It makes it brighter and darker by as much as it is brighter and darker than its own middle, so that somebody who comes close sees something fine instead of something blurred, and nothing of it is seen from far away.",
+          "properties": {
+            "texture": {
+              "$ref": "#/$defs/assetId",
+              "description": "The id of the texture that is laid over it. It repeats."
+            },
+            "size": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 1000,
+              "description": "Metres that it covers, on every side of a thing."
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much of it is seen (default 1)."
+            }
+          }
+        },
         "joints": {
           "type": "array",
           "minItems": 1,
@@ -2629,6 +2653,9 @@
                   "required": ["repeat"]
                 },
                 {
+                  "required": ["detail"]
+                },
+                {
                   "required": ["joints"]
                 },
                 {
@@ -2785,6 +2812,9 @@
                   "required": ["repeat"]
                 },
                 {
+                  "required": ["detail"]
+                },
+                {
                   "required": ["seconds"]
                 },
                 {
@@ -2855,6 +2885,9 @@
                 },
                 {
                   "required": ["repeat"]
+                },
+                {
+                  "required": ["detail"]
                 },
                 {
                   "required": ["joints"]
@@ -2936,6 +2969,9 @@
                 },
                 {
                   "required": ["repeat"]
+                },
+                {
+                  "required": ["detail"]
                 },
                 {
                   "required": ["joints"]

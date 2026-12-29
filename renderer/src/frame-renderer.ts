@@ -62,6 +62,7 @@ import { type CardWish, mayAsk } from './shared/card.ts';
 import { type PresentLayout, presentLayout } from './shared/layout.ts';
 import {
   type AtlasDesc,
+  type DetailDesc,
   gridFrameRect,
   type ImageData8,
   MESH_VERTEX_STRIDE,
@@ -141,16 +142,70 @@ export interface Quality {
   finer: number;
   /** Lamps that shine at once, at most. */
   lamps: number;
+  /** The fine pictures that are laid over textures, for whoever comes close. */
+  detail: boolean;
   /** Fine things are drawn only from so many times as far as the game says, 0.1 to 1. The core does this, not the renderer: the host has to tell it. */
   near: number;
 }
 
 /** `low` is for a computer whose graphics are a part of its processor, `light` for phones, `full` for most computers, and `top` for one with a graphics card of its own. */
 export const QUALITY = {
-  low: { maxLines: 600, shadows: true, glow: true, antialias: false, mirrorLines: 0, rays: 0, contact: false, lampRays: 0, finer: 1, lamps: 6, near: 0.4 },
-  light: { maxLines: 1080, shadows: true, glow: true, antialias: true, mirrorLines: 360, rays: 0, contact: false, lampRays: 0, finer: 1, lamps: 8, near: 1 },
-  full: { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: 8, contact: true, lampRays: 10, finer: 1, lamps: 16, near: 1 },
-  top: { maxLines: 2160, shadows: true, glow: true, antialias: true, mirrorLines: 1080, rays: 16, contact: true, lampRays: 18, finer: 2, lamps: 16, near: 1 },
+  low: {
+    maxLines: 600,
+    shadows: true,
+    glow: true,
+    antialias: false,
+    mirrorLines: 0,
+    rays: 0,
+    contact: false,
+    lampRays: 0,
+    finer: 1,
+    lamps: 6,
+    detail: false,
+    near: 0.4,
+  },
+  light: {
+    maxLines: 1080,
+    shadows: true,
+    glow: true,
+    antialias: true,
+    mirrorLines: 360,
+    rays: 0,
+    contact: false,
+    lampRays: 0,
+    finer: 1,
+    lamps: 8,
+    detail: true,
+    near: 1,
+  },
+  full: {
+    maxLines: 1440,
+    shadows: true,
+    glow: true,
+    antialias: true,
+    mirrorLines: 540,
+    rays: 8,
+    contact: true,
+    lampRays: 10,
+    finer: 1,
+    lamps: 16,
+    detail: true,
+    near: 1,
+  },
+  top: {
+    maxLines: 2160,
+    shadows: true,
+    glow: true,
+    antialias: true,
+    mirrorLines: 1080,
+    rays: 16,
+    contact: true,
+    lampRays: 18,
+    finer: 2,
+    lamps: 16,
+    detail: true,
+    near: 1,
+  },
 } as const satisfies Record<string, Quality>;
 /** Lines of what is seen through a window to another place where a wet ground shows nothing: the window has to show something. */
 const FEWEST_MIRRORED = 180;
@@ -203,6 +258,8 @@ export class Renderer {
   private reaches = new Map<number, Float32Array>();
   /** Meshes and textures that have something clear in them: only those have to be asked for it before anything is drawn. */
   private holes: Record<'mesh' | 'texture', Set<number>> = { mesh: new Set(), texture: new Set() };
+  /** The fine pictures that are laid over textures, by the ID of the texture. */
+  private details = new Map<number, DetailDesc>();
   private bones = new Float32Array(0);
   private boards = new BillboardBatcher();
   private finishUniforms = new Float32Array(FINISH_UNIFORM_SIZE / 4);
@@ -332,11 +389,17 @@ export class Renderer {
     this.backend.createTexture(entry.handle, desc.image, desc.repeat, true);
     this.resources.commit(entry);
     if (hasHoles(desc.image.data, 3, 4)) this.holes.texture.add(id);
+    if (desc.detail) this.details.set(id, desc.detail);
   }
 
   destroyTexture(id: number): void {
     this.backend.destroyTexture(this.resources.destroy('texture', id).handle);
+    this.forgetTexture(id);
+  }
+
+  private forgetTexture(id: number): void {
     this.holes.texture.delete(id);
+    this.details.delete(id);
   }
 
   createMesh(id: number, mesh: MeshData): void {
@@ -374,7 +437,7 @@ export class Renderer {
     }
     this.backend.destroyTexture(handle);
     if (kind === 'atlas') this.atlasGrids.delete(id);
-    else this.holes.texture.delete(id);
+    else this.forgetTexture(id);
   }
 
   /** Frees every resource and forgets all IDs, so they may be used again. */
@@ -388,6 +451,7 @@ export class Renderer {
     this.reaches.clear();
     this.balls.clear();
     this.holes = { mesh: new Set(), texture: new Set() };
+    this.details.clear();
     this.fit = false;
     this.resources.resetSession();
   }
@@ -460,7 +524,11 @@ export class Renderer {
       const first = drawBone(this.draw.flags);
       const rest = first === undefined ? undefined : this.rests.get(this.draw.meshId);
       const ball = this.around(this.draw, bones, first);
-      packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw, boneCount, lampsAt(ball, lights));
+      // One that is not here yet is not waited for: the texture is only less fine until then.
+      const detail = this.quality.detail ? this.details.get(this.draw.textureId) : undefined;
+      const over = detail && res.get('texture', detail.texture);
+      if (over) over.used = this.drawn;
+      packDrawUniforms(this.draw, this.drawUniforms, i * floatsPerDraw, boneCount, lampsAt(ball, lights), over && detail);
       if (first !== undefined && rest) {
         const needed = boneCount + rest.length / 16;
         if (this.bones.length < needed * BONE_FLOATS) {
@@ -494,6 +562,7 @@ export class Renderer {
         clear,
         holes,
         glowHandle: this.draw.glowId ? (res.get('texture', this.draw.glowId)?.handle ?? 0) : 0,
+        detailHandle: over?.handle ?? 0,
         beyond,
         seen,
       });

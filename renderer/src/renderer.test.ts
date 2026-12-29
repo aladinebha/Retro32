@@ -15,7 +15,7 @@ import {
 } from '@retro32/protocol';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { cube, plane } from './renderer-3d/primitives.ts';
-import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
+import { DRAW_UNIFORM_STRIDE, FRAME_UNIFORM_SIZE, packDetail, packDrawUniforms, packFrameUniforms } from './renderer-3d/uniforms.ts';
 import { presentLayout } from './shared/layout.ts';
 import { normalMatrix } from './shared/math.ts';
 import { gridFrameRect, ResourceError, ResourceTable, validateGrid, validateMesh } from './shared/resources.ts';
@@ -287,4 +287,20 @@ test('3D uniform packing matches the documented block layout', () => {
   // A sky: not lit, and no fog in front of it.
   packDrawUniforms({ ...readDraw3D(pkt, pass, 0, newDraw3D()), flags: Draw3DFlags.Unlit | Draw3DFlags.Clear }, draws);
   assert.equal(draws[36], 5);
+  // The lamps that reach it, and a fine picture that covers two metres, half of which is seen; and none of either.
+  const words = new Uint32Array(draws.buffer, 44 * 4, 4);
+  packDrawUniforms(readDraw3D(pkt, pass, 0, newDraw3D()), draws, 0, 0, [2, 0x31, 0], { texture: 7, size: 2, strength: 0.5 });
+  assert.deepEqual(Array.from(words), [2, 0x31, 0, 2048 * 256 + 128]);
+  packDrawUniforms(readDraw3D(pkt, pass, 0, newDraw3D()), draws);
+  assert.deepEqual(Array.from(words), [0, 0, 0, 0]);
+});
+
+test('how a fine picture is laid on fits in one number, however small or large it is', () => {
+  const read = (n: number) => [n >>> 8, n & 255];
+  assert.deepEqual(read(packDetail({ texture: 1, size: 0.01, strength: 1 })), [409600, 255]);
+  assert.deepEqual(read(packDetail({ texture: 1, size: 1000, strength: 0 })), [4, 0]);
+  // What a project may not say is no reason for a picture that is wrong everywhere.
+  assert.deepEqual(read(packDetail({ texture: 1, size: 1e9, strength: 3 })), [1, 255]);
+  assert.deepEqual(read(packDetail({ texture: 1, size: 1e-9, strength: -1 })), [0xffffff, 0]);
+  assert.equal(packDetail(undefined), 0);
 });

@@ -1,7 +1,7 @@
 {
   "name": "asset.update",
   "title": "Change an asset",
-  "description": "Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. The length of a sound file is measured anew. A picture or a sound file that is no longer used stays in the project (picture.delete, sound.delete).",
+  "description": "Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand), `repeat` or `detail` (textures; `detail: false` takes it away) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. The length of a sound file is measured anew. A picture or a sound file that is no longer used stays in the project (picture.delete, sound.delete).",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
@@ -78,6 +78,39 @@
       },
       "repeat": {
         "type": "boolean"
+      },
+      "detail": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "texture": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "The id of the other texture."
+              },
+              "size": {
+                "type": "number",
+                "minimum": 0.01,
+                "maximum": 1000,
+                "description": "Metres that it covers, on every side of a thing."
+              },
+              "strength": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "How much of it is seen; default 1."
+              }
+            },
+            "required": ["texture", "size"],
+            "additionalProperties": false,
+            "description": "Textures only: another texture that is laid over this one, so that it is not blurred for whoever comes close. From far away nothing is seen of it."
+          },
+          {
+            "type": "boolean"
+          }
+        ]
       },
       "ifRevision": {
         "type": "integer",

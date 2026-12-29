@@ -47,6 +47,16 @@
       "id": "tube",
       "kind": "mesh",
       "source": "builtin:cylinder"
+    },
+    {
+      "id": "wall",
+      "kind": "texture",
+      "source": "builtin:crate",
+      "detail": {
+        "texture": "checker",
+        "size": 0.8,
+        "strength": 0.7
+      }
     }
   ],
   "scenes": [
@@ -943,6 +953,213 @@
               "range": 7,
               "color": "#ffc080",
               "intensity": 1.4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "close",
+      "name": "Close",
+      "environment": {
+        "clearColor": "#182838",
+        "fogColor": "#706878",
+        "fogNear": 6,
+        "fogFar": 20
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0.2,
+                1.3,
+                3.1
+              ],
+              "rotation": [
+                -0.02,
+                0,
+                0,
+                0.9998
+              ]
+            },
+            "Camera3D": {
+              "fovY": 60
+            }
+          }
+        },
+        {
+          "id": 2,
+          "name": "Sun",
+          "components": {
+            "Light": {
+              "direction": [
+                0.6,
+                -0.5,
+                -0.8
+              ],
+              "color": "#c0a080",
+              "ambient": "#607890",
+              "ground": "#705040"
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Floor",
+          "components": {
+            "Transform3D": {
+              "scale": [
+                12,
+                1,
+                12
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "plane",
+              "texture": "wall",
+              "relief": 0.8,
+              "gloss": 0.4
+            }
+          }
+        },
+        {
+          "id": 4,
+          "name": "Wall with depth",
+          "components": {
+            "Transform3D": {
+              "position": [
+                -1.7,
+                1.6,
+                -1.2
+              ],
+              "rotation": [
+                0,
+                0.17,
+                0,
+                0.985
+              ],
+              "scale": [
+                3.4,
+                3.2,
+                0.5
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "wall",
+              "relief": 0.9,
+              "gloss": 0.3
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Flat wall",
+          "components": {
+            "Transform3D": {
+              "position": [
+                2.1,
+                1.6,
+                -2
+              ],
+              "rotation": [
+                0,
+                -0.2,
+                0,
+                0.98
+              ],
+              "scale": [
+                2.6,
+                3.2,
+                0.5
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "wall",
+              "tint": "#c0e0c0"
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Ball",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0.75,
+                0.62,
+                0.6
+              ],
+              "rotation": [
+                0.2,
+                0.3,
+                0.1,
+                0.927
+              ],
+              "scale": [
+                1.2,
+                1.2,
+                1.2
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "ball",
+              "texture": "wall",
+              "relief": 0.7,
+              "gloss": 0.5
+            }
+          }
+        },
+        {
+          "id": 7,
+          "name": "The same without it",
+          "components": {
+            "Transform3D": {
+              "position": [
+                -0.35,
+                0.35,
+                1.1
+              ],
+              "rotation": [
+                0,
+                0.35,
+                0,
+                0.937
+              ],
+              "scale": [
+                0.7,
+                0.7,
+                0.7
+              ]
+            },
+            "MeshRenderer": {
+              "mesh": "cube",
+              "texture": "stone",
+              "relief": 0.7,
+              "gloss": 0.5
+            }
+          }
+        },
+        {
+          "id": 8,
+          "name": "Lamp",
+          "components": {
+            "Transform3D": {
+              "position": [
+                0.2,
+                1.9,
+                1
+              ]
+            },
+            "Light": {
+              "kind": "lamp",
+              "range": 6,
+              "color": "#ffc080",
+              "intensity": 1.3
             }
           }
         }

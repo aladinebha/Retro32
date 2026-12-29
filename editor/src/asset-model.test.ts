@@ -93,6 +93,11 @@ test('who uses an asset is found in the entities of every scene and in the prefa
     ['Box:MeshRenderer.mesh'],
   );
   assert.equal(uses.has('nothing'), false);
+  await host.call('asset.add', { id: 'sand', kind: 'texture', source: 'builtin:checker' });
+  await host.call('asset.update', { id: 'crate', detail: { texture: 'sand', size: 1 } });
+  assert.equal(whoUses(assetUses(host.project).get('sand') ?? []), 'the texture crate');
+  await host.call('asset.update', { id: 'crate', detail: false });
+  await host.call('asset.remove', { id: 'sand' });
   assert.equal(whoUses(uses.get('hero') ?? []), 'Player, Buddy and prefab Coin');
   assert.equal(whoUses(uses.get('hero') ?? [], 2), 'Player, Buddy and 1 more');
   assert.equal(whoUses(uses.get('cube') ?? []), 'Box');

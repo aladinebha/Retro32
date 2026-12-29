@@ -164,6 +164,8 @@ export const LOOK_CASES: readonly LookCase[] = [
   rain('evening', { scene: 'evening', look: PLAIN, unlike: 'look-rain-dry', kept: true }),
   // Stone with depth, metal, a wall that the wind moves, and a lamp whose light hangs in the air.
   rain('surfaces', { scene: 'surfaces', look: { ...PLAIN, lighting: 'pixel', textures: 'smooth' }, unlike: 'look-rain-evening', kept: true }),
+  // Large textures seen from near, with a fine one laid over them: on a wall and a floor with depth, on a flat wall, on a ball; and a block without it.
+  rain('close', { scene: 'close', look: { ...PLAIN, lighting: 'pixel', textures: 'smooth' }, unlike: 'look-rain-surfaces', kept: true }),
   // What is behind it is seen through glass and light, the farther one through the nearer one; and a dark figure with a light along its edge.
   rain('glass', { scene: 'glass', look: { ...PLAIN, lighting: 'pixel', textures: 'smooth' }, unlike: 'look-rain-surfaces', kept: true }),
   rain('glass-ps1', { scene: 'glass', look: { preset: 'ps1' }, unlike: 'look-rain-glass' }),
@@ -176,7 +178,7 @@ const MAX_CROSS_ANTIALIAS_RATIO = 0.01;
 function crossLimit(name: string): number {
   if (/^look-(room-antialias|room-modern|arms-modern|rain-modern)$|^game-from-the-yard-s(85|120)$/.test(name)) return MAX_CROSS_ANTIALIAS_RATIO;
   // The edge of a lamp's shadow: whether a ray is stopped is a yes or a no.
-  if (name === 'look-rain-surfaces') return MAX_CROSS_BACKEND_RATIO * 2;
+  if (name === 'look-rain-surfaces' || name === 'look-rain-close') return MAX_CROSS_BACKEND_RATIO * 2;
   // A pixel of this picture is four of the others, and so is one that falls on the other side of an edge.
   return name === 'look-room-lines' ? MAX_CROSS_BACKEND_RATIO * 4 : MAX_CROSS_BACKEND_RATIO;
 }

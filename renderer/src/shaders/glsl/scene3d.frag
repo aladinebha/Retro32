@@ -22,6 +22,7 @@ uniform sampler2D uGlow;
 uniform sampler2D uMirror;
 uniform sampler2D uBeyond;
 uniform highp sampler2D uFar;
+uniform sampler2D uDetail;
 in vec3 vLit;
 in vec3 vSun;
 in float vFog;
@@ -32,8 +33,34 @@ in vec3 vShadow;
 flat in vec2 vLook;
 // Relief, gloss, metal, and how bright the edge is; the wind has done its part.
 flat in vec4 vSkin;
-flat in uvec3 vLamps;
+// The lamps that reach it, and the fine picture laid over its texture: 256 x (how often in 4096 metres) + how much of it.
+flat in uvec4 vLamps;
+// Where it is on the thing itself, in metres: a fine picture stays where it is when the thing moves.
+in vec3 vPlace;
 out vec4 outColor;
+
+// Where a picture is on a surface, and how that changes to the right and down.
+struct Laid {
+  vec2 uv;
+  vec2 ux;
+  vec2 uy;
+};
+
+struct Texel {
+  Laid at;
+  vec4 colour;
+  float height; // how bright the texture is there, before anything is laid over it
+  vec3 px;
+  vec3 py;
+  Laid fine;
+  float much;   // how much is seen of the fine picture that is laid over the texture
+  float ridge;  // how bright that one is there
+};
+
+// How bright a colour is.
+float brightness(vec3 c) {
+  return dot(c, vec3(0.3, 0.59, 0.11));
+}
 
 float bayer4(ivec2 p) {
   int i = (p.y & 3) * 4 + (p.x & 3);
@@ -141,8 +168,10 @@ vec3 wetted(vec3 c, vec3 t, float solid) {
   return c * dark * (1.0 - amount * seen.a) + seen.rgb * amount;
 }
 
-// The slope of a surface whose picture has dark parts that lie lower. `size` is that of the texture, the others are how things change to the right and down.
-vec3 rough(vec3 n, vec2 uv, float height, vec2 size, vec2 ux, vec2 uy, vec3 px, vec3 py) {
+// The slope of a surface whose picture has dark parts that lie lower. The last ones are how things change to the right and down, and how deep it is.
+vec3 rough(sampler2D map, vec3 n, Laid at, float height, vec3 px, vec3 py, float deep) {
+  vec2 size = vec2(textureSize(map, 0));
+  vec2 ux = at.ux, uy = at.uy;
   vec3 a = cross(py, n);
   vec3 b = cross(n, px);
   float side = dot(px, a) < 0.0 ? -1.0 : 1.0;
@@ -151,9 +180,50 @@ vec3 rough(vec3 n, vec2 uv, float height, vec2 size, vec2 ux, vec2 uy, vec3 px, 
   float longest = max(dot(along, along), dot(across, across));
   if (longest < 1e-20) return n;
   vec2 far = max(vec2(1.0), max(abs(ux), abs(uy)) * size) / size;
-  float right = dot(textureGrad(uTex, uv + vec2(far.x, 0.0), ux, uy).rgb, vec3(0.3, 0.59, 0.11)) - height;
-  float down = dot(textureGrad(uTex, uv + vec2(0.0, far.y), ux, uy).rgb, vec3(0.3, 0.59, 0.11)) - height;
-  return normalize(n - (along * right + across * down) * (vSkin.x * 7.0 / sqrt(longest)));
+  float right = brightness(textureGrad(map, at.uv + vec2(far.x, 0.0), ux, uy).rgb) - height;
+  float down = brightness(textureGrad(map, at.uv + vec2(0.0, far.y), ux, uy).rgb) - height;
+  return normalize(n - (along * right + across * down) * (deep * 7.0 / sqrt(longest)));
+}
+
+// A place on a thing as its side sees it that looks there most. What lies exactly between two sides, as many walls and roofs do, goes to the same one
+// at every pixel: `way` is never quite exact.
+vec2 sideOf(vec3 p, vec3 way) {
+  if (way.y > max(way.x, way.z) * 1.07) return p.xz;
+  return way.x > way.z * 1.07 ? vec2(p.z, -p.y) : vec2(p.x, -p.y);
+}
+
+// The texture of a surface and the fine picture that is laid over it. That makes the texture brighter and darker by as much as it is brighter and
+// darker than its own middle; from far away that is nothing.
+Texel texel(vec2 uv, vec4 t) {
+  vec3 ox = dFdx(vPlace), oy = dFdy(vPlace);
+  Texel o;
+  o.at = Laid(uv, dFdx(uv), dFdy(uv));
+  o.colour = t;
+  o.height = brightness(t.rgb);
+  o.px = dFdx(vWorld);
+  o.py = dFdy(vWorld);
+  o.much = wet2.y > 0.5 ? 0.0 : float(vLamps.w & 255u) / 255.0;
+  o.fine = o.at;
+  o.ridge = 0.0;
+  if (o.much > 0.0) {
+    float often = float(vLamps.w >> 8) / 4096.0;
+    vec3 way = abs(cross(ox, oy));
+    o.fine = Laid(sideOf(vPlace, way) * often, sideOf(ox, way) * often, sideOf(oy, way) * often);
+    vec3 fine = textureGrad(uDetail, o.fine.uv, o.fine.ux, o.fine.uy).rgb;
+    vec3 middle = textureLod(uDetail, o.fine.uv, 16.0).rgb;
+    o.ridge = brightness(fine);
+    o.colour.rgb *= mix(vec3(1.0), min(fine / max(middle, vec3(0.04)), vec3(2.0)), o.much);
+  }
+  return o;
+}
+
+// How a surface with depth is turned. A texture that is seen larger than it is made has no depth to tell of, only soft humps; a fine one over it has.
+vec3 turnedAs(Texel t, vec3 n) {
+  if (t.much <= 0.0) return rough(uTex, n, t.at, t.height, t.px, t.py, vSkin.x);
+  vec2 texels = max(abs(t.at.ux), abs(t.at.uy)) * vec2(textureSize(uTex, 0));
+  float blurred = clamp(1.0 - 2.0 * max(texels.x, texels.y), 0.0, 1.0);
+  vec3 coarse = rough(uTex, n, t.at, t.height, t.px, t.py, vSkin.x * (1.0 - 0.75 * blurred * t.much));
+  return rough(uDetail, coarse, t.fine, t.ridge, t.px, t.py, vSkin.x * t.much);
 }
 
 // Whether a lamp is seen from a place: a ray goes there step by step through the picture of how far away everything is. What is not in the picture stops nothing.
@@ -221,7 +291,7 @@ vec3 surface(vec3 own, vec3 n, vec3 v, float bright, float sunny, float open) {
   vec3 back = mix(vec3(0.04), own, vSkin.z);
   vec3 soft = own * (1.0 - vSkin.z * 0.85);
   vec3 shiny;
-  vec3 scattered = lampsOn(vWorld, n, v, dull, back, gloss > 0.0, vLamps, shiny);
+  vec3 scattered = lampsOn(vWorld, n, v, dull, back, gloss > 0.0, vLamps.xyz, shiny);
   vec3 sum = soft * (shade(n) * open + scattered * (0.4 + 0.6 * open)) + shiny;
   if (sunny > 0.0) sum += lightColor.rgb * sunny * (soft * max(dot(n, lightDir.xyz), 0.0) + (gloss > 0.0 ? spark(n, v, lightDir.xyz, dull, back) : vec3(0.0)));
   if (gloss <= 0.0) return sum;
@@ -262,8 +332,9 @@ vec3 air() {
   return sum * shadow2.w;
 }
 
-// The colour of a surface with all the light that is on it, before the ground is wet and the air is between. `t` is the texture, the rest how it changes.
-vec3 litAs(vec4 t, vec2 uv, vec2 ux, vec2 uy, vec3 px, vec3 py) {
+// The colour of a surface with all the light that is on it, before the ground is wet and the air is between.
+vec3 litAs(Texel it) {
+  vec4 t = it.colour;
   if (style2.w < 0.5 || mod(vLook.x, 2.0) < 0.5) {
     vec3 light = vLit;
     if (max(vSun.r, max(vSun.g, vSun.b)) > 0.0) light += vSun * sunHere();
@@ -275,15 +346,15 @@ vec3 litAs(vec4 t, vec2 uv, vec2 ux, vec2 uy, vec3 px, vec3 py) {
   float sun = sunny ? sunHere() : 0.0;
   if (vSkin.x + vSkin.y <= 0.0 || wet2.y > 0.5) {
     vec3 none;
-    vec3 light = shade(n) + lampsOn(vWorld, n, n, 1.0, n, false, vLamps, none) + lightColor.rgb * max(dot(n, lightDir.xyz), 0.0) * sun;
+    vec3 light = shade(n) + lampsOn(vWorld, n, n, 1.0, n, false, vLamps.xyz, none) + lightColor.rgb * max(dot(n, lightDir.xyz), 0.0) * sun;
     if (vSkin.w <= 0.0 || wet2.y > 0.5) return own * light;
     return own * light + rim(n, normalize(eye.xyz - vWorld));
   }
   vec3 v = normalize(eye.xyz - vWorld);
   if (dot(n, v) < 0.0) n = -n;
-  float bright = dot(t.rgb, vec3(0.3, 0.59, 0.11));
+  float bright = brightness(t.rgb);
   vec3 plain = n;
-  if (vSkin.x > 0.0) n = rough(n, uv, bright, vec2(textureSize(uTex, 0)), ux, uy, px, py);
+  if (vSkin.x > 0.0) n = turnedAs(it, n);
   vec3 lit = surface(own, n, v, bright, sun, openHere(n));
   return vSkin.w > 0.0 ? lit + rim(plain, v) : lit;
 }
@@ -303,11 +374,9 @@ float aslant() {
 
 void main() {
   vec2 uv = mix(vUvp, vUvw.xy / vUvw.z, style.y);
-  vec4 t = texture(uTex, uv);
   vec3 glow = texture(uGlow, uv).rgb * vLook.y;
-  vec2 ux = dFdx(uv), uy = dFdy(uv);
-  vec3 px = dFdx(vWorld), py = dFdy(vWorld);
-  float a = t.a * vColor.a;
+  Texel t = texel(uv, texture(uTex, uv));
+  float a = t.colour.a * vColor.a;
 #ifdef CUT
   // A little less is cut than before, so that both agree about every pixel that is left.
   if (a < 0.49) discard;
@@ -323,10 +392,10 @@ void main() {
 #ifdef THROUGH
   // Glass and water, which are laid over what is behind them, and light that is added to it. They have no part in what is nearest.
   if (wet2.y > 0.5 && vWorld.y < wet.x + 0.02) discard;
-  if (vLook.x > 3.5) outColor = vec4(t.rgb * vColor.rgb + glow, a * (vSkin.w > 0.0 ? mix(1.0, edge, vSkin.w) : 1.0) * (1.0 - fog));
-  else outColor = vec4(few(mix(litAs(t, uv, ux, uy, px, py) + glow, fogColor.rgb, fog)), a + (1.0 - a) * edge * vSkin.w * t.a);
+  if (vLook.x > 3.5) outColor = vec4(t.colour.rgb * vColor.rgb + glow, a * (vSkin.w > 0.0 ? mix(1.0, edge, vSkin.w) : 1.0) * (1.0 - fog));
+  else outColor = vec4(few(mix(litAs(t) + glow, fogColor.rgb, fog)), a + (1.0 - a) * edge * vSkin.w * t.colour.a);
 #else
-  vec3 c = wetted(litAs(t, uv, ux, uy, px, py), t.rgb, a) + glow;
+  vec3 c = wetted(litAs(t), t.colour.rgb, a) + glow;
   c = mix(c, fogColor.rgb, fog);
   if (shadow2.w > 0.0 && wet2.y < 0.5) c += air();
   outColor = vec4(few(c), 1.0);

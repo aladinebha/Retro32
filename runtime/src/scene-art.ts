@@ -9,7 +9,7 @@
  */
 import type { Renderer } from '@retro32/renderer';
 import type { ImageData8, ResourceKind } from '@retro32/renderer/resources';
-import { bindOne, handlesOf, isArt } from './assets.ts';
+import { bindOne, detailOf, handlesOf, isArt } from './assets.ts';
 import { readModelFile } from './model-file.ts';
 import { decodingPng, pngSize } from './png.ts';
 import { inPortions } from './portions.ts';
@@ -260,7 +260,8 @@ export class SceneArt implements Art {
     const inFile = file && (await this.unpack(a, file, has, packed));
     if (!has()) return;
     // A picture may use it while its other colours are still to come: they are made in one go.
-    const bytes = bindOne(renderer, a, this.handles[place] as number[], inFile ?? {});
+    const detail = detailOf(a, (id) => this.handles[this.places.get(id) ?? -1]?.[0]);
+    const bytes = bindOne(renderer, a, this.handles[place] as number[], { ...inFile, detail });
     this.sizes.set(place, bytes + (file?.length ?? 0));
     this.here.add(place);
   }

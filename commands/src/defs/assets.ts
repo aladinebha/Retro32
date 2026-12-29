@@ -15,7 +15,7 @@ import { isPictureFile, pictureSizeOf } from '../pictures.ts';
 import { isSoundFile, secondsOf, soundInfoOf, soundScripts, soundUses } from '../sounds.ts';
 import { sheetUses } from '../story-check.ts';
 import type { Context, ScriptDiagnostic } from '../types.ts';
-import { ASSET_FIELDS, ASSET_ID, appendTo, everyComponents, findAsset, list, needTx, obj, pictureSize, pixelsOf, str } from './util.ts';
+import { ASSET_FIELDS, ASSET_ID, appendTo, detailUses, everyComponents, findAsset, list, needTx, obj, pictureSize, pixelsOf, str } from './util.ts';
 
 const KIND = S.enums(
   ['atlas', 'texture', 'mesh', 'sound', 'script'],
@@ -31,6 +31,18 @@ const RECTS = S.arr(S.tuple(4, S.int(0, 4095)), {
   max: 4096,
   description: 'Frames cut by hand, instead of a grid: frame i is the i-th rectangle [x, y, width, height] in the pixels of the picture.',
 });
+const DETAIL = S.obj(
+  {
+    texture: S.str({ min: 1, max: 64, description: 'The id of the other texture.' }),
+    size: S.num(0.01, 1000, 'Metres that it covers, on every side of a thing.'),
+  },
+  { strength: S.num(0, 1, 'How much of it is seen; default 1.') },
+  {
+    description:
+      'Textures only: another texture that is laid over this one, so that it is not blurred for whoever comes close. From far away nothing is seen of it.',
+  },
+);
+
 const SCRIPT_PATH = S.str({
   pattern: '^scripts/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*){0,5}\\.ts$',
   max: 128,
@@ -141,7 +153,7 @@ export const assetList = defineCommand<{ kind?: string }>({
     assets: S.arr(
       S.obj(
         { id: S.str(), kind: S.str(), source: S.str(), handle: S.int(1) },
-        { frames: S.int(1), grid: GRID, clips: S.arr(S.str()), repeat: S.bool(), seconds: S.num(0) },
+        { frames: S.int(1), grid: GRID, clips: S.arr(S.str()), repeat: S.bool(), detail: DETAIL, seconds: S.num(0) },
       ),
     ),
   }),
@@ -160,6 +172,7 @@ export const assetList = defineCommand<{ kind?: string }>({
           ...(a.grid !== undefined ? { grid: a.grid as Json } : {}),
           ...(clips.length > 0 ? { clips } : {}),
           ...(typeof a.repeat === 'boolean' ? { repeat: a.repeat } : {}),
+          ...(a.detail !== undefined ? { detail: a.detail as Json } : {}),
           ...(a.kind === 'sound' ? { seconds: Math.round(soundSeconds(a as unknown as SoundAsset) * 1000) / 1000 } : {}),
         };
       }),
@@ -277,14 +290,14 @@ export const assetAdd = defineCommand<{ id: string; kind: 'atlas' | 'texture' | 
   },
 });
 
-export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?: boolean } & CutParams>({
+export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?: boolean; detail?: JsonObject | false } & CutParams>({
   name: 'asset.update',
   title: 'Change an asset',
   description:
-    'Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand) or `repeat` (textures) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. The length of a sound file is measured anew. A picture or a sound file that is no longer used stays in the project (picture.delete, sound.delete).',
+    'Changes the source, the cut (atlases: `grid`, or `rects` for frames cut by hand), `repeat` or `detail` (textures; `detail: false` takes it away) of an asset. A new cut replaces the old one; sprite.slice works one out from the size of the picture. Frames that components use must still exist, the source must be a picture (a file of the project or a built-in) or a mesh as the kind asks, and the frames must lie inside the picture: the change is refused otherwise. The length of a sound file is measured anew. A picture or a sound file that is no longer used stays in the project (picture.delete, sound.delete).',
   scope: 'edit',
   transactional: true,
-  params: S.obj({ id: ASSET_ID }, { source: S.str({ min: 1, max: 128 }), grid: GRID, rects: RECTS, repeat: S.bool() }),
+  params: S.obj({ id: ASSET_ID }, { source: S.str({ min: 1, max: 128 }), grid: GRID, rects: RECTS, repeat: S.bool(), detail: S.oneOf(DETAIL, S.bool()) }),
   result: S.obj({}),
   handler: (ctx, p) => {
     const tx = needTx(ctx);
@@ -307,6 +320,9 @@ export const assetUpdate = defineCommand<{ id: string; source?: string; repeat?:
     if (p.grid !== undefined && asset.rects !== undefined) tx.remove(`/assets/${index}/rects`);
     if (p.rects !== undefined && asset.grid !== undefined) tx.remove(`/assets/${index}/grid`);
     if (p.repeat !== undefined) tx.set(`/assets/${index}/repeat`, p.repeat);
+    if (p.detail === false) {
+      if (asset.detail !== undefined) tx.remove(`/assets/${index}/detail`);
+    } else if (p.detail !== undefined) tx.set(`/assets/${index}/detail`, p.detail as Json);
     ctx.describe(`change asset "${p.id}"`);
     return {};
   },
@@ -324,7 +340,7 @@ export const assetRename = defineCommand<{ id: string; to: string }>({
   name: 'asset.rename',
   title: 'Rename an asset',
   description:
-    'Gives an asset another id and changes every component (of entities and prefabs), scene, character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path. Scripts play sounds by their ids and are not changed: `scripts` names those that have the old one in quotes.',
+    'Gives an asset another id and changes every component (of entities and prefabs), scene, character, dialogue and texture that names it. The asset keeps its place in the list and its handle. A script file keeps its path. Scripts play sounds by their ids and are not changed: `scripts` names those that have the old one in quotes.',
   scope: 'edit',
   transactional: true,
   params: S.obj({ id: ASSET_ID, to: ASSET_ID }),
@@ -345,6 +361,7 @@ export const assetRename = defineCommand<{ id: string; to: string }>({
     }
     for (const { pointer } of sheetUses(ctx.project, p.id)) places.push(pointer);
     for (const { pointer } of soundUses(ctx.project, p.id)) if (!places.includes(pointer)) places.push(pointer);
+    for (const { pointer } of detailUses(ctx.project, p.id)) places.push(pointer);
     tx.set(`/assets/${index}/id`, p.to);
     for (const at of places) tx.set(at, p.to);
     ctx.describe(`rename asset "${p.id}" to "${p.to}"`);

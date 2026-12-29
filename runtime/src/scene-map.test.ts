@@ -64,6 +64,20 @@ test('what comes later is in the order of the way there, and what nobody names i
   assert.deepEqual(new SceneMap(project).after('village'), ['spark', 'castle', 'king-sheet', 'bat', 'nobody']);
 });
 
+test('with a texture comes the one that is laid over it', () => {
+  const texture = (id: string, over?: string) => ({ id, kind: 'texture', source: `assets/${id}.png`, ...(over && { detail: { texture: over, size: 1 } }) });
+  const p = {
+    assets: [texture('sand', 'grain'), texture('grain'), texture('wall', 'sand'), texture('sky')],
+    scenes: [
+      { id: 'yard', entities: [{ components: { MeshRenderer: { mesh: 'cube', texture: 'wall' } } }] },
+      { id: 'hill', entities: [{ components: { MeshRenderer: { mesh: 'cube', texture: 'sky' } } }] },
+    ],
+  } as unknown as ProjectFile;
+  const map = new SceneMap(p);
+  assert.deepEqual([...map.needs('yard')].sort(), ['grain', 'sand', 'wall']);
+  assert.deepEqual([...map.needs('hill')], ['sky']);
+});
+
 test('scenes that lead to each other, and dialogues that name each other, are read once', () => {
   const p = {
     assets: [sheet('a'), sheet('b')],

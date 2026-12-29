@@ -71,6 +71,7 @@ interface Asset {
   font?: { chars: string; widths?: number[] };
   moves?: Record<string, Move>;
   effect?: { file: string; pictures?: Record<string, string> };
+  detail?: { texture: string };
 }
 /** A movement of a figure. */
 interface Move {
@@ -283,8 +284,8 @@ function indexAssets(p: Project, errors: string[]): Map<string, Asset> {
   return assets;
 }
 
-/** One asset, which depends on nothing but itself. */
-function checkAsset(a: Asset, path: string, errors: string[]): void {
+/** One asset, and that what it names of the others is there. */
+function checkAsset(a: Asset, path: string, look: Lookups, errors: string[]): void {
   const g = a.grid;
   if (g) {
     const [ox, oy] = g.origin ?? [0, 0];
@@ -301,6 +302,11 @@ function checkAsset(a: Asset, path: string, errors: string[]): void {
   } else if (a.moves) errors.push(`${path}/moves only meshes have moves`);
   if ((a.kind === 'effect') !== (a.effect !== undefined)) errors.push(`${path}/effect every effect has it, and nothing else`);
   if (a.kind === 'effect' && a.source !== 'builtin:effect') errors.push(`${path}/source must be "builtin:effect"; the effect itself is in effect`);
+  for (const [name, id] of Object.entries(a.effect?.pictures ?? {}))
+    if (look.asset(id)?.kind !== 'atlas') errors.push(`${path}/effect/pictures/${name} "${id}" is not an atlas of the project`);
+  const over = a.detail?.texture;
+  if (over === a.id) errors.push(`${path}/detail/texture must be another texture`);
+  else if (over !== undefined && look.asset(over)?.kind !== 'texture') errors.push(`${path}/detail/texture "${over}" is not a texture of the project`);
   if (a.kind === 'sound') checkSound(a as unknown as SoundAsset, path, errors);
 }
 
@@ -804,9 +810,7 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   checkDeclarations(p, errors);
   const look = new Index(p, errors);
   p.assets?.forEach((a, i) => {
-    checkAsset(a, `/assets/${i}`, errors);
-    for (const [name, id] of Object.entries(a.effect?.pictures ?? {}))
-      if (look.asset(id)?.kind !== 'atlas') errors.push(`/assets/${i}/effect/pictures/${name} "${id}" is not an atlas of the project`);
+    checkAsset(a, `/assets/${i}`, look, errors);
   });
   p.story?.characters?.forEach((c, i) => {
     checkCharacter(c, `/story/characters/${i}`, look, errors);
@@ -1014,7 +1018,7 @@ export class ProjectRules {
       if (Object.isFrozen(part)) this.fine.set(part, noting.answers);
       return true;
     };
-    for (const a of p.assets ?? []) if (!holds(a, () => checkAsset(a, '', errors))) return false;
+    for (const a of p.assets ?? []) if (!holds(a, (l) => checkAsset(a, '', l, errors))) return false;
     for (const c of p.story?.characters ?? []) if (!holds(c, (l) => checkCharacter(c, '', l, errors))) return false;
     const sets = new Set<string>();
     const lines = new Set<string>();

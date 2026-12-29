@@ -400,6 +400,22 @@ const EXPECTED: &[(&str, &str)] = &[
         "/assets/1/clips: only atlases have clips",
     ),
     (
+        "detail-on-atlas.json",
+        "/assets/0/detail: only textures have a detail",
+    ),
+    (
+        "detail-of-itself.json",
+        "/assets/1/detail/texture: must be another texture",
+    ),
+    (
+        "detail-from-atlas.json",
+        "/assets/1/detail/texture: \"hero\" is not a texture of the project",
+    ),
+    (
+        "detail-without-size.json",
+        "/assets/2/detail: must have required property",
+    ),
+    (
         "variables-in-version-1.json",
         "/variables: needs schemaVersion 2",
     ),

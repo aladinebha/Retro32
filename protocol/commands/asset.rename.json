@@ -1,7 +1,7 @@
 {
   "name": "asset.rename",
   "title": "Rename an asset",
-  "description": "Gives an asset another id and changes every component (of entities and prefabs), scene, character and dialogue that names it. The asset keeps its place in the list and its handle. A script file keeps its path. Scripts play sounds by their ids and are not changed: `scripts` names those that have the old one in quotes.",
+  "description": "Gives an asset another id and changes every component (of entities and prefabs), scene, character, dialogue and texture that names it. The asset keeps its place in the list and its handle. A script file keeps its path. Scripts play sounds by their ids and are not changed: `scripts` names those that have the old one in quotes.",
   "scope": "edit",
   "mutates": true,
   "transactional": true,
