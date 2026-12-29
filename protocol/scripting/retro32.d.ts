@@ -548,9 +548,22 @@ declare module 'retro32' {
     normal: Vec3;
   }
 
+  export interface Path3D {
+    /** The corners of the way, at most 64. The first one is where it begins. */
+    readonly points: readonly Vec3[];
+    /** Whether it gets there. Otherwise it leads as near as one can come. */
+    readonly reaches: boolean;
+  }
+
   export interface PhysicsApi {
     raycast2D(origin: Vec2, direction: Vec2, options?: RayOptions): RayHit2D | undefined;
     raycast3D(origin: Vec3, direction: Vec3, options?: RayOptions): RayHit3D | undefined;
+    /**
+     * The shortest way for somebody who walks, round everything that stands still in the scene. The scene needs a surface to walk on for this:
+     * `retro32 navigation <folder>` makes it, once, and again when something has been moved. `undefined` when `from` is more than three metres beside it.
+     * A search costs far more than a ray: ask for a way a few times a second, not in every step.
+     */
+    path3D(from: Vec3, to: Vec3): Path3D | undefined;
   }
 
   /** What sounds belong to, so that a game can change the loudness of all of them at once: a slider for the music in its menu. */

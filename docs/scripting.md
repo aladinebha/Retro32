@@ -154,7 +154,7 @@ re-created by a hot reload and by a restart.
 | `math` | `PI`, `TAU`, `sin`, `cos`, `tan`, `atan2`, `sqrt`, `clamp`, `lerp` |
 | `audio` | `play(sound, { at, near, far, volume, pitch, loop, fade })`, `stop(sound?, fade?)`, `playing(sound)`, `music(sound)` and `ambience(sound)` (go over into the next one; `undefined` ends them), `volume(group, value, fade)`, `echo(seconds, amount)`. More in [sound.md](sound.md) |
 | `sound` of an entity | What its `SoundSource` plays: `playing`, `volume`, `pitch` |
-| `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)` |
+| `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)`, `path3D(from, to)`: the shortest way for somebody who walks, round everything that stands still: `{ points, reaches }`. More under [Ways through a scene](#ways-through-a-scene) |
 | `vars` | `get`, `set`, `delete`: the variables that the project declares (numbers, yes or no, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status. See [Variables](#variables) |
 | `saves` | `save(point?)`, `load()`, `exists`, `forget()`: the saved game holds the scene, a thing at which the player comes in, and the variables. More in [saving.md](saving.md) |
 | `cinematics` | `play(id)` (from the next step; false when it belongs to another scene), `skip()`, `playing` (`id`, `time`, `seconds`, or `undefined`). See [cinematics.md](cinematics.md) |
@@ -189,7 +189,18 @@ this.pitch = math.clamp(this.pitch + look.y * 12, -60, 40);
 What a quick hand moves in one step beyond 12 degrees goes to the next steps, and nothing is lost to rounding. How fast the mouse turns, and whether up is down, is set by the player in the
 list of keys of a published game, so a script needs no setting for it.
 
-### Variables
+### Ways through a scene
+
+`physics.path3D(from, to)` needs a surface to walk on. `retro32 navigation <folder> --scene <id>` makes it with [Recast](https://github.com/recastnavigation/recastnavigation) out of the colliders of a 3D scene and
+writes it into the scene. `--radius`, `--height` and `--step` say who walks there (0.35, 1.8 and 0.35 m when they are left out), and `--area x,z,x,z` takes only a part of a large place. Without `--scene` the
+command does it again for every scene that has a surface, as it was asked for the last time; `retro32 check` says when something has been moved since.
+
+- Not part of it: triggers, whoever has a `CharacterController3D`, and what has the tag `moves` (a tram, a door that a script opens).
+- The way goes from corner to corner. Walk towards `points[1]`, and on to the next one when you are near it.
+- Look for a way a few times a second and not in every step: a search costs far more than a ray.
+- `reaches` is `false` when there is no way; then it ends as near as one can come. Jumps are not part of a way.
+
+## Variables
 
 What the game remembers is declared in the project, by name, with a type and,
 if wanted, a value at the start and a sentence that says what it is for:

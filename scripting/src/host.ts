@@ -1207,6 +1207,11 @@ export class ScriptHost {
         const v3 = (a: number[]) => ({ x: a[0] as number, y: a[1] as number, z: a[2] as number });
         return { entity: host.entity(id), distance, point: v3(point), normal: v3(normal) };
       },
+      path3D(from, to) {
+        const r = host.call({ op: 'path', from: [from.x, from.y, from.z], to: [to.x, to.y, to.z] }) as { points: number[][] | null; reaches: boolean };
+        if (!r.points) return undefined;
+        return { points: r.points.map((p) => ({ x: p[0] as number, y: p[1] as number, z: p[2] as number })), reaches: r.reaches };
+      },
     };
     /** Asks the core about one variable. What it refuses is told with the call and the name. */
     const variable = (what: 'get' | 'set' | 'delete', name: string, req: Record<string, unknown>): Record<string, unknown> => {

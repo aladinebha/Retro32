@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render3d": {
+      "internalWidth": 320,
+      "internalHeight": 240,
+      "preset": "authentic-3d-retro"
+    }
+  },
+  "assets": [],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "navigation": {
+        "vertices": [0, 0, 0, 1, 0, 0, 1, 0, 1],
+        "polygons": [[0, 1, 3]]
+      },
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform3D": {}
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

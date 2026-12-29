@@ -93,6 +93,7 @@ interface Prefab {
 interface Scene {
   id: string;
   environment?: { fogNear?: number; fogFar?: number };
+  navigation?: { area?: number[]; vertices: number[]; polygons: number[][] };
   sound?: { music?: string; ambience?: string };
   entities: Entity[];
 }
@@ -712,6 +713,15 @@ function checkScene(
 ): void {
   const env = scene.environment;
   if (env && (env.fogFar ?? 40) <= (env.fogNear ?? 10)) errors.push(`${path}/environment fogFar must be greater than fogNear`);
+  const nav = scene.navigation;
+  if (nav) {
+    const [x0 = 0, z0 = 0, x1 = 1, z1 = 1] = nav.area ?? [];
+    if (x1 <= x0 || z1 <= z0) errors.push(`${path}/navigation/area must be [x, z, x, z], the smaller corner first`);
+    const corners = nav.vertices.length / 3;
+    if (!Number.isInteger(corners)) errors.push(`${path}/navigation/vertices must hold three numbers for each corner`);
+    const wrong = nav.polygons.findIndex((p) => p.some((v) => v >= corners));
+    if (wrong >= 0) errors.push(`${path}/navigation/polygons/${wrong} names a corner that is not there`);
+  }
   checkSoundRef(scene.sound?.music, `${path}/sound/music`, look, errors);
   checkSoundRef(scene.sound?.ambience, `${path}/sound/ambience`, look, errors);
   const byId = new Map<number, Entity>();

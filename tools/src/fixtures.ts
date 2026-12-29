@@ -184,6 +184,7 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'trail-without-place.json': 'Trail needs Transform3D',
   'glow-without-texture.json': '/MeshRenderer/glow asset "cube" is not a texture',
   'wet-too-strong.json': '/environment/wet/strength must be <= 1',
+  'navigation-missing-corner.json': '/navigation/polygons/0 names a corner that is not there',
   'cinematic-missing-scene.json': '/cinematics/0/scene scene "moon" does not exist',
   'cinematic-twice.json': '/cinematics/1/id cinematic id "film" is duplicated',
   'cinematic-once-number.json': '/cinematics/0/once must be a variable that is true or false',

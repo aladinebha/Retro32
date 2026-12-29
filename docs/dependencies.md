@@ -95,3 +95,9 @@ accepted it on 2026-12-19 for this development-only use.
 
 - puppeteer-core and its tree only run in development/CI and never ship.
 - `pnpm.onlyBuiltDependencies` allows install scripts for `esbuild` only.
+
+## Recast
+
+`retro32 navigation` works out where somebody can walk with **Recast** (Zlib), compiled to WebAssembly by **`@recast-navigation/core`, `/generators` and `/wasm` 0.44.0** (all MIT, no other dependencies, 2.2 MB on disk).
+It runs in Node when somebody makes a game. Neither a game, the player nor the editor holds it: a scene keeps the finished surface, and the engine finds the ways over it with its own code
+([ADR 0076](adr/0076-ways-through-a-scene.md)).

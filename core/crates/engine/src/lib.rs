@@ -26,6 +26,7 @@ pub mod inspect;
 pub mod json;
 pub mod look;
 pub mod math;
+pub mod nav;
 pub mod packet;
 pub mod particles;
 pub mod physics;

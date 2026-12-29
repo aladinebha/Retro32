@@ -17,6 +17,7 @@ import { zipFileName } from '../../../editor/src/project-zip.ts';
 import { type Approver, approveAll, terminalApprover } from './approvals.ts';
 import { type CliIo, folderOf, scopesOf, UsageError } from './cli-util.ts';
 import { createHost, type Host } from './host.ts';
+import { cmdNavigation, staleScenes } from './navigation-cli.ts';
 import { publishTo } from './publish-cli.ts';
 import { cmdHost, cmdMcp, cmdRelay } from './relay-cli.ts';
 
@@ -48,6 +49,11 @@ const OPTIONS = {
   'exact-pictures': { type: 'boolean' },
   by: { type: 'string' },
   about: { type: 'string' },
+  scene: { type: 'string', multiple: true },
+  radius: { type: 'string' },
+  height: { type: 'string' },
+  step: { type: 'string' },
+  area: { type: 'string' },
   anyway: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' },
 } as const;
@@ -57,6 +63,8 @@ export const USAGE = `retro32 — build, check and test a retro32 game from a te
   retro32 describe [command]             list the commands, or describe one in full (JSON)
   retro32 call <command> [json|-]        run one command on the project in --folder (default: the current folder)
   retro32 check [folder]                 open the project, validate it and compile its scripts
+  retro32 navigation [folder]            work out where somebody can walk, for physics.path3D: in --scene <id>, or again in every scene that has it
+                                         (--radius, --height and --step in metres, --area x,z,x,z for a part of it)
   retro32 test [folder]                  run the project's tests and replays; exit 1 if any fails
   retro32 publish [folder]               play the game, look for what is broken, and write the files to give away:
                                          a ZIP for a website (--zip) and the whole game as one page (--page)
@@ -251,6 +259,8 @@ async function cmdCheck(io: CliIo, folder: string | undefined, json: boolean, o:
       );
       for (const i of issues) io.stdout(`  problem: ${i}\n`);
       for (const d of diagnostics) io.stdout(`  ${d.file}${d.line > 0 ? `:${d.line}:${d.column}` : ''} ${d.code}: ${d.message}\n`);
+      for (const s of staleScenes(folderOf(io, folder)))
+        io.stdout(`  note: something has been moved in scene "${s}" since its navigation was made; \`retro32 navigation\` makes it again\n`);
       io.stdout(ok ? 'ok\n' : 'not ok\n');
     }
     return ok ? 0 : 1;
@@ -484,6 +494,8 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
       }
       case 'check':
         return await cmdCheck(io, rest[0] ?? values.folder, values.json ?? false, o);
+      case 'navigation':
+        return await cmdNavigation(io, folderOf(io, rest[0] ?? values.folder), values);
       case 'test':
         return await cmdTest(io, rest[0] ?? values.folder, {
           ...o,

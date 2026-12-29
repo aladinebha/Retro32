@@ -753,6 +753,73 @@
             }
           }
         },
+        "navigation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["vertices", "polygons"],
+          "description": "3D: the surface on which somebody can walk, for `physics.path3D` in scripts. `retro32 navigation` makes it with Recast out of the colliders that stand still; it is not written by hand.",
+          "properties": {
+            "radius": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 10,
+              "description": "How far whoever walks keeps away from walls, in metres. Default 0.35."
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 100,
+              "description": "How high whoever walks is. Default 1.8."
+            },
+            "step": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10,
+              "description": "The highest step that is walked up. Default 0.35."
+            },
+            "area": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "minItems": 4,
+              "maxItems": 4,
+              "description": "Only this part of the scene: [x, z, x, z], the smaller corner first."
+            },
+            "from": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "A sum of the colliders it was made of. `retro32 check` says when they have changed since."
+            },
+            "vertices": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "maxItems": 49152,
+              "description": "x, y, z of every corner, one after the other."
+            },
+            "polygons": {
+              "type": "array",
+              "maxItems": 8192,
+              "items": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 6,
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 16383
+                }
+              },
+              "description": "The corners of every piece."
+            }
+          }
+        },
         "entities": {
           "type": "array",
           "maxItems": 10000,

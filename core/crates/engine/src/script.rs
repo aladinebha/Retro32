@@ -983,6 +983,7 @@ impl Engine {
                 Ok(())
             }
             "raycast" => op_raycast(world, &req, out),
+            "path" => op_path(project, world, &req, out),
             "cinematic" => op_cinematic(project, world, &req, out),
             "shake" => {
                 let strength = req.within("strength", 0.0, 1000.0)?.unwrap_or(1.0);
@@ -1653,6 +1654,40 @@ fn op_raycast(w: &World, req: &Req, out: &mut String) -> Out {
         return Err(Fail(E_BAD_VALUE, "dim must be 2 or 3"));
     }
     out.push('}');
+    Ok(())
+}
+
+/// The shortest way over the surface of the scene.
+fn op_path(project: &Project, world: &World, req: &Req, out: &mut String) -> Out {
+    let [ax, ay, az] = req.vector::<3>("from")?;
+    let [bx, by, bz] = req.vector::<3>("to")?;
+    let Some(scene) = project.scenes.get(world.scene()) else {
+        return Err(Fail(E_NOT_FOUND, "no scene"));
+    };
+    if scene.navigation.is_empty() {
+        return Err(Fail(
+            E_UNSUPPORTED,
+            "this scene has no navigation; `retro32 navigation` makes it",
+        ));
+    }
+    let way = scene
+        .navigation
+        .way(Vec3::new(ax, ay, az), Vec3::new(bx, by, bz));
+    match way {
+        Some(way) => {
+            out.push_str("{\"points\":[");
+            for (i, p) in way.points.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                push_vec(out, p.to_array());
+            }
+            out.push_str("],\"reaches\":");
+            out.push_str(if way.reaches { "true" } else { "false" });
+            out.push('}');
+        }
+        None => out.push_str("{\"points\":null}"),
+    }
     Ok(())
 }
 

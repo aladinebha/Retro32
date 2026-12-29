@@ -12,6 +12,7 @@ use crate::components::*;
 use crate::json::{self, Value};
 use crate::look::{Fade, SceneLook};
 use crate::math::{self, PI, Quat, Vec2, Vec3};
+use crate::nav::{MAX_CORNERS, MAX_POLYGONS, MAX_VERTICES, NavMesh};
 use crate::particles::Emitter;
 use crate::progress::Progress;
 use crate::sort;
@@ -441,6 +442,8 @@ pub struct SceneDef {
     /// How the game comes into this scene.
     pub fade: Fade,
     pub sound: SceneSound,
+    /// Where somebody can walk, and how the pieces of it hang together.
+    pub navigation: NavMesh,
     pub entities: Vec<EntityDef>,
 }
 
@@ -2087,6 +2090,7 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
         "look",
         "fade",
         "sound",
+        "navigation",
         "entities",
     ])?;
     let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
@@ -2106,6 +2110,10 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
     let sound = match o.get("sound") {
         Some(s) => sounds::load_scene_sound(p, s, &o.at("sound"))?,
         None => SceneSound::default(),
+    };
+    let navigation = match o.get("navigation") {
+        Some(v) => load_navigation(v, &o.at("navigation"))?,
+        None => NavMesh::default(),
     };
     let ents = array(o.req("entities")?, &o.at("entities"))?;
     if ents.len() > MAX_ENTITIES_PER_SCENE {
@@ -2141,8 +2149,68 @@ fn load_scene(p: &Project, markers: &mut MarkerTable, v: &Value, path: &str) -> 
         look,
         fade,
         sound,
+        navigation,
         entities,
     })
+}
+
+/// The surface that Recast has baked, and what it was baked for.
+fn load_navigation(v: &Value, path: &str) -> R<NavMesh> {
+    let o = Obj::new(v, path)?;
+    o.allow(&[
+        "radius", "height", "step", "area", "from", "vertices", "polygons",
+    ])?;
+    opt_float(&o, "radius", 0.35, 0.05, 10.0)?;
+    opt_float(&o, "height", 1.8, 0.1, 100.0)?;
+    opt_float(&o, "step", 0.35, 0.0, 10.0)?;
+    if let Some(v) = o.get("area") {
+        let [x0, z0, x1, z1] = floats::<4>(v, &o.at("area"), -1.0e5, 1.0e5)?;
+        if x1 <= x0 || z1 <= z0 {
+            return fail(
+                &o.at("area"),
+                "must be [x, z, x, z], the smaller corner first",
+            );
+        }
+    }
+    if let Some(v) = o.get("from") {
+        string(v, &o.at("from"), 64)?;
+    }
+    let at = o.at("vertices");
+    let flat = array(o.req("vertices")?, &at)?;
+    if flat.len() % 3 != 0 || flat.len() > MAX_VERTICES * 3 {
+        return fail(
+            &at,
+            format!("must hold three numbers for each of at most {MAX_VERTICES} corners"),
+        );
+    }
+    let mut vertices = Vec::with_capacity(flat.len() / 3);
+    for (i, p) in flat.chunks_exact(3).enumerate() {
+        let n = |k: usize| float(&p[k], &format!("{at}/{}", i * 3 + k), -1.0e5, 1.0e5);
+        vertices.push(Vec3::new(n(0)?, n(1)?, n(2)?));
+    }
+    let at = o.at("polygons");
+    let list = array(o.req("polygons")?, &at)?;
+    if list.len() > MAX_POLYGONS {
+        return fail(&at, format!("at most {MAX_POLYGONS} pieces"));
+    }
+    let last = vertices.len() as i64 - 1;
+    let mut polygons = Vec::with_capacity(list.len());
+    for (i, p) in list.iter().enumerate() {
+        let here = format!("{at}/{i}");
+        let p = array(p, &here)?;
+        if !(3..=MAX_CORNERS).contains(&p.len()) {
+            return fail(&here, format!("must have 3 to {MAX_CORNERS} corners"));
+        }
+        let mut one = Vec::with_capacity(p.len());
+        for (k, v) in p.iter().enumerate() {
+            one.push(whole::<u16>(v, &format!("{here}/{k}"), 0, last)?);
+        }
+        polygons.push(one);
+    }
+    match NavMesh::new(vertices, polygons) {
+        Some(m) => Ok(m),
+        None => fail(path, "the pieces do not fit together"),
+    }
 }
 
 /// Every mesh of a scene that bends must find its bones.
