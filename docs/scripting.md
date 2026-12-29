@@ -221,12 +221,15 @@ That makes an asset `hit` of the kind `effect`, and an atlas for every picture t
 
 ```ts
 world.effect('hit', { x, y, z }, { size: 1.2, color: '#ffd8a8' });
-const fire = world.effect('fire', torch, { yaw: 90 });
+const fire = world.effect('fire', torch, { yaw: math.PI / 2 });
 fire.move(torch);   // it goes along
 fire.end();         // nothing new comes out of it, and what is there burns down
+fire.stop();        // all of it is gone at once
 ```
 
 - One unit in Effekseer is one metre, and one of its frames a sixtieth of a second.
+- `yaw`, `pitch` and `roll` are in radians, as everywhere in scripts, and `speed` makes it faster or slower.
+- An effect without an end plays until a script ends it. If the oldest one had to make room, its `exists` is `false`: rain that shall go on is then started again.
 - Sprites, rings, ribbons and tracks are played, with force fields and animated pictures. Models, sounds, materials and distortion are not; `retro32 effect` says so.
 - At most 128 effects play at once, with 6,000 sparks; then the oldest makes room. They belong to 3D scenes and end with the scene.
 - They are only to be seen: nothing touches them. The game becomes 0.52 MB larger to download, once.
