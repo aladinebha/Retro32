@@ -28,10 +28,10 @@ async function rig(kind: '2d' | '3d' | 'hybrid') {
   return { host, scene, asset };
 }
 
-test('the engine offers 19 built-in sources, read from the command layer: pictures with sizes and frames, meshes with triangles', async () => {
+test('the engine offers 22 built-in sources, read from the command layer: pictures with sizes and frames, meshes with triangles', async () => {
   const { host } = await rig('2d');
   const list = parseBuiltins(await host.call('asset.builtins', {}));
-  assert.equal(list.length, 19);
+  assert.equal(list.length, 22);
   const hero = list.find((b) => b.source === 'builtin:hero');
   assert.deepEqual(hero?.grid, { cell: [32, 32], columns: 4, frames: 4 });
   assert.equal(sizeNote(hero ?? {}), '128 × 32 pixels');
