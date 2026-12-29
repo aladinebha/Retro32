@@ -32,7 +32,7 @@ import { WebGl2Backend } from './backends/webgl2/webgl2-backend.ts';
 import { WebGpuBackend } from './backends/webgpu/webgpu-backend.ts';
 import { SpriteBatcher } from './renderer-2d/sprite-batch.ts';
 import { BillboardBatcher } from './renderer-3d/billboard-batch.ts';
-import { aroundBones, type Ball, ballOf, mayBeSeen, placed, reachOfBones, type Sides, sidesOf } from './renderer-3d/cull.ts';
+import { type Asked, aroundBones, type Ball, ballOf, mayBeSeen, nearFirst, placed, reachOfBones, type Sides, sidesOf } from './renderer-3d/cull.ts';
 import {
   BONE_FLOATS,
   castsShadows,
@@ -440,6 +440,7 @@ export class Renderer {
     if (this.drawUniforms.length < h.count * floatsPerDraw) this.drawUniforms = new Float32Array(Math.max(16, h.count) * floatsPerDraw);
     this.sceneDraws.length = 0;
     const through: { which: number; far: number }[] = [];
+    const asked: Asked[] = [];
     let windows = false;
     let others = false;
     let deep = false;
@@ -470,10 +471,11 @@ export class Renderer {
       if (!beyond && !seen.here) culled++;
       const made = substanceOf(this.draw.flags);
       const clear = made === 'glass' || made === 'light' ? made : undefined;
-      if (clear) {
-        const [x, y, z] = ball ?? [this.draw.model[12]!, this.draw.model[13]!, this.draw.model[14]!];
-        through.push({ which: i, far: -(h.view[2]! * x + h.view[6]! * y + h.view[10]! * z + h.view[14]!) });
-      }
+      const [x, y, z, radius] = ball ?? [this.draw.model[12]!, this.draw.model[13]!, this.draw.model[14]!, 0];
+      const far = -(h.view[2]! * x + h.view[6]! * y + h.view[10]! * z + h.view[14]!);
+      const holes = this.holes.mesh.has(this.draw.meshId) || this.holes.texture.has(this.draw.textureId) || this.draw.tint >>> 24 < 128;
+      if (clear) through.push({ which: i, far });
+      else if (!beyond && seen.here) asked.push({ which: i, near: far - radius, holes });
       this.sceneDraws.push({
         meshHandle: res.get('mesh', this.draw.meshId)?.handle ?? 0,
         textureHandle: this.draw.textureId ? (res.get('texture', this.draw.textureId)?.handle ?? 0) : 0,
@@ -481,7 +483,7 @@ export class Renderer {
         doubleSided: (this.draw.flags & Draw3DFlags.DoubleSided) !== 0,
         casts: (this.draw.flags & Draw3DFlags.Unlit) === 0 && !clear,
         clear,
-        holes: this.holes.mesh.has(this.draw.meshId) || this.holes.texture.has(this.draw.textureId) || this.draw.tint >>> 24 < 128,
+        holes,
         glowHandle: this.draw.glowId ? (res.get('texture', this.draw.glowId)?.handle ?? 0) : 0,
         beyond,
         seen,
@@ -497,6 +499,7 @@ export class Renderer {
       frameUniforms: this.frameUniforms,
       drawUniforms: this.drawUniforms,
       draws: this.sceneDraws,
+      first: nearFirst(asked),
       through: through.map((it) => it.which),
       bones: this.bones,
       boneCount,

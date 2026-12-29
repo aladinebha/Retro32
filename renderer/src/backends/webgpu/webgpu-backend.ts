@@ -912,7 +912,10 @@ export class WebGpuBackend implements Backend {
   }
 
   private drawFirst(pass: GPURenderPassEncoder, input: ScenePassInput, samples: number, inside: boolean): void {
-    this.drawMeshes(pass, input, 'first', ({ bent, doubleSided, holes }) => ({ job: 'first', samples, bent, twoSides: doubleSided, holes, inside }));
+    for (const i of input.first) {
+      const { bent, doubleSided, holes } = input.draws[i]!;
+      this.drawMesh(pass, input, i, { job: 'first', samples, bent, twoSides: doubleSided, holes, inside });
+    }
   }
 
   /** What is seen through, over all that is solid, the farthest first. */

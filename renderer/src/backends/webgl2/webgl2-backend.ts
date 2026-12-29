@@ -739,7 +739,7 @@ export class WebGl2Backend implements Backend {
     gl.colorMask(false, false, false, false);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(0.05, 4);
-    this.drawMeshes(input, 'first', 'first', false);
+    for (const i of input.first) this.drawMesh(input, i, 'first', input.draws[i]!.doubleSided);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.colorMask(true, true, true, true);
     if (input.contact) this.source(6, this.farFrom(to), null);

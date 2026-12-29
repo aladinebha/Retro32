@@ -29,17 +29,14 @@ export interface ScenePassDraw {
   seen: { here: boolean; sun: boolean; mirror: boolean };
 }
 
-/**
- * What of a scene is drawn: what the sun sees, what is nearest to the camera in each pixel, what is here, the same in a wet ground, or what is on the
- * other side of that.
- */
-export type Part3D = 'sun' | 'first' | 'here' | 'mirror' | 'beyond';
+/** What of a scene is drawn: what the sun sees, what is here, the same in a wet ground, or what is on the other side of that. */
+export type Part3D = 'sun' | 'here' | 'mirror' | 'beyond';
 
 /** Whether a thing is in that part. What is seen through is asked for on its own, after the rest (see `ScenePassInput.through`). */
 export const drawnIn = (part: Part3D, d: ScenePassDraw, clear = false): boolean => {
   if ((d.clear !== undefined) !== clear) return false;
   if (part === 'beyond') return d.beyond && d.seen.mirror;
-  return !d.beyond && d.seen[part === 'first' ? 'here' : part] && (part !== 'sun' || d.casts);
+  return !d.beyond && d.seen[part] && (part !== 'sun' || d.casts);
 };
 
 /** A picture of the scene upside down, which the wet ground shows: the first is of what is here, the second of the other side. */
@@ -62,6 +59,8 @@ export interface ScenePassInput {
   frameUniforms: Float32Array<ArrayBuffer>;
   drawUniforms: Float32Array<ArrayBuffer>;
   draws: readonly ScenePassDraw[];
+  /** Those of the draws that are asked what is nearest in each pixel, in the order in which that costs least. */
+  first: readonly number[];
   /** Those of the draws through which something is seen, the farthest first. */
   through: readonly number[];
   /** The matrices of the bones of all draws, three rows of four numbers for each. */

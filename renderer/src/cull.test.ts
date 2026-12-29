@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Light3D } from '@retro32/protocol';
-import { aroundBones, type Ball, ballOf, mayBeSeen as inSides, placed, reachOfBones, type Sides, sidesOf } from './renderer-3d/cull.ts';
+import { aroundBones, type Ball, ballOf, mayBeSeen as inSides, nearFirst, placed, reachOfBones, type Sides, sidesOf } from './renderer-3d/cull.ts';
 import { lampsAt, mirroredView } from './renderer-3d/uniforms.ts';
 
 /** Numbers that look random and are the same each time. */
@@ -134,4 +134,17 @@ test('a thing is told only of the lamps that reach it: how many, and four bits f
   assert.deepEqual(lampsAt([0, 0, 0, 500], row), [16, 0x76543210, 0xfedcba98], 'a floor under all of them');
   assert.deepEqual(lampsAt(undefined, row.slice(0, 2)), [2, 0x10, 0], 'nobody knows where it is, so it may be anywhere');
   assert.deepEqual(lampsAt([0, 0, 0, 500], [...row, ...row]), [16, 0x76543210, 0xfedcba98], 'the shaders know sixteen');
+});
+
+test('what is asked first how far away it is: solid before holes, near before far, and the older one where both begin at the same place', () => {
+  const all = [
+    { which: 0, near: 40, holes: false },
+    { which: 1, near: 3, holes: true },
+    { which: 2, near: -200, holes: false },
+    { which: 3, near: 3, holes: false },
+    { which: 4, near: 1, holes: true },
+    { which: 5, near: 3, holes: false },
+  ];
+  assert.deepEqual(nearFirst(all), [2, 3, 5, 0, 4, 1]);
+  assert.deepEqual(nearFirst([]), []);
 });
