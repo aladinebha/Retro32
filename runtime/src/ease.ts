@@ -52,6 +52,7 @@ function ladder(most: Quality, lines: number): Rung[] {
   const all = Math.max(1, Math.min(most.maxLines, lines));
   const plain: Quality = {
     ...most,
+    antialias: most.antialias && 'after',
     mirrorLines: Math.min(most.mirrorLines, 360),
     rays: 0,
     contact: false,

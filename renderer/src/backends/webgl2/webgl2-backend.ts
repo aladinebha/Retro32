@@ -7,6 +7,8 @@ import billboardVert from '../../shaders/glsl/billboard.vert';
 import blurFrag from '../../shaders/glsl/blur.frag';
 import compositeFrag from '../../shaders/glsl/composite.frag';
 import compositeVert from '../../shaders/glsl/composite.vert';
+import enlargedFrag from '../../shaders/glsl/enlarged.frag';
+import evenedFrag from '../../shaders/glsl/evened.frag';
 import finishFrag from '../../shaders/glsl/finish.frag';
 import finishVert from '../../shaders/glsl/finish.vert';
 import frameBlock from '../../shaders/glsl/frame.vert';
@@ -62,7 +64,6 @@ interface Target {
   used: number;
 }
 
-/** What a target is for. Two passes that are drawn one after the other share one; a picture that is read while another is written does not. */
 interface DepthPicture {
   fbo: WebGLFramebuffer;
   depth: WebGLTexture;
@@ -70,6 +71,7 @@ interface DepthPicture {
   height: number;
 }
 
+/** What a target is for. Two passes that are drawn one after the other share one; a picture that is read while another is written does not. */
 type Role = 'pass' | 'scene' | 'many' | 'mirror' | 'beyond' | 'picture' | 'other' | 'glow' | 'blur';
 
 const MAX_CACHED_TARGETS = 4;
@@ -149,8 +151,8 @@ export class WebGl2Backend implements Backend {
   private brightProg: WebGLProgram;
   private blurProg: WebGLProgram;
   private finishProg: WebGLProgram;
-  private compositeProg: WebGLProgram;
-  private compositeRectLoc: WebGLUniformLocation | null;
+  /** By how a target is laid, and where such a program is told the place. */
+  private layPrograms = new Map<'plain' | 'evened' | 'enlarged', { program: WebGLProgram; rect: WebGLUniformLocation | null }>();
   private finishUbo: WebGLBuffer;
   private rectVbo: WebGLBuffer;
   private rectSize = 0;
@@ -219,8 +221,7 @@ export class WebGl2Backend implements Backend {
     this.brightProg = program(gl, finishVert, blurFrag.replace('precision', '#define BRIGHT\nprecision'), 'bright');
     this.blurProg = program(gl, finishVert, blurFrag, 'blur');
     this.finishProg = program(gl, finishVert, finishFrag, 'finish');
-    this.compositeProg = program(gl, compositeVert, compositeFrag, 'composite');
-    this.compositeRectLoc = gl.getUniformLocation(this.compositeProg, 'uRect');
+    this.layProgram('over');
 
     const blocks: [WebGLProgram, string, number][] = [
       [this.spriteProg, 'SpriteUniforms', 0],
@@ -233,7 +234,6 @@ export class WebGl2Backend implements Backend {
       [this.spriteProg, 'uAtlas', 0],
       [this.smoothProg, 'uAtlas', 0],
       [this.boardProg, 'uTex', 0],
-      [this.compositeProg, 'uSrc', 0],
       [this.brightProg, 'uSrc', 0],
       [this.blurProg, 'uSrc', 0],
       [this.finishProg, 'uSrc', 0],
@@ -590,12 +590,40 @@ export class WebGl2Backend implements Backend {
       const to = this.target(this.side, picture.width, picture.height);
       gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo);
       gl.viewport(0, 0, to.width, to.height);
-      this.lay(t, [-1, -1, 1, 1], laid, picture.smooth && t.height !== to.height);
+      this.lay(t, [-1, -1, 1, 1], laid, laid === 'evened' || (picture.smooth && t.height !== to.height));
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.outW, this.outH);
-      this.lay(t, rect, laid, false);
+      this.lay(t, rect, laid, laid === 'evened');
     }
+  }
+
+  goOn(on: Picture | undefined): void {
+    const { gl, picture, side, outputCleared } = this;
+    this.picture = on;
+    this.side = 'picture';
+    this.outputCleared = false;
+    if (!picture || !outputCleared) return;
+    const from = this.target(side, picture.width, picture.height);
+    const to = on && this.target('picture', on.width, on.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to?.fbo ?? null);
+    gl.viewport(0, 0, to?.width ?? this.outW, to?.height ?? this.outH);
+    this.lay(from, on ? [-1, -1, 1, 1] : picture.rect, picture.enlarged ? 'enlarged' : 'over', picture.smooth);
+  }
+
+  /** The program that lays a target; made when it is needed first. */
+  private layProgram(laid: Laid): { program: WebGLProgram; rect: WebGLUniformLocation | null } {
+    const gl = this.gl;
+    const name = laid === 'evened' || laid === 'enlarged' ? laid : 'plain';
+    let made = this.layPrograms.get(name);
+    if (!made) {
+      const it = program(gl, compositeVert, { plain: compositeFrag, evened: evenedFrag, enlarged: enlargedFrag }[name], `composite-${name}`);
+      gl.useProgram(it);
+      gl.uniform1i(gl.getUniformLocation(it, 'uSrc'), 0);
+      made = { program: it, rect: gl.getUniformLocation(it, 'uRect') };
+      this.layPrograms.set(name, made);
+    }
+    return made;
   }
 
   private lay(t: Target, rect: NdcRect, laid: Laid, smooth: boolean): void {
@@ -611,8 +639,9 @@ export class WebGl2Backend implements Backend {
     gl.enable(gl.BLEND);
     if (laid === 'light') gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
     else gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(this.compositeProg);
-    gl.uniform4f(this.compositeRectLoc, rect[0], rect[1], rect[2], rect[3]);
+    const it = this.layProgram(laid);
+    gl.useProgram(it.program);
+    gl.uniform4f(it.rect, rect[0], rect[1], rect[2], rect[3]);
     this.source(0, t.color, smooth ? this.linear : null);
     this.four();
   }
@@ -761,7 +790,7 @@ export class WebGl2Backend implements Backend {
       gl.blitFramebuffer(0, 0, t.width, t.height, 0, 0, t.width, t.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     }
-    this.composite(t, input.rect);
+    this.composite(t, input.rect, input.evened ? 'evened' : 'over');
   }
 
   /** How far away everything in a target is, as a texture: a copy, because nothing is read from what is drawn on. */
@@ -936,15 +965,7 @@ export class WebGl2Backend implements Backend {
 
   async endFrame(capture: boolean): Promise<ImageData8 | undefined> {
     const gl = this.gl;
-    const picture = this.picture;
-    if (picture && this.outputCleared) {
-      const from = this.target(this.side, picture.width, picture.height);
-      this.picture = undefined;
-      this.outputCleared = false;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, this.outW, this.outH);
-      this.lay(from, picture.rect, 'over', picture.smooth);
-    }
+    if (this.picture) this.goOn(undefined);
     if (!this.outputCleared) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, this.outW, this.outH);

@@ -141,8 +141,9 @@ export class WebGpuBackend implements Backend {
   private brightPipeline: GPURenderPipeline;
   private blurPipeline: GPURenderPipeline;
   private finishPipeline: GPURenderPipeline;
-  /** On a picture or on the canvas, over it or as light. */
-  private compositePipelines: Record<'picture' | 'canvas', Record<Laid, GPURenderPipeline>>;
+  /** On a picture or on the canvas, and how it is laid there. */
+  private compositePipelines = new Map<string, GPURenderPipeline>();
+  private makeComposite: (on: 'picture' | 'canvas', laid: Laid) => GPURenderPipeline;
   private linearClamp: GPUSampler;
   private linearRepeat: GPUSampler;
   private filteredClamp: GPUSampler;
@@ -445,28 +446,28 @@ export class WebGpuBackend implements Backend {
     });
     const compositeLayout = device.createPipelineLayout({ bindGroupLayouts: [this.compositeLayout] });
     const over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
-    const composite = (to: GPUTextureFormat, laid: Laid) =>
+    this.makeComposite = (on, laid) =>
       device.createRenderPipeline({
         label: `composite-${laid}`,
         layout: compositeLayout,
         vertex: { module: compositeModule, entryPoint: 'vs' },
         fragment: {
           module: compositeModule,
-          entryPoint: 'fs',
+          entryPoint: laid === 'evened' || laid === 'enlarged' ? laid : 'fs',
           targets: [
             {
-              format: to,
+              format: on === 'picture' ? COLOR_FORMAT : format,
               blend:
-                laid === 'over'
-                  ? { color: over, alpha: over }
-                  : { color: { srcFactor: 'dst', dstFactor: 'zero' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } },
+                laid === 'light'
+                  ? { color: { srcFactor: 'dst', dstFactor: 'zero' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } }
+                  : { color: over, alpha: over },
             },
           ],
         },
         primitive: { topology: 'triangle-strip' },
       });
-    const both = (to: GPUTextureFormat) => ({ over: composite(to, 'over'), light: composite(to, 'light') });
-    this.compositePipelines = { picture: both(COLOR_FORMAT), canvas: both(format) };
+    // Those that every game needs are ready before the first picture.
+    for (const on of ['picture', 'canvas'] as const) for (const laid of ['over', 'light'] as const) this.compositePipeline(on, laid);
 
     // The steps that change a whole picture: what they read, and what they are told.
     this.sourceLayout = texLayout;
@@ -736,14 +737,44 @@ export class WebGpuBackend implements Backend {
     this.device.pushErrorScope('validation');
   }
 
+  private compositePipeline(on: 'picture' | 'canvas', laid: Laid): GPURenderPipeline {
+    const name = `${on}-${laid}`;
+    let made = this.compositePipelines.get(name);
+    if (!made) {
+      made = this.makeComposite(on, laid);
+      this.compositePipelines.set(name, made);
+    }
+    return made;
+  }
+
   /** Lays a target on the picture of the frame, or on the canvas when the frame has none. */
   private composite(encoder: GPUCommandEncoder, target: Target, rect: NdcRect, laid: Laid = 'over'): void {
     const { picture } = this;
     if (picture) {
       const to = this.target(this.side, picture.width, picture.height);
-      const smooth = picture.smooth && target.color.height !== to.color.height;
-      this.lay(encoder, target, to.view, this.compositePipelines.picture[laid], [-1, -1, 1, 1], smooth);
-    } else this.lay(encoder, target, this.canvasView(), this.compositePipelines.canvas[laid], rect, false);
+      const smooth = laid === 'evened' || (picture.smooth && target.color.height !== to.color.height);
+      this.lay(encoder, target, to.view, this.compositePipeline('picture', laid), [-1, -1, 1, 1], smooth);
+    } else this.lay(encoder, target, this.canvasView(), this.compositePipeline('canvas', laid), rect, laid === 'evened');
+  }
+
+  goOn(on: Picture | undefined): void {
+    const picture = this.picture;
+    const { side, outputCleared } = this;
+    this.picture = on;
+    this.side = 'picture';
+    this.outputCleared = false;
+    if (!picture || !outputCleared) return;
+    const encoder = this.device.createCommandEncoder({ label: 'go-on' });
+    const from = this.target(side, picture.width, picture.height);
+    const to = on ? this.target('picture', on.width, on.height).view : this.canvasView();
+    this.show(encoder, from, picture, to, on);
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  /** Shows a picture on another one, or on the canvas. */
+  private show(encoder: GPUCommandEncoder, from: Target, picture: Picture, to: GPUTextureView, on: Picture | undefined): void {
+    const pipeline = this.compositePipeline(on ? 'picture' : 'canvas', picture.enlarged ? 'enlarged' : 'over');
+    this.lay(encoder, from, to, pipeline, on ? [-1, -1, 1, 1] : picture.rect, picture.smooth);
   }
 
   private canvasView(): GPUTextureView {
@@ -870,7 +901,7 @@ export class WebGpuBackend implements Backend {
     this.drawThrough(pass, input, 'here', samples);
     if (input.billboards) this.drawBillboards(pass, input.billboards, input, samples);
     pass.end();
-    this.composite(encoder, target, input.rect);
+    this.composite(encoder, target, input.rect, input.evened ? 'evened' : 'over');
     q.submit([encoder.finish()]);
     void this.warm(samples, inside);
   }
@@ -1086,7 +1117,7 @@ export class WebGpuBackend implements Backend {
     if (picture && this.outputCleared) {
       const from = this.target(this.side, picture.width, picture.height);
       this.outputCleared = false;
-      this.lay(encoder, from, this.canvasView(), this.compositePipelines.canvas.over, picture.rect, picture.smooth);
+      this.show(encoder, from, picture, this.canvasView(), undefined);
     }
     if (!this.outputCleared) {
       encoder

@@ -26,7 +26,7 @@ A part that is given beside a preset is changed after it. A scene that says some
 
 | Part | Values | For |
 |---|---|---|
-| `output` | `pixels`, `window` | the pixels of the project, made larger; or as fine as the window (1,440 lines at most) |
+| `output` | `pixels`, `window` | the pixels of the project, made larger; or as fine as the window, with as many lines as the player's computer draws in time (600 to 2,160) |
 | `lines` | 16 to 2160 | 3D: how many rows of pixels, for `pixels` |
 | `textures` | `sharp`, `smooth` | 2D and 3D. Smooth ones also stay clear where they are seen aslant, as a street is that runs away from the camera |
 | `antialias` | yes, no | 3D: edges without steps |
@@ -109,6 +109,9 @@ have an edge or be seen through.
 Surfaces with `relief` also get darker corners and shade where things touch. A published 3D game finds out by itself how much the computer draws in time: when pictures come too slowly it takes
 fewer lines, then leaves the fine work out, and it tries for more again when there is room. Nothing changes in the game itself. A player can also choose under **Picture**: *Light, for phones*, *Normal* or
 *Top, for a strong graphics card*, and then it stays so. A `runtime.screenshot` is always drawn with *Top*.
+
+A scene with fewer lines than the window is enlarged along its edges, so they stay lines and do not become stairs. Texts, bars and buttons are drawn over it afterwards, as fine as the window is: with `output: window` they look
+the same in every quality. Grain lies under them then ([ADR 0083](adr/0083-few-lines-shown-well.md)).
 
 ## Particles
 

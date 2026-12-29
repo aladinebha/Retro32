@@ -19,7 +19,7 @@
  * reach this page at all.
  */
 import { dumpPacket } from '@retro32/protocol';
-import { type BackendPreference, type FrameStats, Renderer } from '@retro32/renderer';
+import { type BackendPreference, type FrameStats, type Quality, Renderer } from '@retro32/renderer';
 import {
   attachFingers,
   buttonActions,
@@ -642,8 +642,8 @@ function installHooks(): void {
       );
       return { ...result, captures, status: await target.status(), scripts: s.port.info?.scripts ?? 0 };
     },
-    /** One scene of a game as it is after `steps` steps, with another look, another environment or another kind of project. */
-    async look(gameId: string, scene: string, change: { look?: unknown; environment?: object; kind?: string }, steps: number) {
+    /** One scene of a game as it is after `steps` steps, with another look, another environment, another kind of project, or drawn with less work. */
+    async look(gameId: string, scene: string, change: { look?: unknown; environment?: object; kind?: string; quality?: Partial<Quality> }, steps: number) {
       const s = await openSession(gameId, {}, (project) => {
         const p = project as unknown as {
           kind: string;
@@ -661,7 +661,13 @@ function installHooks(): void {
       });
       const nothing = expandInputs({ inputs: [{ steps }] } as ReplayFile, []);
       for (const input of nothing) await s.port.advance([input], undefined);
-      return capture(s);
+      const before = screen.quality;
+      screen.quality = { ...before, ...change.quality };
+      try {
+        return await capture(s);
+      } finally {
+        screen.quality = before;
+      }
     },
     /**
      * CPU time per fixed step and per packet build (measured in the Worker,

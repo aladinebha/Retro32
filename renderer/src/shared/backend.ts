@@ -18,8 +18,11 @@ export interface Mirrored {
   beyond: Float32Array<ArrayBuffer> | undefined;
 }
 
-/** How a pass that was drawn is laid on what is there: over it, or as light that falls on it. */
-export type Laid = 'over' | 'light';
+/**
+ * How a pass that was drawn is laid on what is there: over it, or as light that falls on it. The other two lay it over that, too: `evened` smooths its
+ * edges, and `enlarged` shows it larger along its edges and not across them.
+ */
+export type Laid = 'over' | 'light' | 'evened' | 'enlarged';
 
 export interface ScenePassInput {
   width: number;
@@ -38,8 +41,9 @@ export interface ScenePassInput {
   textureFor: (atlasId: number) => number;
   /** Textures are filtered. */
   smooth: boolean;
-  /** Edges are smoothed. */
+  /** Edges are smoothed while they are drawn, or in what was drawn. */
   antialias: boolean;
+  evened: boolean;
   /** Pixels on a side of the picture that the sun takes; 0 = no shadows. */
   shadowSize: number;
   /** Whether the scene asks how far away everything is around a pixel, for the shade where things touch. */
@@ -94,6 +98,8 @@ export interface Picture {
   rect: NdcRect;
   /** Filtered when it is shown larger or smaller. */
   smooth: boolean;
+  /** Shown larger with a filter that looks for its edges. */
+  enlarged: boolean;
 }
 
 export interface Backend {
@@ -117,6 +123,8 @@ export interface Backend {
   lightsPass(input: LightsPassInput): void;
   /** Changes the picture so far; only in a frame that has a `Picture`. */
   finishPass(input: FinishPassInput): void;
+  /** Shows the picture so far on another one, or on the canvas. What is drawn from now on goes there. */
+  goOn(on: Picture | undefined): void;
   /**
    * Finishes the frame; when `capture` is true, resolves with the output
    * pixels (row 0 = top). Rejects if the GPU API reported an error for the

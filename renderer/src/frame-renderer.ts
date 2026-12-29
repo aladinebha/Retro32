@@ -7,7 +7,6 @@ import {
   type Draw3D,
   Draw3DFlags,
   drawBone,
-  MAX_TARGET_DIMENSION,
   newDraw3D,
   PASS_KIND_NAMES,
   type PacketLimits,
@@ -51,7 +50,9 @@ import {
 } from './renderer-3d/uniforms.ts';
 import { type Backend, type BackendEvents, type BackendName, FINISH_UNIFORM_SIZE, type Mirrored, type NdcRect, type Picture } from './shared/backend.ts';
 import { type CardWish, mayAsk } from './shared/card.ts';
-import { type PresentLayout, presentLayout } from './shared/layout.ts';
+import type { PresentLayout } from './shared/layout.ts';
+import { planOf, type Size } from './shared/plan.ts';
+import { QUALITY, type Quality } from './shared/quality.ts';
 import {
   type AtlasDesc,
   type DetailDesc,
@@ -117,90 +118,6 @@ export type RenderResult =
   | { ok: true; stats: FrameStats; pixels?: ImageData8 }
   | { ok: false; error: string; lost?: true; missing?: { kind: ResourceKind; id: number } };
 
-/** The part of the effects that a host may leave out on a device that is too slow for them; what a game does stays the same. */
-export interface Quality {
-  /** Lines of a picture that is drawn at the size of the window, at most. A larger window shows it enlarged. */
-  maxLines: number;
-  shadows: boolean;
-  glow: boolean;
-  antialias: boolean;
-  /** Lines of the picture that a wet ground shows, at most. 0: it shows none and is only darker, and the scene is not drawn a second time for it. */
-  mirrorLines: number;
-  /** How often the sun is looked for between here and there, for its rays between shadows where a scene has light in its air; 0 leaves them out. */
-  rays: number;
-  /** Darker corners, and shade where things touch, on surfaces that have depth. */
-  contact: boolean;
-  /** Steps of the ray that looks whether something stands between a place and a lamp; 0 lets lamps shine through everything. Needs `contact`. */
-  lampRays: number;
-  /** How many times finer the picture is that the sun takes. */
-  finer: number;
-  /** Lamps that shine at once, at most. */
-  lamps: number;
-  /** The fine pictures that are laid over textures, for whoever comes close. */
-  detail: boolean;
-  /** Fine things are drawn only from so many times as far as the game says, 0.1 to 1. The core does this, not the renderer: the host has to tell it. */
-  near: number;
-}
-
-/** `low` is for a computer whose graphics are a part of its processor, `light` for phones, `full` for most computers, and `top` for one with a graphics card of its own. */
-export const QUALITY = {
-  low: {
-    maxLines: 600,
-    shadows: true,
-    glow: true,
-    antialias: false,
-    mirrorLines: 0,
-    rays: 0,
-    contact: false,
-    lampRays: 0,
-    finer: 1,
-    lamps: 6,
-    detail: false,
-    near: 0.4,
-  },
-  light: {
-    maxLines: 1080,
-    shadows: true,
-    glow: true,
-    antialias: true,
-    mirrorLines: 360,
-    rays: 0,
-    contact: false,
-    lampRays: 0,
-    finer: 1,
-    lamps: 8,
-    detail: true,
-    near: 1,
-  },
-  full: {
-    maxLines: 1440,
-    shadows: true,
-    glow: true,
-    antialias: true,
-    mirrorLines: 540,
-    rays: 8,
-    contact: true,
-    lampRays: 10,
-    finer: 1,
-    lamps: 16,
-    detail: true,
-    near: 1,
-  },
-  top: {
-    maxLines: 2160,
-    shadows: true,
-    glow: true,
-    antialias: true,
-    mirrorLines: 1080,
-    rays: 16,
-    contact: true,
-    lampRays: 18,
-    finer: 2,
-    lamps: 16,
-    detail: true,
-    near: 1,
-  },
-} as const satisfies Record<string, Quality>;
 /** Lines of what is seen through a window to another place where a wet ground shows nothing: the window has to show something. */
 const FEWEST_MIRRORED = 180;
 /** The largest picture that the sun takes, in pixels on a side. */
@@ -221,17 +138,6 @@ const CORNERS = [
   [1, 1],
   [-1, 1],
 ] as const;
-
-/** Where a pass says how large it is (width, height, and the shape in which it is shown); nothing for one that has no size of its own. */
-function sizeAt(pass: PassView): number | undefined {
-  if (pass.kind === PassKind.Scene3D) return pass.offset + 128;
-  return pass.kind === PassKind.Sprites2D || pass.kind === PassKind.Lights2D ? pass.offset : undefined;
-}
-
-interface Size {
-  width: number;
-  height: number;
-}
 
 /** A matrix that changes nothing. */
 const ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -459,37 +365,6 @@ export class Renderer {
     return this.shown;
   }
 
-  /**
-   * Where the picture is on the canvas and how large what is drawn in it is. The first pass that has a size says which shape the picture has,
-   * so that the passes of a hybrid game line up. A pass that is drawn at the size of the window makes the picture as large as it can be.
-   */
-  private plan(pkt: PacketView, outW: number, outH: number): { rect: NdcRect; window: Size; picture: Picture | undefined } {
-    let first: PassView | undefined;
-    let largest: Size = { width: 0, height: 0 };
-    let asWindow = false;
-    let finished = false;
-    for (const pass of pkt.passes) {
-      if (pass.kind === PassKind.Finish) finished = true;
-      const at = sizeAt(pass);
-      if (at === undefined) continue;
-      first ??= pass;
-      if (pass.flags & PassFlags.Window) asWindow = true;
-      const size = { width: pkt.view.getUint16(at, true), height: pkt.view.getUint16(at + 2, true) };
-      if (size.width * size.height > largest.width * largest.height) largest = size;
-    }
-    const at = first && sizeAt(first);
-    if (at === undefined) return { rect: [-1, -1, 1, 1], window: { width: outW, height: outH }, picture: undefined };
-    const [vw, vh, num, den] = [0, 2, 4, 6].map((k) => pkt.view.getUint16(at + k, true)) as [number, number, number, number];
-    const l = presentLayout(outW, outH, vw, vh, [num, den], this.fit || asWindow);
-    this.shown = l;
-    const rect: NdcRect = [(l.x / outW) * 2 - 1, 1 - ((l.y + l.height) / outH) * 2, ((l.x + l.width) / outW) * 2 - 1, 1 - (l.y / outH) * 2];
-    const less = Math.min(1, this.quality.maxLines / Math.max(1, l.height), MAX_TARGET_DIMENSION / Math.max(1, l.width));
-    const window = { width: Math.max(1, Math.round(l.width * less)), height: Math.max(1, Math.round(l.height * less)) };
-    // A picture that is enlarged by less than a pixel for each is filtered; one of hard pixels never is.
-    const picture = finished || (asWindow && less < 1) ? { ...(asWindow ? window : largest), rect, smooth: asWindow } : undefined;
-    return { rect, window, picture };
-  }
-
   /** Returns how many things are not in the picture of the camera, and with how many orders the others are drawn. */
   private drawScene(pkt: PacketView, pass: PassView, h: Scene3DHeader, size: Size, rect: NdcRect): { culled: number; orders: number } {
     const res = this.resources;
@@ -585,7 +460,8 @@ export class Renderer {
       billboards: this.boards.build(pkt, pass, h, (id) => res.get('atlas', id), smooth, effects && readEffects3D(pkt, effects)),
       textureFor: (id) => res.get('atlas', id)?.handle ?? 0,
       smooth,
-      antialias: this.quality.antialias && (h.flags & Scene3DFlags.Antialias) !== 0,
+      antialias: this.quality.antialias === true && (h.flags & Scene3DFlags.Antialias) !== 0,
+      evened: this.quality.antialias === 'after' && (h.flags & Scene3DFlags.Antialias) !== 0,
       shadowSize: sunny ? h.shadowSize : 0,
       contact,
       mirrored: mirrored ? this.mirrored(h.wet.height, size, windows && others) : undefined,
@@ -640,8 +516,13 @@ export class Renderer {
     return h.count;
   }
 
-  private drawFinish(pkt: PacketView, pass: PassView, { width, height, smooth }: Picture): void {
+  /** `grain`: another finish that is nothing but grain, and is done with this one. */
+  private drawFinish(pkt: PacketView, pass: PassView, { width, height, smooth }: Picture, grain?: PassView): void {
     const f = readFinish(pkt, pass);
+    if (grain) {
+      const { grain: much, seed } = readFinish(pkt, grain);
+      Object.assign(f, { grain: much, seed });
+    }
     const glows = this.quality.glow && f.glow > 0;
     const u = this.finishUniforms.fill(0);
     u.set([glows ? f.glow : 0, f.vignette, f.grain, f.fade]);
@@ -699,12 +580,26 @@ export class Renderer {
       cpuMs: 0,
     };
     let failure: unknown;
-    const { rect, window, picture } = this.plan(pkt, outW, outH);
+    const { shown, rect, window, picture, over } = planOf(pkt, { width: outW, height: outH }, this.quality, this.fit);
+    this.shown = shown ?? this.shown;
     this.backend.beginFrame(outW, outH, picture);
+    /** What is drawn on now. */
+    let on = picture;
+    let grain = over?.early === undefined ? undefined : pkt.passes[over.early];
     try {
-      for (const pass of pkt.passes) {
+      for (const [i, pass] of pkt.passes.entries()) {
+        if (i === over?.from) {
+          if (grain && on) this.drawFinish(pkt, grain, on);
+          grain = undefined;
+          on = over.picture;
+          this.backend.goOn(on);
+        }
+        if (i === over?.early) {
+          stats.passes++;
+          continue;
+        }
         const asWindow = (pass.flags & PassFlags.Window) !== 0;
-        const sizeOf = (width: number, height: number): Size => (asWindow ? window : { width, height });
+        const sizeOf = (width: number, height: number): Size => (asWindow ? (over && i >= over.from ? over.size : window) : { width, height });
         if (pass.kind === PassKind.Sprites2D) {
           const smooth = (pass.flags & PassFlags.Smooth) !== 0;
           const filter = smooth ? 'smooth' : asWindow ? 'sharp' : 'none';
@@ -740,7 +635,8 @@ export class Renderer {
           stats.lights += this.drawLights(pkt, pass, sizeOf(pkt.view.getUint16(at, true), pkt.view.getUint16(at + 2, true)), rect);
           stats.passes++;
         } else if (pass.kind === PassKind.Finish) {
-          if (picture) this.drawFinish(pkt, pass, picture);
+          if (on) this.drawFinish(pkt, pass, on, grain);
+          grain = undefined;
           stats.passes++;
         } else {
           stats.skippedPasses++;

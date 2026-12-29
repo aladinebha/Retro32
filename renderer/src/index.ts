@@ -2,8 +2,6 @@ export {
   type BackendPreference,
   type Diagnostics,
   type FrameStats,
-  QUALITY,
-  type Quality,
   Renderer,
   type RendererOptions,
   type RenderResult,
@@ -14,4 +12,5 @@ export { cube, plane } from './renderer-3d/primitives.ts';
 export type { Backend, BackendName } from './shared/backend.ts';
 export { askCardName, type CardWish, cardName, isSoftware, mayAsk } from './shared/card.ts';
 export { presentLayout } from './shared/layout.ts';
+export { QUALITY, type Quality } from './shared/quality.ts';
 export * from './shared/resources.ts';

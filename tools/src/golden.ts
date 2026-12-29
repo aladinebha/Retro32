@@ -105,6 +105,8 @@ interface LookCase {
   look?: Record<string, unknown>;
   environment?: object;
   kind?: string;
+  /** Drawn with less work than usual (see `Quality` in the renderer). */
+  quality?: { maxLines?: number; letterLines?: number; antialias?: boolean | 'after' };
   /** The case that it must look different from. */
   unlike?: string;
   /** Whether its picture is kept, or only compared. */
@@ -120,6 +122,15 @@ const effect = (scene: 'room' | 'yard', name: string, look: Record<string, unkno
 });
 
 const rain = (name: string, more: Partial<LookCase>): LookCase => ({ name: `look-rain-${name}`, game: 'after-the-rain', scene: 'main', kind: '3d', ...more });
+
+const few = (name: string, look: Record<string, unknown>, unlike: string, quality?: LookCase['quality']): LookCase => ({
+  name: `look-room-${name}`,
+  scene: 'room',
+  look: { preset: 'modern', glow: 0.5, ...look },
+  quality: { maxLines: 200, letterLines: 480, antialias: 'after', ...quality },
+  unlike: `look-${unlike}`,
+  kept: true,
+});
 
 /** The same two scenes in every look, and with every effect alone. */
 export const LOOK_CASES: readonly LookCase[] = [
@@ -145,6 +156,12 @@ export const LOOK_CASES: readonly LookCase[] = [
   { name: 'look-room-modern', scene: 'room', look: { preset: 'modern' }, unlike: 'look-room-plain', kept: true },
   { name: 'look-room-ps1', scene: 'room', look: { preset: 'ps1' }, unlike: 'look-room-plain', kept: true },
   { name: 'look-room-game-boy', scene: 'room', look: { preset: 'game-boy' }, unlike: 'look-room-plain', kept: true },
+  // Few lines, shown on many: edges are smoothed afterwards, and the letters lie over it as fine as the canvas is. With grain that is under them,
+  // with colours that are theirs too, with letters that are enlarged themselves; and as it is when there is nothing of all that.
+  few('enlarged', { grain: 0.2 }, 'room-modern'),
+  few('enlarged-few-colours', { palette: { colors: FOUR } }, 'room-enlarged'),
+  few('enlarged-twice', {}, 'room-enlarged', { letterLines: 340 }),
+  few('enlarged-as-one', {}, 'room-enlarged-twice', { letterLines: 200, antialias: false }),
   { ...effect('yard', 'plain', {}, DAY), kind: '2d', kept: true, unlike: 'look-yard-dark' },
   { ...effect('yard', 'dark', {}), kind: '2d', kept: true },
   { ...effect('yard', 'window', { output: 'window' }, DAY), kind: '2d' },
@@ -179,6 +196,8 @@ function crossLimit(name: string): number {
   if (/^look-(room-antialias|room-modern|arms-modern|rain-modern)$|^game-from-the-yard-s(85|120)$/.test(name)) return MAX_CROSS_ANTIALIAS_RATIO;
   // The edge of a lamp's shadow: whether a ray is stopped is a yes or a no.
   if (name === 'look-rain-surfaces' || name === 'look-rain-close') return MAX_CROSS_BACKEND_RATIO * 2;
+  // The far edge of the floor goes through the middle of a row of pixels, and with so few of them that row is a line that can be seen.
+  if (name.startsWith('look-room-enlarged')) return MAX_CROSS_ANTIALIAS_RATIO;
   // A pixel of this picture is four of the others, and so is one that falls on the other side of an edge.
   return name === 'look-room-lines' ? MAX_CROSS_BACKEND_RATIO * 4 : MAX_CROSS_BACKEND_RATIO;
 }
@@ -371,8 +390,8 @@ async function renderGames(browser: Browser, runtimeUrl: string, backend: string
     }
   }
   const looks = new Map<string, Image>();
-  for (const { name, game = 'atmosphere', scene, look, environment, kind } of LOOK_CASES) {
-    const args = [game, scene, { look, environment, kind }, LOOK_STEP].map((a) => JSON.stringify(a)).join(', ');
+  for (const { name, game = 'atmosphere', scene, look, environment, kind, quality } of LOOK_CASES) {
+    const args = [game, scene, { look, environment, kind, quality }, LOOK_STEP].map((a) => JSON.stringify(a)).join(', ');
     const r = (await page.evaluate(`window.retro32Play.look(${args})`)) as Rendered;
     looks.set(name, { width: r.width, height: r.height, data: new Uint8Array(Buffer.from(r.rgba, 'base64')) });
   }

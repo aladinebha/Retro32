@@ -5,6 +5,7 @@ import { Ease } from './ease.ts';
 
 const FULL: Quality = {
   maxLines: 1440,
+  letterLines: 2160,
   shadows: true,
   glow: true,
   antialias: true,
@@ -76,8 +77,9 @@ test('one that is far too slow gets the least, and it is told', () => {
   const pc = new Computer(130);
   pc.play(4);
   assert.equal(pc.ease.weak, true);
-  const { maxLines, contact, rays, lamps } = pc.ease.quality;
+  const { maxLines, contact, rays, lamps, antialias, letterLines } = pc.ease.quality;
   assert.deepEqual([maxLines, contact, rays, lamps], [540, false, 0, 8]);
+  assert.deepEqual([antialias, letterLines], ['after', 2160], 'edges are smoothed with less work, and letters stay as they are');
   pc.play(30);
   assert.equal(pc.ease.weak, true);
 });

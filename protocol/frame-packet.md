@@ -121,8 +121,15 @@ It is as large as the rectangle when a pass has `WINDOW` and as the largest pass
 otherwise, so that the pixels of a palette or of grain are as coarse as those
 that are drawn.
 
-`Renderer.quality` can also leave out shadows, glow and antialiasing on a device
-that is too slow for them. It changes no packet and no game.
+**What lies over a scene.** When that picture is shown more than 5 % larger than
+it was drawn, the first `PASS_2D_SPRITES` with `WINDOW` after the last
+`PASS_3D_SCENE`, and every pass after it, are drawn when it has been enlarged, as
+fine as the output (`Renderer.quality.letterLines` at most). A finish after them
+that is nothing but grain is done before them.
+
+`Renderer.quality` can also leave out shadows and glow, and leave out
+antialiasing or do it with less work, on a device that is too slow for them. It
+changes no packet and no game.
 
 ## `PASS_2D_SPRITES` payload
 
