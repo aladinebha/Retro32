@@ -7,6 +7,7 @@
 import { stateOf, type Translation, textsOf, translationsOf } from '@retro32/protocol/texts';
 import { encodePng, type ImageData8, type ProjectFile, SceneArt, SceneMap } from '@retro32/runtime';
 import { base64OfBytes } from '@retro32/runtime/base64';
+import { hasLooseThings } from '@retro32/scripting/loose';
 import { FILES, type GameInfo, type SmallPicture, scriptFile, textsFile } from './info.ts';
 import type { GameLanguage, LanguageFile } from './language.ts';
 import { smallPath } from './small-pictures.ts';
@@ -28,6 +29,8 @@ export interface PageParts {
   style: string;
   worker: string;
   core: Uint8Array;
+  /** Jolt Physics, for a game with loose things. */
+  jolt: string;
   /** The licences of the programs in them. */
   licences: string;
 }
@@ -106,10 +109,12 @@ const spoken = (languages: readonly GameLanguage[], { by }: AboutGame): Pick<Gam
 /** The files that the page reads by itself, without those of the page. */
 function gameFiles({ project, scripts, files }: GameParts, page: PageParts, texts: ReadonlyMap<string, Uint8Array>): Map<string, Uint8Array> {
   const { publish: _ours, translations: _read, ...game } = project as Project;
+  const text = JSON.stringify(game);
   return new Map([
     [FILES.core, page.core],
     [FILES.worker, utf8(page.worker)],
-    [FILES.game, utf8(JSON.stringify(game))],
+    ...(hasLooseThings(text) ? [[FILES.jolt, utf8(page.jolt)] as [string, Uint8Array]] : []),
+    [FILES.game, utf8(text)],
     ...texts,
     ...scripts.map((s): [string, Uint8Array] => [scriptFile(s.id), utf8(s.code)]),
     ...[...files].sort(([a], [b]) => (a < b ? -1 : 1)),

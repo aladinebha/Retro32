@@ -29,8 +29,8 @@ export interface GameInfo {
   next?: string;
 }
 
-/** The files of a published game that are always there. The scripts are in `scripts/`, and pictures and sounds where they are in the project. */
-export const FILES = { core: 'core.wasm', worker: 'worker.js', game: 'game.json' } as const;
+/** The files of a published game that are always there, and Jolt Physics, which only a game with loose things has. The scripts are in `scripts/`, and pictures and sounds where they are in the project. */
+export const FILES = { core: 'core.wasm', worker: 'worker.js', game: 'game.json', jolt: 'jolt.js' } as const;
 
 /** Where the texts of a language are. */
 export const textsFile = (language: string): string => `texts/${language}.json`;

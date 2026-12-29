@@ -32,6 +32,9 @@ importers:
       esbuild:
         specifier: ~0.27.7
         version: 0.27.7
+      jolt-physics:
+        specifier: 1.1.2
+        version: 1.1.2
       pngjs:
         specifier: ^7.0.0
         version: 7.0.0
@@ -709,6 +712,9 @@ packages:
     resolution: {integrity: sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==}
     engines: {node: '>=8'}
 
+  jolt-physics@1.1.2:
+    resolution: {integrity: sha512-rkwIYyagu1O7Kl4LbeUcfoYDKAHXcBl6KuJEXjGLcPWTrWO81sCB5IOMnMkiIjpgr+HnVqcAySAKnYlVW5mKXg==}
+
   json-schema-traverse@1.0.0:
     resolution: {integrity: sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug==}
 
@@ -1322,6 +1328,8 @@ snapshots:
   ip-address@10.7.7: {}
 
   is-fullwidth-code-point@3.0.0: {}
+
+  jolt-physics@1.1.2: {}
 
   json-schema-traverse@1.0.0: {}
 

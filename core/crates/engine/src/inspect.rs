@@ -42,7 +42,7 @@ const BUDGET: usize = 48 * 1024;
 
 /// The components that can be filtered and selected, in output order. A bit of
 /// a `fields` mask is the index in this list.
-const COMPONENTS: [&str; 22] = [
+const COMPONENTS: [&str; 23] = [
     "Transform2D",
     "Transform3D",
     "SpriteRenderer",
@@ -65,6 +65,7 @@ const COMPONENTS: [&str; 22] = [
     "SoundSource",
     "ParticleEmitter",
     "Trail",
+    "Body3D",
 ];
 const ALL: u32 = (1 << COMPONENTS.len()) - 1;
 
@@ -191,6 +192,7 @@ fn present(w: &World, e: Entity, index: usize) -> bool {
         19 => w.sound.contains(e),
         20 => w.emitter.contains(e),
         21 => w.trail.contains(e),
+        22 => w.body3d.contains(e),
         _ => false,
     }
 }
@@ -698,6 +700,16 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
             num(out, t.seconds);
             field(out, "color");
             colour(out, t.color);
+            out.push('}');
+        }
+        22 => {
+            let Some(b) = w.body3d.get(e) else { return };
+            out.push_str("{\"mass\":");
+            num(out, b.mass);
+            field(out, "friction");
+            num(out, b.friction);
+            field(out, "bounce");
+            num(out, b.bounce);
             out.push('}');
         }
         _ => {}

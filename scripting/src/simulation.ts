@@ -5,11 +5,13 @@
  * headless tools use it directly.
  */
 import { GameCore, type RecordInfo, type StepInput } from '@retro32/runtime';
+import { Bodies, startJolt } from './bodies.ts';
 import { type Diagnostic, ScriptApiError, ScriptFailure } from './errors.ts';
 import { type BehaviorClass, ScriptHost } from './host.ts';
 import { INSPECT_REPLY_CHARS, type InspectQuery } from './inspect.ts';
 import { LIMITS, type Limits } from './limits.ts';
-import type { Beginning, LogEntry, RecordNews, ScriptBundle } from './messages.ts';
+import { hasLooseThings } from './loose.ts';
+import type { Beginning, JoltBundle, LogEntry, RecordNews, ScriptBundle } from './messages.ts';
 import { SourceMap } from './sourcemap.ts';
 
 export interface SimulationOptions {
@@ -17,6 +19,8 @@ export interface SimulationOptions {
   wasm: BufferSource;
   /** Project file text. */
   project: string;
+  /** Jolt Physics, for a game with loose things: where it is, or its text. */
+  jolt?: JoltBundle | undefined;
   /** Compiled scripts to load, by asset id. */
   scripts: readonly ScriptBundle[];
   /** Loads a compiled script module from its URL. In the Worker this is dynamic `import()`. */
@@ -77,6 +81,13 @@ function news(info: RecordInfo): RecordNews {
   };
 }
 
+/** Starts Jolt for the loose things of the game. */
+async function looseThings(host: ScriptHost, { jolt, addressOf, importModule }: SimulationOptions): Promise<Bodies> {
+  const url = jolt?.url ?? (jolt?.code === undefined ? undefined : addressOf?.(jolt.code));
+  if (url === undefined) throw new ScriptFailure({ kind: 'load', message: 'this game has loose things (Body3D), and Jolt Physics is missing (jolt.js)' });
+  return new Bodies(await startJolt(await importModule(url)), (request) => host.ask(request));
+}
+
 export class Simulation {
   readonly core: GameCore;
   readonly host: ScriptHost;
@@ -107,6 +118,8 @@ export class Simulation {
     core.load(opts.project);
     const sim = new Simulation(core, opts);
     if (opts.record !== undefined) sim.record = news(core.readRecord(opts.record));
+    // Before the lockdown: it takes what Jolt starts with away.
+    if (hasLooseThings(opts.project)) sim.host.loose = await looseThings(sim.host, opts);
     opts.beforeScripts?.(sim.host);
     const classes = await sim.loadScripts(opts.scripts);
     sim.host.setScripts(classes);

@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "x",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 0
+    },
+    "render3d": {
+      "internalWidth": 320,
+      "internalHeight": 240,
+      "preset": "authentic-3d-retro"
+    }
+  },
+  "assets": [],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "a",
+          "components": {
+            "Transform3D": {},
+            "Collider3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            },
+            "Body3D": {
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

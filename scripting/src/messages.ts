@@ -180,6 +180,10 @@ export const scriptBundle = shape({
 });
 export type ScriptBundle = ReturnType<typeof scriptBundle>;
 
+/** Where the Worker takes Jolt Physics from: an address, or its text, as with a script. */
+export const joltBundle = shape({ url: optional(text(300)), code: optional(text(LIMITS.joltChars)) });
+export type JoltBundle = ReturnType<typeof joltBundle>;
+
 /** What a game kept when it ended last, as the text that its core wrote. */
 export const recordText = text(LIMITS.recordChars);
 
@@ -226,6 +230,8 @@ export const toWorker = union({
     type: literal('init'),
     wasm: buffer(16 * 1024 * 1024),
     project: text(LIMITS.editProjectChars),
+    /** Jolt Physics (`jolt.js`), for a game with loose things. */
+    jolt: optional(joltBundle),
     scripts: list(scriptBundle, LIMITS.scripts),
     limits: optional(shape({ watchdogMs: optional(int(1, 600_000)), stepBudgetMs: optional(int(1, 600_000)), callsPerStep: optional(int(1, 10_000_000)) })),
     /** What the game kept when it ended last. */

@@ -53,6 +53,7 @@
     "@webgpu/types": "^0.1.74",
     "ajv": "^8.20.0",
     "esbuild": "~0.27.7",
+    "jolt-physics": "1.1.2",
     "pngjs": "^7.0.0",
     "puppeteer-core": "^24.43.1",
     "typescript": "~5.9.3"

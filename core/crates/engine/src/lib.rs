@@ -15,6 +15,7 @@ extern crate alloc;
 
 pub mod anim;
 mod bodies;
+pub mod body;
 pub mod camera;
 pub mod cinematic;
 pub mod components;

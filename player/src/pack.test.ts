@@ -6,7 +6,14 @@ import type { GameInfo } from './info.ts';
 import type { LanguageFile } from './language.ts';
 import { type GameParts, type PageParts, packAsOneFile, packForWebsite } from './pack.ts';
 
-const page: PageParts = { script: 'let a = 1;', style: 'a{}', worker: 'let w;', core: new Uint8Array([0, 97, 115, 109]), licences: 'MIT -- yours' };
+const page: PageParts = {
+  script: 'let a = 1;',
+  style: 'a{}',
+  worker: 'let w;',
+  jolt: 'let j;',
+  core: new Uint8Array([0, 97, 115, 109]),
+  licences: 'MIT -- yours',
+};
 const game = (name = 'My game'): GameParts => ({
   project: {
     schemaVersion: 2,

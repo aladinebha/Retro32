@@ -89,6 +89,7 @@ async function handle(data: unknown): Promise<void> {
         const created = await Simulation.create({
           wasm: m.wasm,
           project: m.project,
+          jolt: m.jolt,
           scripts: m.scripts,
           limits: m.limits,
           record: m.record,

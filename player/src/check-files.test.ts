@@ -8,6 +8,7 @@ const page: PageParts = {
   script: 'let a = "http://www.w3.org/2000/svg";',
   style: 'a{}',
   worker: 'let w;',
+  jolt: 'let j;',
   core: new Uint8Array([0, 97, 115, 109]),
   licences: 'See https://example.org',
 };

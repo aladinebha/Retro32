@@ -266,6 +266,15 @@ impl World {
                 h.bool(t.playing);
             }
         }
+        // Games without loose things keep their hashes. Where they are is in their transforms.
+        if !self.body3d.is_empty() {
+            h.u8(b'B');
+            h.usize(self.body3d.len());
+            for (e, b) in self.body3d.iter() {
+                h.u32(e.0);
+                h.f32(b.mass);
+            }
+        }
         h.usize(self.collider3d.len());
         for (e, c) in self.collider3d.iter() {
             h.u32(e.0);

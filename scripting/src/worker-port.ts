@@ -20,6 +20,7 @@ import {
   type FromWorker,
   fromWorker,
   inspectQuery,
+  type JoltBundle,
   type LogEntry,
   RateLimit,
   type RecordNews,
@@ -43,6 +44,8 @@ export interface WorkerPortOptions {
   wasm: ArrayBuffer;
   project: string;
   scripts: ScriptBundle[];
+  /** Jolt Physics, for a game with loose things (`hasLooseThings`). */
+  jolt?: JoltBundle | undefined;
   /** What the game kept when it ended last (`PortFrame.record`). */
   record?: string | undefined;
   /** How the game begins. Default: from the start. One that waits is ready to begin at once (`WorkerPort.begin`). */
@@ -133,8 +136,8 @@ export class WorkerPort implements SimulationPort {
     try {
       // Seq 0 is the answer to `init`, which has no sequence number of its own.
       const ready = port.request(0, 'init', opts.initWatchdogMs ?? LIMITS.initWatchdogMs, () => {
-        const { wasm, project, scripts, limits, record, begin, goesOver } = opts;
-        const msg: ToWorker = { type: 'init', wasm, project, scripts, limits, record, begin, goesOver };
+        const { wasm, project, jolt, scripts, limits, record, begin, goesOver } = opts;
+        const msg: ToWorker = { type: 'init', wasm, project, jolt, scripts, limits, record, begin, goesOver };
         port.worker.postMessage(msg, [opts.wasm]);
       });
       const m = await ready;

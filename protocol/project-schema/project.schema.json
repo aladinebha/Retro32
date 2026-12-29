@@ -1728,6 +1728,117 @@
             }
           ]
         },
+        "Body3D": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shape"],
+          "description": "A loose thing: it falls, rolls, and gives way to whoever walks; nobody is stopped by it. Jolt Physics moves it, which such a game loads (0.9 MB). Needs a Transform3D, no parent, and no Collider3D.",
+          "properties": {
+            "shape": {
+              "enum": ["box", "sphere", "cylinder"],
+              "description": "A cylinder stands upright."
+            },
+            "size": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0.02,
+                "maximum": 100
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "Of a box: how wide, high and deep it is, in metres. The scale of the entity does not change it."
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 100,
+              "description": "Of a sphere or a cylinder."
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0.02,
+              "maximum": 100,
+              "description": "Of a cylinder."
+            },
+            "offset": {
+              "$ref": "#/$defs/vec3",
+              "description": "Where the middle of the shape is, seen from the entity: [0, 0.45, 0] for a chair that stands on its place. Default [0, 0, 0]."
+            },
+            "mass": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 10000,
+              "description": "Its weight in kilograms. Default 5."
+            },
+            "friction": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 4,
+              "description": "How it holds on to what it lies on. 0 is ice. Default 0.6."
+            },
+            "bounce": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How much of a fall it gives back. 1 is a rubber ball. Default 0.1."
+            },
+            "asleep": {
+              "type": "boolean",
+              "description": "Whether it lies still, where it was put, until something touches it. Default true."
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": ["shape"],
+                "properties": {
+                  "shape": {
+                    "const": "box"
+                  }
+                }
+              },
+              "then": {
+                "required": ["size"],
+                "not": {
+                  "anyOf": [{ "required": ["radius"] }, { "required": ["height"] }]
+                }
+              }
+            },
+            {
+              "if": {
+                "required": ["shape"],
+                "properties": {
+                  "shape": {
+                    "const": "sphere"
+                  }
+                }
+              },
+              "then": {
+                "required": ["radius"],
+                "not": {
+                  "anyOf": [{ "required": ["size"] }, { "required": ["height"] }]
+                }
+              }
+            },
+            {
+              "if": {
+                "required": ["shape"],
+                "properties": {
+                  "shape": {
+                    "const": "cylinder"
+                  }
+                }
+              },
+              "then": {
+                "required": ["radius", "height"],
+                "not": {
+                  "required": ["size"]
+                }
+              }
+            }
+          ]
+        },
         "CharacterController2D": {
           "type": "object",
           "additionalProperties": false,

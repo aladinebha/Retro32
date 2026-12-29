@@ -452,6 +452,11 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
   needs(!cam3 || t3, 'Camera3D', 'Transform3D');
   needs(!c.Trail || t3, 'Trail', 'Transform3D');
   needs(!c.Collider3D || t3, 'Collider3D', 'Transform3D');
+  if (c.Body3D) {
+    needs(t3, 'Body3D', 'Transform3D');
+    needs(!c.Collider3D && !c.CharacterController3D, 'Body3D', 'an entity without a Collider3D or a CharacterController3D');
+    needs(e.parent === undefined, 'Body3D', 'an entity without a parent');
+  }
   needs(!anim || t2 || t3, 'AnimationPlayer', 'a transform');
   needs(!c.Bone || t3, 'Bone', 'Transform3D');
   if (c.CharacterController2D) {

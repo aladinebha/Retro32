@@ -12,6 +12,7 @@
 //! scaled and rotated by the parent.
 
 use crate::bodies;
+use crate::body::{Body3D, Stamps};
 use crate::cinematic::{Film, Tremor};
 use crate::components::*;
 use crate::ecs::{Entity, Store};
@@ -245,6 +246,9 @@ pub struct World {
     /// What the emitters have let go of. Only to be seen, so not hashed.
     pub(crate) particles: Particles,
     pub collider3d: Store<Collider3D>,
+    pub body3d: Store<Body3D>,
+    /// When a loose or solid thing was put somewhere. Only for Jolt, so not hashed.
+    pub(crate) stamps: Stamps,
     pub controller3d: Store<CharacterController3D>,
     pub animation: Store<AnimationPlayer>,
     pub bone: Store<Bone>,
@@ -356,6 +360,8 @@ impl World {
             emitter: Store::default(),
             trail: Store::default(),
             trail_paths: Paths::default(),
+            body3d: Store::default(),
+            stamps: Stamps::default(),
             particles: Particles::new(project.simulation.seed),
             collider3d: Store::default(),
             controller3d: Store::default(),
@@ -638,6 +644,10 @@ impl World {
         if let Some(v) = c.bone {
             self.bone.insert(e, v);
         }
+        if let Some(v) = c.body3d {
+            self.body3d.insert(e, v);
+        }
+        self.stamp_body(e);
         if let Some(v) = &c.script {
             self.scripts.insert(e, v.clone());
         }
@@ -662,7 +672,7 @@ impl World {
             let fits = self.is_alive(p)
                 && (c.transform2d.is_none() || self.transform2d.contains(p))
                 && (c.transform3d.is_none() || self.transform3d.contains(p));
-            if !fits || c.controller2d.is_some() || c.controller3d.is_some() {
+            if !fits || c.controller2d.is_some() || c.controller3d.is_some() || c.body3d.is_some() {
                 return None;
             }
         }
@@ -700,6 +710,8 @@ impl World {
         self.emitter.clear();
         self.trail.clear();
         self.trail_paths.clear();
+        self.body3d.clear();
+        self.stamps.clear();
         self.collider3d.clear();
         self.controller3d.clear();
         self.animation.clear();
@@ -863,6 +875,8 @@ impl World {
         self.emitter.retain(|e| !gone(e));
         self.trail.retain(|e| !gone(e));
         self.trail_paths.retain(|e| !gone(e));
+        self.body3d.retain(|e| !gone(e));
+        self.stamps.remove(doomed);
         self.particles.clouds.retain(|e| !gone(e));
         self.collider3d.retain(|e| !gone(e));
         self.controller3d.retain(|e| !gone(e));
@@ -945,6 +959,7 @@ impl World {
         if let Some(t) = self.transform2d.get_mut(e) {
             t.position = position;
         }
+        self.stamp_body(e);
         self.skip_interpolation(e);
     }
 
@@ -953,6 +968,7 @@ impl World {
         if let Some(t) = self.transform3d.get_mut(e) {
             t.position = position;
         }
+        self.stamp_body(e);
         self.skip_interpolation(e);
     }
 

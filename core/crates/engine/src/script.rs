@@ -275,6 +275,8 @@ pub const PROPS: &[PropDef] = &[
     rw("trail.playing", B, 0.0, 1.0),
     // 109: Light
     rw("light.ground", I, 0.0, U32_MAX),
+    // 110: Body3D
+    ro("body3d.mass", F),
 ];
 
 /// The properties that belong to the scene and not to an entity.
@@ -421,6 +423,7 @@ pub fn get_prop(w: &World, e: Entity, prop: usize) -> Option<f64> {
             let l = w.light.get(e)?;
             colour(l.ground.unwrap_or(l.ambient))
         }
+        110 => num(w.body3d.get(e)?.mass),
         _ => return None,
     })
 }
@@ -569,6 +572,9 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
         Some(())
     })();
     if done.is_some() {
+        if (8..=11).contains(&prop) {
+            w.stamp_body(e);
+        }
         SET_OK
     } else {
         SET_NO_COMPONENT
@@ -708,6 +714,19 @@ impl Req<'_> {
             *slot = f;
         }
         Ok(out)
+    }
+    /// A list of numbers of any length.
+    fn numbers(&self, key: &str) -> Result<Vec<f64>, Fail> {
+        let Some(Value::Array(items)) = self.0.get(key) else {
+            return Err(bad("a list is missing or is not an array"));
+        };
+        items
+            .iter()
+            .map(|item| match item {
+                Value::Number(n) if n.is_finite() => Ok(*n),
+                _ => Err(bad("the items of a list must be numbers")),
+            })
+            .collect()
     }
     fn index(&self, key: &str) -> Result<usize, Fail> {
         match self.opt_num(key)? {
@@ -984,6 +1003,8 @@ impl Engine {
             }
             "raycast" => op_raycast(world, &req, out),
             "path" => op_path(project, world, &req, out),
+            "bodies" => op_bodies(world, &req, out),
+            "bodiesSet" => op_bodies_set(world, &req, out),
             "cinematic" => op_cinematic(project, world, &req, out),
             "shake" => {
                 let strength = req.within("strength", 0.0, 1000.0)?.unwrap_or(1.0);
@@ -1657,6 +1678,81 @@ fn op_raycast(w: &World, req: &Req, out: &mut String) -> Out {
     Ok(())
 }
 
+fn push_numbers(out: &mut String, list: &[f64]) {
+    out.push('[');
+    for (i, x) in list.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_f64(out, *x);
+    }
+    out.push(']');
+}
+
+/// For Jolt, once in every step: who walks where, and what there is that is solid or loose, unless nothing of it has
+/// changed since `seen`: then what has come, moved and gone. A long list comes in parts, `from` where the last one said `next`.
+fn op_bodies(w: &World, req: &Req, out: &mut String) -> Out {
+    let clock = w.body_clock();
+    out.push_str("{\"clock\":");
+    write_f64(out, f64::from(clock));
+    out.push_str(",\"walkers\":");
+    push_numbers(out, &w.tell_walkers());
+    let from = req.within("from", 0.0, 1.0e6)?;
+    let seen = req.within("seen", 0.0, f32::MAX)?;
+    let seen = seen.and(req.opt_num("seen")?).map(|n| n as u32);
+    if seen != Some(clock) {
+        let told = w.tell_bodies(seen, from.unwrap_or(0.0) as usize);
+        if told.anew {
+            out.push_str(",\"anew\":true");
+        }
+        let lists = [
+            (",\"gone\":", &told.gone),
+            (",\"solids\":", &told.solids),
+            (",\"bodies\":", &told.bodies),
+        ];
+        for (name, list) in lists {
+            out.push_str(name);
+            push_numbers(out, list);
+        }
+        if let Some(next) = told.next {
+            out.push_str(",\"next\":");
+            write_f64(out, next as f64);
+        }
+    }
+    out.push('}');
+    Ok(())
+}
+
+/// Where Jolt has moved the loose things: `at` holds id, place and turn of each, eight numbers.
+fn op_bodies_set(w: &mut World, req: &Req, out: &mut String) -> Out {
+    let list = req.numbers("at")?;
+    if list.len() % 8 != 0 {
+        return Err(bad("at holds eight numbers for each body"));
+    }
+    for one in list.chunks_exact(8) {
+        let v = |i: usize| one[i] as f32;
+        let q = Quat {
+            x: v(4),
+            y: v(5),
+            z: v(6),
+            w: v(7),
+        };
+        let long = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        let place = Vec3::new(v(1), v(2), v(3));
+        let far = 1.0e6;
+        let near = |x: f32| (-far..=far).contains(&x);
+        if !(0.9..=1.1).contains(&long)
+            || !(near(place.x) && near(place.y) && near(place.z))
+            || !(0.0..=U32_MAX).contains(&one[0])
+        {
+            return Err(Fail(E_BAD_VALUE, "a body cannot be there"));
+        }
+        w.move_body(Entity(one[0] as u32), place, q);
+    }
+    out.push_str("{}");
+    Ok(())
+}
+
 /// The shortest way over the surface of the scene.
 fn op_path(project: &Project, world: &World, req: &Req, out: &mut String) -> Out {
     let [ax, ay, az] = req.vector::<3>("from")?;
@@ -1984,12 +2080,13 @@ mod tests {
             (106, "environment.wetness"),
             (108, "trail.playing"),
             (109, "light.ground"),
+            (110, "body3d.mass"),
             (92, "sound.playing"),
             (94, "sound.pitch"),
         ] {
             assert_eq!(PROPS[i].name, name, "index {i}");
         }
-        assert_eq!(PROPS.len(), 110);
+        assert_eq!(PROPS.len(), 111);
     }
 
     #[test]

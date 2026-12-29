@@ -294,6 +294,18 @@ declare module 'retro32' {
     playing: boolean;
   }
 
+  /** A loose thing, an entity with a `Body3D`: it falls, rolls, and gives way to whoever walks. */
+  export interface Body3DAccess {
+    /** Its weight in kilograms. */
+    readonly mass: number;
+    /** Whether it moves. What lies still is asleep until something touches it. */
+    readonly awake: boolean;
+    /** Where it goes, in metres a second. */
+    readonly velocity: Vec3;
+    /** Throws it: makes it faster by `velocity`, in metres a second, whatever it weighs. `spin` turns it, in radians a second about each axis. Works on something that was spawned a moment ago, too. */
+    push(velocity: Vec3, spin?: Vec3): void;
+  }
+
   /**
    * The sky and the fog of the scene that is running. A scene begins with what the project says. It changes only how things are drawn: weather, an
    * evening, a fog that lifts.
@@ -357,6 +369,7 @@ declare module 'retro32' {
     readonly light: LightAccess | undefined;
     readonly particles: ParticlesAccess | undefined;
     readonly trail: TrailAccess | undefined;
+    readonly body3D: Body3DAccess | undefined;
     /** Lets go of so many particles at once, 0 to 1000. Returns false if the entity has no `ParticleEmitter`. */
     burst(count: number): boolean;
     /** The nearest entity below this one with the name: `hero.find('Hand right')` is the hand of this hero and not of another one. */
@@ -555,7 +568,24 @@ declare module 'retro32' {
     readonly reaches: boolean;
   }
 
+  /** A loose thing that was hit, or that fell on something, in the last step. */
+  export interface Knock3D {
+    readonly entity: Entity;
+    /** By how much its speed changed, in metres a second: 2 is a chair that tips over, 8 one that is thrown at a wall. */
+    readonly speed: number;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+  }
+
   export interface PhysicsApi {
+    /**
+     * Throws everything loose (`Body3D`) within `radius` metres away from a point, the nearest with `speed` metres a second, and what is heavier than
+     * ten kilograms less far. `lift` is how much of it goes up, 0.5 if you leave it out.
+     */
+    blast(at: Vec3, radius: number, speed: number, lift?: number): void;
+    /** The loose things that were hit in the last step, for the noise that they make. */
+    knocks(): readonly Knock3D[];
     raycast2D(origin: Vec2, direction: Vec2, options?: RayOptions): RayHit2D | undefined;
     raycast3D(origin: Vec3, direction: Vec3, options?: RayOptions): RayHit3D | undefined;
     /**

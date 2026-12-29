@@ -68,6 +68,7 @@ const note = byId('note');
 interface Parts {
   core: ArrayBuffer;
   worker: string;
+  jolt: string | undefined;
   text: string;
   project: ProjectFile;
   scripts: { id: string; code: string }[];
@@ -440,7 +441,7 @@ function firstScene({ scenes, entryScene }: ProjectFile): string {
 
 /** Loads the game into a new Worker, where it waits until somebody presses Play. */
 async function prepare(): Promise<void> {
-  const { project, core, scripts, text, worker, map, art } = parts;
+  const { project, core, scripts, text, worker, jolt, map, art } = parts;
   const scene = firstScene(project);
   art.enter(scene);
   let made: Run | undefined;
@@ -448,6 +449,7 @@ async function prepare(): Promise<void> {
     spawn: () => new Worker(worker, { name: 'game' }),
     // The Worker takes over the bytes that it gets.
     wasm: core.slice(0),
+    ...(jolt === undefined ? {} : { jolt: { code: jolt } }),
     project: text,
     scripts,
     record: keep.record,
@@ -831,7 +833,8 @@ async function load(onShare: (share: number) => void, lines: LanguageFile['lines
     throw e instanceof FileTrouble ? e : damaged(FILES.game, messageOf(e));
   }
   workerUrl ??= URL.createObjectURL(new Blob([textOf(got.get(FILES.worker))], { type: 'text/javascript' }));
-  return { core: core.buffer, worker: workerUrl, text, project, scripts, map, art };
+  const jolt = got.get(FILES.jolt);
+  return { core: core.buffer, worker: workerUrl, jolt: jolt && textOf(jolt), text, project, scripts, map, art };
 }
 
 /** What is there instead of the buttons until everything has come. Returns what has to be told how much of it is here. */

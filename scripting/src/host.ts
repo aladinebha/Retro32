@@ -19,6 +19,7 @@ import type { StepInput } from '@retro32/runtime';
 import { MATH_OPS, SET_ERRORS, TILE_NO_MAP } from '@retro32/runtime/engine';
 import { sameHeard, splitSounds } from '@retro32/runtime/sound-list';
 import type * as R32 from 'retro32';
+import { type Bodies, vector } from './bodies.ts';
 import { type Diagnostic, ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
 import type { EventRecord } from './inspect.ts';
 import { LIMITS, type Limits, PACE } from './limits.ts';
@@ -179,6 +180,7 @@ const ACCESSORS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   particles: { playing: 'particles.playing', rate: 'particles.rate' },
   trail: { playing: 'trail.playing' },
+  body3D: { mass: 'body3d.mass' },
 };
 
 /** The fields of `world.environment`. They belong to the scene, so they are read and written without an entity. */
@@ -262,6 +264,8 @@ function formatArg(v: unknown): string {
 }
 
 export class ScriptHost {
+  /** Jolt, if the game has loose things. */
+  loose: Bodies | undefined;
   /** The module scripts import as `retro32`. */
   readonly api: typeof R32;
   /** The replacement for `console` in scripts. */
@@ -381,6 +385,11 @@ export class ScriptHost {
     return reply;
   }
 
+  /** For Jolt (`bodies.ts`), whose questions are not calls of a script. */
+  ask(request: object): unknown {
+    return this.rawCall(request as Record<string, unknown>);
+  }
+
   private call(req: Record<string, unknown>): Record<string, unknown> {
     this.count();
     return this.rawCall(req);
@@ -493,6 +502,7 @@ export class ScriptHost {
       if (component === 'tilemap2D') Object.assign(Access.prototype, this.tileMethods());
       if (component === 'tilemap2D' || component === 'sprite')
         Object.defineProperty(Access.prototype, 'palette', this.paletteMember(component === 'tilemap2D'));
+      if (component === 'body3D') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.bodyMembers()));
       if (component === 'text2D') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.textMembers()));
       if (component === 'dialogue') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.dialogueMembers()));
       if (component === 'animation') Object.defineProperties(Access.prototype, Object.getOwnPropertyDescriptors(this.animationMembers()));
@@ -593,6 +603,9 @@ export class ScriptHost {
       get trail() {
         return this.#component('trail');
       }
+      get body3D() {
+        return this.#component('body3D');
+      }
       find(name: string): R32.Entity | undefined {
         if (typeof name !== 'string') throw new ScriptApiError('find needs a name');
         return host.maybeEntity((host.call({ op: 'find', name, under: this.id }) as { id: number }).id);
@@ -627,6 +640,27 @@ export class ScriptHost {
     Object.freeze(EntityImpl.prototype);
     this.objectClassList = [EntityImpl, ...accessorClasses.values()];
     this.makeEntity = (id) => new EntityImpl(id) as unknown as EntityLike;
+  }
+
+  /** What a loose thing can do. */
+  private bodyMembers(): Pick<R32.Body3DAccess, 'push' | 'awake' | 'velocity'> {
+    const host = this;
+    type Self = { readonly id: number };
+    return {
+      push(this: Self, velocity: R32.Vec3, spin?: R32.Vec3) {
+        host.count();
+        const [x, y, z] = vector(velocity, 'body3D.push');
+        host.loose?.push(this.id, x, y, z, spin === undefined ? undefined : vector(spin, 'the spin of body3D.push'));
+      },
+      get awake(): boolean {
+        host.count();
+        return host.loose?.awake((this as unknown as Self).id) ?? false;
+      },
+      get velocity(): R32.Vec3 {
+        host.count();
+        return host.loose?.velocity((this as unknown as Self).id) ?? { x: 0, y: 0, z: 0 };
+      },
+    };
   }
 
   /** What a tile map can do besides its fields: `this` is the accessor of one entity. */
@@ -1207,6 +1241,26 @@ export class ScriptHost {
         const v3 = (a: number[]) => ({ x: a[0] as number, y: a[1] as number, z: a[2] as number });
         return { entity: host.entity(id), distance, point: v3(point), normal: v3(normal) };
       },
+      blast(at, radius, speed, lift = 0.5) {
+        host.count();
+        const [x, y, z] = vector(at, 'blast');
+        for (const [n, most, what] of [
+          [radius, 100, 'radius'],
+          [speed, 100, 'speed'],
+          [lift, 10, 'lift'],
+        ] as const)
+          if (typeof n !== 'number' || !(n >= 0 && n <= most)) throw new ScriptApiError(`the ${what} of a blast is a number from 0 to ${most}`);
+        host.loose?.blast(x, y, z, radius, speed, lift);
+      },
+      knocks() {
+        host.count();
+        const out: R32.Knock3D[] = [];
+        for (const { id, speed, x, y, z } of host.loose?.knocks ?? []) {
+          const entity = host.maybeEntity(id);
+          if (entity) out.push({ entity, speed, x, y, z });
+        }
+        return out;
+      },
       path3D(from, to) {
         const r = host.call({ op: 'path', from: [from.x, from.y, from.z], to: [to.x, to.y, to.z] }) as { points: number[][] | null; reaches: boolean };
         if (!r.points) return undefined;
@@ -1340,6 +1394,7 @@ export class ScriptHost {
     this.inStep = true;
     const waits = this.dispatchEvents();
     if (!waits) for (const rec of this.order.slice()) this.invoke(rec, 'onUpdate', this.dt);
+    this.loose?.step(this.dt);
     this.inStep = false;
     const changed = this.core.stepEnd();
     // What began in this step has its tick, like the other events of it.

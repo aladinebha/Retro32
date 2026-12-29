@@ -7,6 +7,7 @@
  *                           opened from a folder
  *   measure.js, measure.css for the measuring copy of a game only (`retro32 publish --measure`)
  *   core.wasm               the core
+ *   jolt.js                 Jolt Physics, which only a game with loose things takes along
  *   LICENSES.txt            the licences of what is in these files
  *
  * No source maps: they are for making games.
@@ -15,6 +16,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { fileURLToPath } from 'node:url';
 import { build, transform } from 'esbuild';
 import { pageParts } from './headless/publish-cli.ts';
+import { buildJolt } from './jolt-build.ts';
 import { writeNotices } from './notices.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -54,6 +56,9 @@ export async function buildPlayer(out = PLAYER_DIR): Promise<Record<string, numb
     writeFileSync(`${out}/${name}.css`, code);
     sizes[`${name}.css`] = Buffer.byteLength(code);
   }
+  const jolt = await buildJolt(out);
+  sizes['jolt.js'] = jolt.sizes['jolt'] ?? 0;
+  built.push(...jolt.built);
   copyFileSync(wasm, `${out}/core.wasm`);
   writeNotices(out, built);
   return sizes;

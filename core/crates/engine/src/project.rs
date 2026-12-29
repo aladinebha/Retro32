@@ -7,6 +7,7 @@
 //! dependencies. Errors carry a JSON-pointer path, like Ajv's `instancePath`.
 
 use crate::bodies;
+use crate::body::{Body3D, BodyShape};
 use crate::cinematic::Cinematic;
 use crate::components::*;
 use crate::json::{self, Value};
@@ -409,6 +410,7 @@ pub struct ComponentDefs {
     pub light: Option<Light>,
     pub particles: Option<Emitter>,
     pub trail: Option<Trail>,
+    pub body3d: Option<Body3D>,
     pub collider3d: Option<Collider3D>,
     pub controller3d: Option<CharacterController3D>,
     pub animation: Option<(AnimationPlayer, StartTime)>,
@@ -2261,6 +2263,54 @@ fn check_bodies(path: &str, ents: &[EntityDef]) -> R<()> {
     Ok(())
 }
 
+fn load_body(v: &Value, path: &str) -> R<Body3D> {
+    let o = Obj::new(v, path)?;
+    o.allow(&[
+        "shape", "size", "radius", "height", "offset", "mass", "friction", "bounce", "asleep",
+    ])?;
+    let name = string(o.req("shape")?, &o.at("shape"), 16)?;
+    let has = |key: &str| o.get(key).is_some();
+    let measure = |key: &str| float(o.req(key)?, &o.at(key), 0.02, 100.0);
+    let shape = match name {
+        "box" if !has("radius") && !has("height") => {
+            let [x, y, z] = floats::<3>(o.req("size")?, &o.at("size"), 0.02, 100.0)?;
+            BodyShape::Box {
+                half: Vec3::new(x * 0.5, y * 0.5, z * 0.5),
+            }
+        }
+        "sphere" if !has("size") && !has("height") => BodyShape::Sphere {
+            radius: measure("radius")?,
+        },
+        "cylinder" if !has("size") => BodyShape::Cylinder {
+            half: measure("height")? * 0.5,
+            radius: measure("radius")?,
+        },
+        "box" | "sphere" | "cylinder" => {
+            return fail(
+                path,
+                "a box has a size, a sphere a radius, and a cylinder a radius and a height",
+            );
+        }
+        _ => {
+            return fail(
+                &o.at("shape"),
+                "must be one of \"box\", \"sphere\", \"cylinder\"",
+            );
+        }
+    };
+    Ok(Body3D {
+        shape,
+        offset: match o.get("offset") {
+            Some(v) => vec3(v, &o.at("offset"))?,
+            None => Vec3::ZERO,
+        },
+        mass: opt_float(&o, "mass", 5.0, 0.01, 1.0e4)?,
+        friction: opt_float(&o, "friction", 0.6, 0.0, 4.0)?,
+        bounce: opt_float(&o, "bounce", 0.1, 0.0, 1.0)?,
+        asleep: opt_bool(&o, "asleep", true)?,
+    })
+}
+
 fn load_trail(v: &Value, path: &str) -> R<Trail> {
     let o = Obj::new(v, path)?;
     o.allow(&["from", "to", "seconds", "color", "blend", "playing"])?;
@@ -2507,6 +2557,11 @@ fn check_scene(label: &str, path: &str, ents: &[EntityDef]) -> R<()> {
                 "an entity without a parent",
             )?;
         }
+        needs(
+            c.body3d.is_none() || e.parent.is_none(),
+            "Body3D",
+            "an entity without a parent",
+        )?;
         if c.controller3d.is_some() {
             let solid_box = matches!(
                 c.collider3d,
@@ -2639,6 +2694,7 @@ fn load_components(
         "ParticleEmitter",
         "Trail",
         "Collider3D",
+        "Body3D",
         "CharacterController3D",
         "AnimationPlayer",
         "Bone",
@@ -3009,6 +3065,19 @@ fn load_components(
             return fail(&path, "needs a Transform3D");
         }
         c.trail = Some(load_trail(v, &path)?);
+    }
+    if let Some(v) = o.get("Body3D") {
+        let path = o.at("Body3D");
+        if c.transform3d.is_none() {
+            return fail(&path, "needs a Transform3D");
+        }
+        if o.get("Collider3D").is_some() || o.get("CharacterController3D").is_some() {
+            return fail(
+                &path,
+                "is loose; it cannot have a Collider3D or a CharacterController3D, too",
+            );
+        }
+        c.body3d = Some(load_body(v, &path)?);
     }
     if let Some(v) = o.get("Collider3D") {
         let s = Obj::new(v, &o.at("Collider3D"))?;

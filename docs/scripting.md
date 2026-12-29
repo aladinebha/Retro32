@@ -154,7 +154,7 @@ re-created by a hot reload and by a restart.
 | `math` | `PI`, `TAU`, `sin`, `cos`, `tan`, `atan2`, `sqrt`, `clamp`, `lerp` |
 | `audio` | `play(sound, { at, near, far, volume, pitch, loop, fade })`, `stop(sound?, fade?)`, `playing(sound)`, `music(sound)` and `ambience(sound)` (go over into the next one; `undefined` ends them), `volume(group, value, fade)`, `echo(seconds, amount)`. More in [sound.md](sound.md) |
 | `sound` of an entity | What its `SoundSource` plays: `playing`, `volume`, `pitch` |
-| `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)`, `path3D(from, to)`: the shortest way for somebody who walks, round everything that stands still: `{ points, reaches }`. More under [Ways through a scene](#ways-through-a-scene) |
+| `physics` | `raycast2D(origin, direction, options)`, `raycast3D(...)`, `blast(at, radius, speed, lift?)` and `knocks()` for [loose things](#loose-things), `path3D(from, to)`: the shortest way for somebody who walks, round everything that stands still: `{ points, reaches }`. More under [Ways through a scene](#ways-through-a-scene) |
 | `vars` | `get`, `set`, `delete`: the variables that the project declares (numbers, yes or no, text of up to 128 characters, lists of up to 16 numbers); part of the state hash and of the game status. See [Variables](#variables) |
 | `saves` | `save(point?)`, `load()`, `exists`, `forget()`: the saved game holds the scene, a thing at which the player comes in, and the variables. More in [saving.md](saving.md) |
 | `cinematics` | `play(id)` (from the next step; false when it belongs to another scene), `skip()`, `playing` (`id`, `time`, `seconds`, or `undefined`). See [cinematics.md](cinematics.md) |
@@ -188,6 +188,26 @@ this.pitch = math.clamp(this.pitch + look.y * 12, -60, 40);
 
 What a quick hand moves in one step beyond 12 degrees goes to the next steps, and nothing is lost to rounding. How fast the mouse turns, and whether up is down, is set by the player in the
 list of keys of a published game, so a script needs no setting for it.
+
+### Loose things
+
+An entity with a `Body3D` falls, rolls, and gives way to whoever walks: a chair, a barrel, a splinter. [Jolt Physics](https://github.com/jrouwe/JoltPhysics) moves it.
+
+```json
+"components": {
+  "Transform3D": { "position": [2, 0, -4] },
+  "MeshRenderer": { "mesh": "chair" },
+  "Body3D": { "shape": "box", "size": [0.5, 0.9, 0.5], "offset": [0, 0.45, 0], "mass": 4 }
+}
+```
+
+It lies still until something touches it (`asleep: false` lets it fall at once). Nobody is stopped by it, and no ray and no camera either, so it can never close a way.
+
+- `entity.body3D?.push({ x, y, z }, spin?)` makes it faster, in metres a second, whatever it weighs. This works on something that `world.spawn` has just made: a bottle that breaks is one thing that vanishes and ten that fly.
+- `physics.blast(at, radius, speed, lift?)` throws everything loose around a point: a blow, an explosion.
+- `physics.knocks()` are the loose things that were hit in the last step and how hard, for the noise that they make.
+- What is loose has no parent and no `Collider3D`. At most 1,024 are in a scene; take splinters away after a while.
+- The game becomes 0.94 MB larger to download, once.
 
 ### Ways through a scene
 

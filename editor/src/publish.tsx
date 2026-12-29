@@ -48,9 +48,10 @@ function pageParts(): Promise<PageParts> {
     text('player.js'),
     text('player.css'),
     text('worker.js'),
+    text('jolt.js'),
     text('LICENSES.txt'),
     get('retro32_ffi.wasm').then((r) => r.arrayBuffer()),
-  ]).then(([script, style, worker, licences, core]) => ({ script, style, worker, licences, core: new Uint8Array(core) }));
+  ]).then(([script, style, worker, jolt, licences, core]) => ({ script, style, worker, jolt, licences, core: new Uint8Array(core) }));
   parts.catch(() => {
     parts = undefined;
   });

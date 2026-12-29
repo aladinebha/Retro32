@@ -6,6 +6,7 @@
  *   <out>/worker.js                     the script Worker
  *   <out>/sw.js                         the service worker that serves the game being edited (ADR 0013)
  *   <out>/retro32_ffi.wasm              the core (the shipped build, without rules)
+ *   <out>/jolt.js                       Jolt Physics, for games with loose things
  *   <out>/LICENSES.txt                  the licences of what is in these files
  *   <out>/game/<id>/project.json        a game
  *   <out>/game/<id>/scripts/<asset>.js  its compiled scripts, with `.js.map` next to each
@@ -20,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { type RObject, soundFilesOf } from '@retro32/commands';
 import { artFiles, type ProjectFile } from '@retro32/runtime';
 import { build, type Metafile, type Plugin } from 'esbuild';
+import { buildJolt } from './jolt-build.ts';
 import { writeNotices } from './notices.ts';
 import { type CompiledScript, compileScripts, formatDiagnostic, readProjectScripts } from './script-compiler.ts';
 
@@ -131,6 +133,7 @@ export async function buildRuntime(out: string, opts: RuntimeBuildOptions): Prom
     await bundle(out, { worker: 'scripting/src/worker.ts' }, { keep: true, define: { R32_TEST_NO_LOCKDOWN: opts.noLockdown ? 'true' : 'false' } }),
     // The service worker that serves the game the editor is playing; the runtime page registers it only when asked to play one.
     await bundle(out, { sw: 'demo/src/sw.ts' }, { keep: true }),
+    await buildJolt(out),
   ];
   copyFileSync(`${root}demo/run.html`, `${out}/run.html`);
   copyFileSync(`${root}demo/run.css`, `${out}/run.css`);
@@ -147,6 +150,7 @@ export async function buildRuntime(out: string, opts: RuntimeBuildOptions): Prom
  *   <out>/runner.html, runner.js   the runner page
  *   <out>/worker.js                the script Worker
  *   <out>/retro32_ffi.wasm         the core
+ *   <out>/jolt.js                  Jolt Physics, for games with loose things
  */
 export async function buildRunner(out: string, opts: { wasm?: string } = {}): Promise<Record<string, number>> {
   const wasm = opts.wasm ?? `${root}dist/wasm/retro32_ffi.wasm`;
@@ -154,6 +158,7 @@ export async function buildRunner(out: string, opts: { wasm?: string } = {}): Pr
   const parts = [
     await bundle(out, { runner: 'demo/src/runner.ts' }),
     await bundle(out, { worker: 'scripting/src/worker.ts' }, { keep: true, define: { R32_TEST_NO_LOCKDOWN: 'false' } }),
+    await buildJolt(out),
   ];
   copyFileSync(`${root}demo/runner.html`, `${out}/runner.html`);
   copyFileSync(wasm, `${out}/retro32_ffi.wasm`);

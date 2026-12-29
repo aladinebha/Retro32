@@ -434,6 +434,7 @@ export const COMPONENT_GROUP: Readonly<Record<string, Group>> = {
   ParticleEmitter: 'any',
   Trail: '3d',
   Collider3D: '3d',
+  Body3D: '3d',
   CharacterController3D: '3d',
   Bone: '3d',
   AnimationPlayer: 'any',
@@ -460,6 +461,7 @@ export const COMPONENT_BLURB: Readonly<Record<string, string>> = {
   ParticleEmitter: 'Many small pictures that fly and vanish: fire, smoke, snow. They are only to be seen.',
   Trail: 'A ribbon that it leaves behind as it moves: the light behind a blade.',
   Collider3D: 'A box or sphere for collisions and triggers.',
+  Body3D: 'A loose thing that falls and rolls: a chair, a box, a ball. For something that has no collider.',
   CharacterController3D: 'Walking and jumping on the ground plane.',
   Bone: 'A joint of a character: what hangs from it turns with it.',
   AnimationPlayer: 'Keyframe animation of the position, rotation or scale, also of the bones and other things below it.',
@@ -492,11 +494,25 @@ export function addableComponents(kind: Kind, entity: EntityView): string[] {
   });
 }
 
+/** A loose thing that changes its shape keeps how large it is. */
+function otherBody(current: unknown, patch: JsonObject): JsonObject {
+  const cur = (typeof current === 'object' && current !== null ? current : {}) as { shape?: unknown; size?: unknown; radius?: unknown; height?: unknown };
+  if (cur.shape === patch.shape) return patch;
+  const n = (v: unknown, other: number): number => (typeof v === 'number' ? v : other);
+  const [w, h, d] = Array.isArray(cur.size)
+    ? [n(cur.size[0], 1), n(cur.size[1], 1), n(cur.size[2], 1)]
+    : [n(cur.radius, 0.5) * 2, n(cur.height, n(cur.radius, 0.5) * 2), n(cur.radius, 0.5) * 2];
+  if (patch.shape === 'box') return { size: [w, h, d], radius: null, height: null, ...patch };
+  const radius = Math.max(w, d) / 2;
+  return patch.shape === 'cylinder' ? { radius, height: h, size: null, ...patch } : { radius, size: null, height: null, ...patch };
+}
+
 /**
  * A patch for a component, with what has to change along with it. A collider that changes its shape trades its `size`
  * for a `radius` (or back), because the project allows only the one that belongs to the shape.
  */
 export function adjustPatch(name: string, current: unknown, patch: JsonObject): JsonObject {
+  if (name === 'Body3D' && typeof patch.shape === 'string') return otherBody(current, patch);
   if ((name !== 'Collider2D' && name !== 'Collider3D') || typeof patch.shape !== 'string') return patch;
   const cur = (typeof current === 'object' && current !== null && !Array.isArray(current) ? current : {}) as {
     shape?: unknown;
@@ -645,6 +661,12 @@ export function planAddComponent(project: RObject, scene: string, entity: Entity
     case 'Trail':
       needTransform3D();
       steps.push(set('Trail', { from: [0, 0, 0], to: [0, 1, 0], color: '#a0c8ffff' }));
+      break;
+    case 'Body3D':
+      if (entity.parent !== undefined) return { problem: 'A loose thing cannot have a parent. Move it to the top level first.' };
+      if (has('Collider3D')) return { problem: 'Something is solid or loose. Remove its Collider3D first.' };
+      needTransform3D();
+      steps.push(set('Body3D', { shape: 'box', size: [1, 1, 1] }));
       break;
     case 'Collider3D':
       needTransform3D();
