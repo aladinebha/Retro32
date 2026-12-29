@@ -9,10 +9,13 @@ import {
   clipsOf,
   keysAt,
   keyTimes,
+  limbsOf,
   mirroredKey,
-  namesIn,
+  movesOf,
+  namesOfClips,
   type Pose,
   sameTime,
+  sharedOf,
   type Track,
   twins,
   whoIsMoved,
@@ -118,11 +121,19 @@ export function stored(clip: Clip): Json {
   return clipJson({ ...rest, ...(loop === undefined || loop === true ? {} : { loop }), tracks: tracks.length > 0 ? tracks : [STILL] });
 }
 
-function findClip(c: Character, name: string): Clip {
-  const clips = clipsOf(obj(c.entity.components));
+/** A movement of a character. One that is to be changed must be its own: that of its model belongs to other figures too. */
+function findClip(ctx: Context, c: Character, name: string, how: 'to change' | 'to read' = 'to change'): Clip {
+  const components = obj(c.entity.components);
+  const clips = how === 'to read' ? movesOf(ctx.project, components) : clipsOf(components);
   const clip = Object.hasOwn(clips, name) ? clips[name] : undefined;
   if (clip) return clip;
-  const names = Object.keys(clips);
+  const model = sharedOf(ctx.project, components);
+  if (model && Object.hasOwn(model.moves, name))
+    throw new CommandError(
+      'INVALID_STATE',
+      `clip "${name}" belongs to the model "${model.id}", and every figure with this model has it: animation3D.unshare gives entity ${c.id} its own first`,
+    );
+  const names = Object.keys(movesOf(ctx.project, components));
   throw new CommandError(
     'NOT_FOUND',
     `entity ${c.id} "${String(c.entity.name)}" has no clip "${name}"; ${names.length > 0 ? `its clips are ${quoted(names)}` : 'it has no clips yet (animation3D.create)'}`,
@@ -143,15 +154,15 @@ function checkNames(c: Character, names: Iterable<string | undefined>): void {
 }
 
 /** Those names that no clip of the character has yet. When a bone is deleted, its keys stay in the clips, and they may come along into a copy. */
-function newNames(c: Character, names: readonly (string | undefined)[]): (string | undefined)[] {
-  const had = new Set(Object.values(clipsOf(obj(c.entity.components))).flatMap((clip) => clip.tracks.map((t) => t.target)));
+function newNames(ctx: Context, c: Character, names: readonly (string | undefined)[]): (string | undefined)[] {
+  const had = new Set(Object.values(movesOf(ctx.project, obj(c.entity.components))).flatMap((clip) => clip.tracks.map((t) => t.target)));
   return names.filter((n) => !had.has(n));
 }
 
 /** Whether a clip may play over the others, or with `next` go on with that one. */
-function checkOver(c: Character, name: string, over: string | undefined, next: string | null | undefined): void {
+function checkOver(ctx: Context, c: Character, name: string, over: string | undefined, next: string | null | undefined): void {
   const components = obj(c.entity.components);
-  const clips = clipsOf(components);
+  const clips = movesOf(ctx.project, components);
   if (next != null && next !== name && clips[next]?.over !== undefined)
     throw new CommandError('INVALID_PARAMS', `clip "${next}" plays over the others (it moves "${clips[next].over}"), so no clip goes on with it`);
   if (over === undefined) return;
@@ -174,7 +185,11 @@ function checkTime(clip: Clip, name: string, time: number): void {
     );
 }
 
-const put = (ctx: Context, c: Character, name: string, clip: Clip): void => needTx(ctx).set(`${c.pointer}/${PLAYER}/clips/${name}`, stored(clip));
+function put(ctx: Context, c: Character, name: string, clip: Clip): void {
+  const own = obj(obj(obj(c.entity.components)?.AnimationPlayer)?.clips);
+  if (own) needTx(ctx).set(`${c.pointer}/${PLAYER}/clips/${name}`, stored(clip));
+  else needTx(ctx).set(`${c.pointer}/${PLAYER}/clips`, { [name]: stored(clip) });
+}
 
 export const animation3dCreate = defineCommand<
   Named &
@@ -246,11 +261,12 @@ export const animation3dCreate = defineCommand<
       tracks: (p.tracks ?? []).filter((t) => t.keys.length > 0),
       ...(p.events ? { events: p.events } : {}),
     };
-    if (p.next != null && !Object.hasOwn(clips, p.next) && p.next !== p.name) findClip(c, p.next);
-    checkOver(c, p.name, p.over ?? undefined, p.next);
+    if (p.next != null && p.next !== p.name) findClip(ctx, c, p.next, 'to read');
+    checkOver(ctx, c, p.name, p.over ?? undefined, p.next);
     checkNames(c, [
       ...(p.poses ?? []).flatMap((x) => Object.keys(x.bones ?? {})),
       ...newNames(
+        ctx,
         c,
         clip.tracks.map((t) => t.target),
       ),
@@ -306,7 +322,7 @@ export const animation3dSetPose = defineCommand<Named & { time: number; self?: P
   ],
   handler: (ctx, p) => {
     const c = findMover(ctx, p.scene, p.entity);
-    const old = findClip(c, p.name);
+    const old = findClip(ctx, c, p.name);
     if (p.self === undefined && Object.keys(p.bones ?? {}).length === 0 && !p.clear)
       throw new CommandError('INVALID_PARAMS', 'give a pose for `bones` or `self`, or `clear` to take the keys at this time away');
     checkTime(old, p.name, p.time);
@@ -364,7 +380,7 @@ export const animation3dSetKeyframes = defineCommand<Named & Settings & { durati
   ],
   handler: (ctx, p) => {
     const c = findMover(ctx, p.scene, p.entity);
-    const old = findClip(c, p.name);
+    const old = findClip(ctx, c, p.name);
     if ([p.duration, p.loop, p.next, p.over, p.interpolation, p.events, p.tracks].every((v) => v === undefined))
       throw new CommandError('INVALID_PARAMS', 'give at least one of `tracks`, `duration`, `loop`, `next`, `over`, `interpolation` and `events`');
     if (p.stretch && p.duration === undefined) throw new CommandError('INVALID_PARAMS', '`stretch` goes with `duration`');
@@ -395,8 +411,8 @@ export const animation3dSetKeyframes = defineCommand<Named & Settings & { durati
       events: p.events ?? (old.events ?? []).map((e) => ({ ...e, time: moved(e.time) })),
       tracks,
     };
-    if (p.next != null) findClip(c, p.next);
-    if (p.next != null || p.over != null) checkOver(c, p.name, over, next);
+    if (p.next != null) findClip(ctx, c, p.next, 'to read');
+    if (p.next != null || p.over != null) checkOver(ctx, c, p.name, over, next);
     const late = keyTimes(clip).at(-1) ?? 0;
     if (late > clip.duration)
       throw new CommandError(
@@ -435,9 +451,9 @@ export const animation3dCopyPose = defineCommand<
   examples: [{ title: 'The other half of a walk', params: { scene: 'main', entity: 3, name: 'walk', from: 0, to: 0.5, mirror: true } }],
   handler: (ctx, p) => {
     const c = findMover(ctx, p.scene, p.entity);
-    const source = findClip(c, p.name);
     const into = p.toClip ?? p.name;
-    const target = into === p.name ? source : findClip(c, into);
+    const source = findClip(ctx, c, p.name, p.move || into === p.name ? 'to change' : 'to read');
+    const target = into === p.name ? source : findClip(ctx, c, into);
     const only = p.bones && new Set<string | undefined>(p.bones);
     const keys = keysAt(source, p.from).filter((k) => !only || only.has(k.track.target));
     if (keys.length === 0) {
@@ -457,6 +473,7 @@ export const animation3dCopyPose = defineCommand<
     checkNames(
       c,
       newNames(
+        ctx,
         c,
         copies.map((k) => k.target),
       ),
@@ -496,7 +513,7 @@ export const animation3dRename = defineCommand<Named & { to: string }>({
   result: S.obj({ settings: settingsSchema('. They were changed too.'), scripts: S.arr(S.str(), { description: SCRIPTS_NOTE }) }),
   handler: (ctx, p) => {
     const c = findMover(ctx, p.scene, p.entity);
-    findClip(c, p.name);
+    findClip(ctx, c, p.name);
     if (p.to === p.name) return { settings: [], scripts: [] };
     const player = obj(obj(c.entity.components)?.AnimationPlayer);
     const clips = clipsOf(obj(c.entity.components));
@@ -527,18 +544,23 @@ export const animation3dDelete = defineCommand<Named>({
   handler: (ctx, p) => {
     const tx = needTx(ctx);
     const c = findMover(ctx, p.scene, p.entity);
-    findClip(c, p.name);
+    findClip(ctx, c, p.name);
     const player = obj(obj(c.entity.components)?.AnimationPlayer);
     const clips = clipsOf(obj(c.entity.components));
-    const films = [...new Set(played(ctx, p).map((u) => `${u.who} plays it`))];
+    const model = sharedOf(ctx.project, obj(c.entity.components));
+    const last = Object.keys(clips).length === 1;
+    // Where the model has one of this name, that is the one from now on.
+    const under = model !== undefined && Object.hasOwn(model.moves, p.name);
+    const films = under ? [] : [...new Set(played(ctx, p).map((u) => `${u.who} plays it`))];
     if (films.length > 0) throw new CommandError('INVALID_STATE', `clip "${p.name}" is needed: ${films.slice(0, 5).join(', ')}. Give another clip there first`);
-    if (Object.keys(clips).length === 1) tx.remove(`${c.pointer}/${PLAYER}`);
+    if (under) tx.remove(last ? `${c.pointer}/${PLAYER}/clips` : `${c.pointer}/${PLAYER}/clips/${p.name}`);
+    else if (last && !model) tx.remove(`${c.pointer}/${PLAYER}`);
     else {
       const users = Object.entries(clips).flatMap(([name, clip]) => (name !== p.name && clip.next === p.name ? [`clip "${name}" goes on with it`] : []));
       if (player?.clip === p.name) users.unshift('the character starts with it');
       if (users.length > 0)
         throw new CommandError('INVALID_STATE', `clip "${p.name}" is needed: ${users.slice(0, 5).join(', ')}. Give another clip there first`);
-      tx.remove(`${c.pointer}/${PLAYER}/clips/${p.name}`);
+      tx.remove(last ? `${c.pointer}/${PLAYER}/clips` : `${c.pointer}/${PLAYER}/clips/${p.name}`);
     }
     ctx.describe(`delete movement "${p.name}" of entity ${p.entity} in "${p.scene}"`);
     return { settings: settingsView(settingsOf(ctx, c, p.name)), scripts: scriptsNaming(ctx, p.name) };
@@ -589,13 +611,13 @@ export const animation3dPreview = defineCommand<Named & { samples?: number; time
   ),
   handler: async (ctx, p) => {
     const c = findCharacter(ctx, p.scene, p.entity);
-    const clip = findClip(c, p.name);
+    const clip = findClip(ctx, c, p.name, 'to read');
     const n = p.samples ?? 5;
     const times = p.times ?? Array.from({ length: n }, (_, i) => (n === 1 ? 0 : (clip.duration * i) / (n - 1)));
     for (const t of times) checkTime(clip, p.name, t);
     const moments = await askCore(ctx, c, p.name, times);
     if (!moments) throw new CommandError('NOT_SUPPORTED', 'this host has no engine that could work out a pose');
-    const names = namesIn({ AnimationPlayer: { clips: { [p.name]: clip } } } as never);
+    const names = namesOfClips({ [p.name]: clip });
     const found = whoIsMoved(c.limbs, names);
     const bones = c.limbs.filter((l) => l.bone && (!p.bones || p.bones.includes(l.name)));
     const vec = (v: readonly number[]) => v.map((x) => Number(x.toFixed(4)) + 0);
@@ -628,6 +650,122 @@ export const animation3dPreview = defineCommand<Named & { samples?: number; time
   },
 });
 
+/** The clips of a list as the project stores them. */
+const listed = (clips: Readonly<Record<string, Clip>>): JsonObject => clips as unknown as JsonObject;
+
+/** The models that a figure shows, the one that bends with its bones first. */
+function shownBy(ctx: Context, limbs: Character['limbs'], components: Character['entity'] | undefined): string[] {
+  const assets = new Map(((ctx.project.assets ?? []) as unknown as { id: string; kind: string; joints?: string[] }[]).map((a) => [a.id, a]));
+  const shown = [components, ...limbs.map((l) => l.components)].flatMap((c) => {
+    const mesh = obj(c?.MeshRenderer)?.mesh;
+    return typeof mesh === 'string' && assets.get(mesh)?.kind === 'mesh' ? [mesh] : [];
+  });
+  return [...new Set(shown)].sort((a, b) => Number(assets.get(b)?.joints !== undefined) - Number(assets.get(a)?.joints !== undefined));
+}
+
+/** The movements that a call names, or all of them. */
+function chosenOf(clips: Readonly<Record<string, Clip>>, names: readonly string[] | undefined, whose: string): string[] {
+  const all = Object.keys(clips);
+  const missing = (names ?? []).filter((n) => !Object.hasOwn(clips, n));
+  if (missing.length > 0) throw new CommandError('NOT_FOUND', `${whose} has no clip ${quoted(missing)}; it has ${quoted(all)}`);
+  return names ? all.filter((n) => names.includes(n)) : all;
+}
+
+const NAMES = S.arr(CLIP_NAME, { min: 1, max: 64, description: 'Only these; default all.' });
+
+export const animation3dShare = defineCommand<{ scene: string; entity: number; model?: string; names?: string[] }>({
+  name: 'animation3D.share',
+  title: 'Give movements to the model',
+  description:
+    'Lets a model have the movements of a figure, so that the project has them once, however many figures there are: ten soldiers with thirty movements are no larger than one. They leave the AnimationPlayer of this figure, and those of all others that show this model and have the very same ones, and each names the model instead. ' +
+    'Nothing looks different. A figure can still have movements of its own, which go before those of its model. To change a shared one, take it back with animation3D.unshare, change it, and share it again.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj(
+    { scene: SCENE_ID, entity: CHARACTER_ID },
+    { model: S.str({ pattern: ID_PATTERN, description: 'The mesh that gets them; default the one that bends with the bones of the figure.' }), names: NAMES },
+  ),
+  result: S.obj({
+    model: S.str(),
+    shared: S.arr(S.str(), { description: 'The movements that the model got or had already.' }),
+    figures: S.int(1, undefined, 'How many figures have them from the model now.'),
+  }),
+  examples: [{ title: 'All movements of a soldier', params: { scene: 'main', entity: 3 } }],
+  handler: (ctx, p) => {
+    const tx = needTx(ctx);
+    const c = findMover(ctx, p.scene, p.entity);
+    const components = obj(c.entity.components);
+    const clips = clipsOf(components);
+    if (Object.keys(clips).length === 0) throw new CommandError('INVALID_STATE', `entity ${c.id} "${String(c.entity.name)}" has no movements of its own`);
+    const shown = shownBy(ctx, c.limbs, components);
+    const before = sharedOf(ctx.project, components);
+    const id = p.model ?? before?.id ?? shown[0];
+    if (id === undefined) throw new CommandError('INVALID_STATE', `entity ${c.id} "${String(c.entity.name)}" shows no mesh that could have the movements`);
+    if (before && before.id !== id) throw new CommandError('INVALID_STATE', `the figure has the movements of the model "${before.id}" already`);
+    const assets = (ctx.project.assets ?? []) as unknown as { id: string; kind: string; moves?: Record<string, Clip> }[];
+    const index = assets.findIndex((a) => a.id === id);
+    if (assets[index]?.kind !== 'mesh') throw new CommandError('NOT_FOUND', `there is no mesh "${id}"`);
+    const names = chosenOf(clips, p.names, 'the figure');
+    const had = assets[index]?.moves ?? {};
+    const same = (a: Clip | undefined, b: Clip | undefined): boolean => JSON.stringify(a) === JSON.stringify(b);
+    const other = names.find((n) => Object.hasOwn(had, n) && !same(had[n], clips[n]));
+    if (other !== undefined) throw new CommandError('INVALID_STATE', `the model "${id}" has another movement "${other}": rename one of the two first`);
+    const moves = { ...had, ...Object.fromEntries(names.map((n) => [n, clips[n] as Clip])) };
+    const lost = names.flatMap((n) => {
+      const next = clips[n]?.next;
+      return next !== undefined && !Object.hasOwn(moves, next) ? [`"${n}" goes on with "${next}"`] : [];
+    });
+    if (lost.length > 0) throw new CommandError('INVALID_PARAMS', `${lost.join(', ')}: share that one too`);
+    if (Object.keys(moves).length > 64)
+      throw new CommandError('LIMIT_EXCEEDED', `a model has at most 64 movements, and this would be ${Object.keys(moves).length}`);
+    tx.set(`/assets/${index}/moves`, listed(moves));
+    let figures = 0;
+    for (const [s, scene] of ((ctx.project.scenes ?? []) as unknown as Character['scene'][]).entries())
+      for (const [e, entity] of ((scene.entities ?? []) as unknown as Character['entity'][]).entries()) {
+        const of = obj(entity.components);
+        const player = obj(of?.AnimationPlayer);
+        const model = player?.model;
+        if (!player || (model !== undefined && model !== id)) continue;
+        const itself = scene === c.scene && entity.id === c.id;
+        const own = clipsOf(of);
+        const gone = Object.keys(own).filter((n) => (itself ? names.includes(n) : Object.hasOwn(moves, n) && same(own[n], moves[n])));
+        if (gone.length === 0 || (!itself && model === undefined && !shownBy(ctx, limbsOf(scene, Number(entity.id)), of).includes(id))) continue;
+        const left = Object.fromEntries(Object.entries(own).filter(([n]) => !gone.includes(n)));
+        const { clips: _, ...rest } = player;
+        tx.set(`/scenes/${s}/entities/${e}/${PLAYER}`, { ...rest, model: id, ...(Object.keys(left).length > 0 ? { clips: listed(left) } : {}) } as Json);
+        figures++;
+      }
+    ctx.describe(`share ${names.length === 1 ? `movement "${names[0]}"` : `${names.length} movements`} of entity ${p.entity} with the model "${id}"`);
+    return { model: id, shared: names, figures };
+  },
+});
+
+export const animation3dUnshare = defineCommand<{ scene: string; entity: number; names?: string[] }>({
+  name: 'animation3D.unshare',
+  title: 'Give a figure its own movements',
+  description:
+    'Copies movements that a figure has from its model (animation3D.share) into its own AnimationPlayer, where they can be changed without changing those of the other figures. Its own go before those of the model. When it has all of them itself, it does not name the model any more.',
+  scope: 'edit',
+  transactional: true,
+  params: S.obj({ scene: SCENE_ID, entity: CHARACTER_ID }, { names: NAMES }),
+  result: S.obj({ model: S.str(), own: S.arr(S.str(), { description: 'The movements that the figure got.' }) }),
+  examples: [{ title: 'One soldier walks in another way', params: { scene: 'main', entity: 3, names: ['walk'] } }],
+  handler: (ctx, p) => {
+    const c = findMover(ctx, p.scene, p.entity);
+    const components = obj(c.entity.components);
+    const model = sharedOf(ctx.project, components);
+    const player = obj(components?.AnimationPlayer);
+    if (!model || !player) throw new CommandError('INVALID_STATE', `entity ${c.id} "${String(c.entity.name)}" has no movements of a model`);
+    const names = chosenOf(model.moves, p.names, `the model "${model.id}"`);
+    const { clips: _, model: __, ...rest } = player;
+    const own = { ...Object.fromEntries(names.map((n) => [n, model.moves[n] as Clip])), ...clipsOf(components) };
+    const all = Object.keys(model.moves).every((n) => Object.hasOwn(own, n));
+    needTx(ctx).set(`${c.pointer}/${PLAYER}`, { ...rest, ...(all ? {} : { model: model.id }), clips: listed(own) } as Json);
+    ctx.describe(`give entity ${p.entity} its own ${names.length === 1 ? `movement "${names[0]}"` : 'movements'}`);
+    return { model: model.id, own: names };
+  },
+});
+
 export const movementCommands = [
   animation3dCreate,
   animation3dSetPose,
@@ -635,5 +773,7 @@ export const movementCommands = [
   animation3dCopyPose,
   animation3dRename,
   animation3dDelete,
+  animation3dShare,
+  animation3dUnshare,
   animation3dPreview,
 ];

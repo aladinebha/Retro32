@@ -288,7 +288,7 @@ export class EditorUi {
   pose(entity: number | undefined, clip?: string): void {
     const scene = sceneOf(this.host.project, this.scene);
     const who = entity === undefined || !scene ? undefined : moverOf(scene, entity);
-    const body = who === undefined || !scene ? undefined : bodyOf(scene, who);
+    const body = who === undefined || !scene ? undefined : bodyOf(scene, who, this.host.project);
     const cur = this.posing.get();
     if (!body || entity === undefined) {
       if (cur) {
@@ -311,7 +311,7 @@ export class EditorUi {
   setPosing(change: Partial<Omit<Posing, 'entity'>>): void {
     const cur = this.posing.get();
     const scene = sceneOf(this.host.project, this.scene);
-    const clips = cur && scene ? bodyOf(scene, cur.entity)?.clips : undefined;
+    const clips = cur && scene ? bodyOf(scene, cur.entity, this.host.project)?.clips : undefined;
     if (!cur || !clips) return;
     const clip = change.clip !== undefined && Object.hasOwn(clips, change.clip) ? change.clip : cur.clip;
     const shown = clip === undefined ? undefined : clips[clip];
@@ -424,7 +424,7 @@ export class EditorUi {
   private repairPosing(scene: SceneView | undefined): void {
     const cur = this.posing.get();
     if (!cur) return;
-    const body = scene && moverOf(scene, cur.entity) === cur.entity ? bodyOf(scene, cur.entity) : undefined;
+    const body = scene && moverOf(scene, cur.entity) === cur.entity ? bodyOf(scene, cur.entity, this.host.project) : undefined;
     if (!body) {
       this.pose(undefined);
       return;

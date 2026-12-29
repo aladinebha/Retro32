@@ -698,6 +698,30 @@ const EXPECTED: &[(&str, &str)] = &[
         "/tracks/0/type: must be one of",
     ),
     (
+        "mesh-range.json",
+        "/MeshRenderer/range: must be [from, to] with to greater than from",
+    ),
+    (
+        "moves-on-texture.json",
+        "/assets/3/moves: only meshes have moves",
+    ),
+    (
+        "moves-model-without.json",
+        "/AnimationPlayer/model: must be a model with moves",
+    ),
+    (
+        "moves-clip-missing.json",
+        "/AnimationPlayer/clip: clip \"run\" does not exist",
+    ),
+    (
+        "moves-next-missing.json",
+        "/assets/0/moves/wave/next: clip \"run\" does not exist",
+    ),
+    (
+        "player-without-clips.json",
+        "/AnimationPlayer: must have required property 'clips'",
+    ),
+    (
         "line-voice-from-texture.json",
         "/steps/0/voice: asset \"hero\" is not a sound",
     ),

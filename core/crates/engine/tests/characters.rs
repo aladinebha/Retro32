@@ -637,6 +637,89 @@ fn a_body_bends_with_the_bones_that_it_names() {
     assert_eq!(bent(&mut e, 1.0), (vec![], vec![]));
 }
 
+/// A model with two movements, one with an event, and a figure that has them.
+fn with_moves(more: &str) -> Result<project::Project, String> {
+    let model = BODY.replace(
+        r#""kind": "mesh""#,
+        &format!(
+            r#""kind": "mesh", "moves": {{ "a": {{ "duration": 1, "tracks": [{}] }}, "b": {{ "duration": 1, "loop": false, "next": "a", "tracks": [{}], "events": [{{ "time": 0.5, "name": "step" }}] }} }}"#,
+            turn("Thigh", "position.x", 1.0),
+            turn("Shin", "position.y", 1.0),
+        ),
+    );
+    let figure = |id: u32, more: &str| {
+        format!(
+            r#"{{ "id": {id}, "name": "Hero {id}", "components": {{ "Transform3D": {{ "position": [0, 0, 0] }}, "AnimationPlayer": {{ "model": "body", {more} }} }} }}"#
+        )
+    };
+    let entities = [
+        figure(1, more),
+        leg(),
+        body(5, 1),
+        figure(11, r#""clip": "b""#),
+        bone(12, 11, "Thigh", [0.0, 1.0, 0.0]),
+        bone(13, 12, "Shin", [0.0, -0.5, 0.0]),
+    ];
+    try_load(&model, &entities.join(","))
+}
+
+#[test]
+fn every_figure_of_a_model_has_its_movements() {
+    let mut e = Engine::new(
+        with_moves(r#""clip": "a""#).unwrap_or_else(|e| panic!("{e}")),
+        Box::new(NoRules),
+    );
+    run(&mut e, 30);
+    assert!(near(at(&e, 2), [0.5, 1.0, 0.0]), "{:?}", at(&e, 2));
+    assert!(near(at(&e, 13), [0.0, 1.0, 0.0]), "{:?}", at(&e, 13));
+    let said = ask(&mut e, r#"{ "op": "clip", "id": 11 }"#);
+    assert_eq!(said, r#"{"v":"b"}"#);
+    run(&mut e, 31);
+    let then = ask(&mut e, r#"{ "op": "clip", "id": 11 }"#);
+    assert_eq!(then, r#"{"v":"a"}"#, "it goes on with the next one");
+    assert!(play(&mut e, "b", false) && !play(&mut e, "c", false));
+    // The movements are there once, however many figures have them.
+    let moves = |id: u32| &e.world().animation.get(Entity(id)).unwrap().moves;
+    assert!(std::rc::Rc::ptr_eq(moves(1), moves(11)));
+}
+
+#[test]
+fn an_own_movement_goes_before_that_of_the_model() {
+    let own = format!(
+        r#""clip": "a", "clips": {{ "a": {{ "duration": 1, "tracks": [{}, {}] }}, "c": {{ "duration": 1, "loop": false, "next": "b", "tracks": [{}] }} }}"#,
+        turn("Foot", "position.z", 2.0),
+        turn("Thigh", "position.x", -1.0),
+        turn("Shin", "position.x", 4.0),
+    );
+    let mut e = Engine::new(with_moves(&own).unwrap(), Box::new(NoRules));
+    run(&mut e, 30);
+    assert!(near(at(&e, 2), [-0.5, 1.0, 0.0]), "{:?}", at(&e, 2));
+    assert!(near(at(&e, 4), [-0.5, 0.0, 1.0]), "{:?}", at(&e, 4));
+    assert!(play(&mut e, "c", false));
+    run(&mut e, 91);
+    let said = ask(&mut e, r#"{ "op": "clip", "id": 1 }"#);
+    assert_eq!(said, r#"{"v":"b"}"#, "from an own one to one of the model");
+    assert!(near(at(&e, 3), [0.0, 1.0, 0.0]), "{:?}", at(&e, 3));
+}
+
+#[test]
+fn what_is_wrong_with_shared_movements_is_said() {
+    let err = |more: &str| with_moves(more).unwrap_err();
+    assert!(err(r#""clip": "z""#).contains("clip \"z\" does not exist"));
+    let lost = r#""clip": "a", "clips": { "c": { "duration": 1, "loop": false, "next": "z", "tracks": [{ "property": "scale", "keys": [[0, 1]] }] } }"#;
+    assert!(err(lost).contains("/clips/c/next: clip \"z\" does not exist"));
+    let entities = r#"{ "id": 1, "name": "x", "components": { "Transform3D": {}, "AnimationPlayer": { "model": "body", "clip": "a" } } }"#;
+    let said = try_load(BODY, entities).unwrap_err();
+    assert!(
+        said.contains("/model: must be a model with moves"),
+        "{said}"
+    );
+    let on_a_picture =
+        r#"{ "id": "p", "kind": "texture", "source": "builtin:crate", "moves": {} }"#;
+    let said = try_load(on_a_picture, "").unwrap_err();
+    assert!(said.contains("/moves: only meshes have moves"), "{said}");
+}
+
 #[test]
 fn a_rider_bends_with_its_own_bones() {
     let entities = [

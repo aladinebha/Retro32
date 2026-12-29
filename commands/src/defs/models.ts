@@ -2,7 +2,7 @@
 import type { Figure, FigureThing } from '@retro32/importers';
 import { base64OfBytes, bytesOfBase64, cleanPng, MODEL_LIMITS, PICTURE_LIMITS, PngError } from '@retro32/runtime';
 import { PERSON } from '../bodies.ts';
-import { type Clip, clipsOf, type Limb, limbsOf } from '../characters.ts';
+import { type Clip, type Limb, limbsOf, movesOf } from '../characters.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
 import { CommandError } from '../errors.ts';
@@ -507,7 +507,7 @@ function shownOf(ctx: Context, a: Again, moves: boolean): Shown[] {
       if (moves && assetBy(ctx, source)?.joints === undefined)
         for (let at: number | undefined = id; at !== undefined; ) {
           const it = entities.get(at);
-          if (Object.values(clipsOf(obj(it?.components))).some((c) => c.imported !== undefined)) {
+          if (Object.values(movesOf(ctx.project, obj(it?.components))).some((c) => c.imported !== undefined)) {
             root = at;
             break;
           }
@@ -564,7 +564,7 @@ function again(ctx: Context, a: Again): JsonObject {
   const staysHere = (name: string, clip: Clip): boolean => !isAsItCame(clip) && !(a.take.has(name) && names.includes(name));
   const touched = figures.some((f) => {
     const { entity } = entityOf(f, f.root);
-    if (Object.entries(clipsOf(obj(entity.components))).some(([name, c]) => staysHere(name, c))) return true;
+    if (Object.entries(movesOf(ctx.project, obj(entity.components))).some(([name, c]) => staysHere(name, c))) return true;
     const there = nearest(limbsIn(f));
     return old.things.some((t) => {
       const place = obj(there.get(t.name)?.components.Transform3D);
@@ -699,7 +699,7 @@ function again(ctx: Context, a: Again): JsonObject {
   function clips(f: Shown): void {
     const { pointer, entity } = entityOf(f, f.root);
     const components = obj(entity.components);
-    const mine = clipsOf(components);
+    const mine = movesOf(ctx.project, components);
     const there = new Set(limbsIn(f).map((l) => l.name));
     const next = new Map(Object.entries(mine));
     const wanted = a.only ? chosen(named, a.only, MOST_CLIPS, a.file) : undefined;
@@ -737,7 +737,11 @@ function again(ctx: Context, a: Again): JsonObject {
     const player = `${pointer}/components/AnimationPlayer`;
     if (!obj(components?.AnimationPlayer))
       tx.set(player, { clip: rolesOf([...next.keys()]).idle ?? [...next.keys()][0] ?? '', blend: BLEND, clips: clipsJson([...next]) });
-    else for (const [name, c] of next) if (mine[name] !== c) tx.set(`${player}/clips/${name}`, stored(c));
+    else {
+      // What comes new belongs to this figure alone, also where its model has an older one of that name.
+      if (!obj(obj(components?.AnimationPlayer)?.clips)) tx.set(`${player}/clips`, clipsJson([...next].filter(([name, c]) => mine[name] !== c)));
+      else for (const [name, c] of next) if (mine[name] !== c) tx.set(`${player}/clips/${name}`, stored(c));
+    }
   }
 
   // What nobody shows any more goes; a mesh or a picture that is used elsewhere stays.

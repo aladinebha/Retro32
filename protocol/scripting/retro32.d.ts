@@ -172,7 +172,7 @@ declare module 'retro32' {
     coyoteTime: number;
   }
 
-  /** The movements of an entity with an `AnimationPlayer`: of itself, and of the bones and parts below it that its clips name. */
+  /** The movements of an entity with an `AnimationPlayer`, its own and those of its model: of itself, and of the bones and parts below it that they name. */
   export interface AnimationAccess {
     /** The clip that is playing, or that was played last. */
     readonly clip: string;

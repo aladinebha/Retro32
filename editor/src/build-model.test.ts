@@ -61,7 +61,7 @@ const scene: SceneView = {
   ],
 };
 const sizes: { [mesh: string]: Vec3 } = { belly: [0.6, 0.86, 0.56], eye: [0.1, 0.1, 0.1] };
-const body = bodyOf(scene, 1) as Body;
+const body = bodyOf(scene, 1, {}) as Body;
 const at = (name: string, on = 'body') =>
   newBone(
     scene,

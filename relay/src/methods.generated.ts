@@ -14,6 +14,8 @@ export const METHODS = {
   'animation3D.rename': { scope: 'edit', mutates: true },
   'animation3D.setKeyframes': { scope: 'edit', mutates: true },
   'animation3D.setPose': { scope: 'edit', mutates: true },
+  'animation3D.share': { scope: 'edit', mutates: true },
+  'animation3D.unshare': { scope: 'edit', mutates: true },
   'api.describe': { scope: 'read', mutates: false },
   'asset.add': { scope: 'edit', mutates: true },
   'asset.builtins': { scope: 'read', mutates: false },

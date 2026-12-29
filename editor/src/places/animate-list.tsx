@@ -10,13 +10,13 @@ import { type EditorUi, filmsIn } from '../ui-state.ts';
 import { useSelected, useStore } from '../use-store.ts';
 
 /** The characters of a scene, and the other things in 3D that have movements. */
-export function moversOf(scene: SceneView | undefined): { id: number; name: string; clips: number }[] {
+export function moversOf({ project }: EditorHost, scene: SceneView | undefined): { id: number; name: string; clips: number }[] {
   if (!scene) return [];
   // Only these can have movements; the rest of a large scene is not looked at.
   const ids = new Set<number>();
   for (const e of scene.entities) if (e.components.AnimationPlayer || e.components.Bone) ids.add(moverOf(scene, e.id) ?? e.id);
   return scene.entities.flatMap((e) => {
-    const body = ids.has(e.id) && e.components.Transform3D ? bodyOf(scene, e.id) : undefined;
+    const body = ids.has(e.id) && e.components.Transform3D ? bodyOf(scene, e.id, project) : undefined;
     return body ? [{ id: e.id, name: e.name, clips: Object.keys(body.clips).length }] : [];
   });
 }
@@ -27,15 +27,15 @@ const count = (n: number, one: string): string => (n === 0 ? `no ${one}s yet` : 
 /** Opens the first thing that there is, for whoever comes here with nothing open. */
 export function openFirstMove(host: EditorHost, ui: EditorUi): void {
   if (ui.sheet.get() !== undefined || ui.posing.get() || ui.film.get()) return;
-  const mover = moversOf(sceneOf(host.project, ui.scene))[0];
+  const mover = moversOf(host, sceneOf(host.project, ui.scene))[0];
   const sheet = sheetsOf(host)[0];
   if (mover) ui.pose(mover.id);
   else if (sheet) ui.openSheet(sheet.id);
 }
 
 /** The joints of the figure that is animated, by name: the way to them without pointing into the picture. */
-function Joints({ ui, scene, who, chosen }: { ui: EditorUi; scene: SceneView; who: number; chosen: number | undefined }) {
-  const body = bodyOf(scene, who);
+function Joints({ host, ui, scene, who, chosen }: { host: EditorHost; ui: EditorUi; scene: SceneView; who: number; chosen: number | undefined }) {
+  const body = bodyOf(scene, who, host.project);
   if (!body || body.bones.length === 0) return null;
   const at = chosen === undefined ? undefined : boneOf(scene, who, chosen);
   // Every joint is followed by those that hang from it.
@@ -68,7 +68,7 @@ export function AnimateList({ host, ui }: { host: EditorHost; ui: EditorUi }) {
   const sheet = useStore(ui.sheet);
   const who = useSelected(ui.posing, (p) => p?.entity);
   const scene = sceneOf(host.project, sceneId);
-  const movers = moversOf(scene);
+  const movers = moversOf(host, scene);
   const sheets = sheetsOf(host);
   const films = filmsIn(host.project);
   const film = useSelected(ui.film, (f) => f?.id);
@@ -93,7 +93,7 @@ export function AnimateList({ host, ui }: { host: EditorHost; ui: EditorUi }) {
               </li>
             ))}
           </ul>
-          {scene && who !== undefined ? <Joints ui={ui} scene={scene} who={who} chosen={entity} /> : null}
+          {scene && who !== undefined ? <Joints host={host} ui={ui} scene={scene} who={who} chosen={entity} /> : null}
         </>
       ) : null}
       <h3 class="group-title">Cinematics</h3>

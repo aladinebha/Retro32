@@ -284,7 +284,7 @@ impl World {
         for (e, p) in self.animation.iter_mut() {
             // A clip that stands still is still gone over to.
             p.blend_left = math::max(p.blend_left - dt, 0.0);
-            let Some(clip) = p.clips.get(p.clip) else {
+            let Some(clip) = p.current() else {
                 continue;
             };
             if !p.playing {
@@ -295,7 +295,7 @@ impl World {
             if quick && p.blend > 0.0 && clip.next.is_some() && t0 + dt * p.speed >= clip.duration {
                 p.sample();
             }
-            let Some(clip) = p.clips.get(p.clip) else {
+            let Some(clip) = pick_clip(&p.clips, &p.moves.clips, p.clip) else {
                 continue;
             };
             let (t, pass) = advance(t0, dt * p.speed, clip.duration, clip.looping);
@@ -309,7 +309,7 @@ impl World {
                 p.playing = false;
                 events.push(Event::AnimationFinished(e));
                 let next = clip.next.as_deref();
-                if let Some(i) = next.and_then(|n| p.clips.iter().position(|c| c.name == n)) {
+                if let Some(i) = next.and_then(|n| p.find(n)) {
                     p.start(i);
                 }
             }
@@ -372,7 +372,7 @@ impl AnimationPlayer {
             1.0
         };
         for l in &mut self.layers {
-            let Some(clip) = self.clips.get(l.clip) else {
+            let Some(clip) = pick_clip(&self.clips, &self.moves.clips, l.clip) else {
                 l.weight = 0.0;
                 l.leaving = true;
                 continue;
@@ -394,8 +394,8 @@ impl AnimationPlayer {
 
     /// Works out `pose` for the current clip and time.
     pub(crate) fn sample(&mut self) {
-        let slots = 1 + self.targets.len();
-        match self.clips.get(self.clip) {
+        let slots = 1 + self.moved();
+        match pick_clip(&self.clips, &self.moves.clips, self.clip) {
             Some(clip) => clip.pose_at(self.time, slots, &mut self.pose),
             None => {
                 self.pose.clear();

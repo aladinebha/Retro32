@@ -1,6 +1,6 @@
 /** The bones of 3D characters and the parts that hang from them. A character is an entity with a Transform3D; its bones and parts are entities below it. */
 import { type AssetEntry, eulerToQuat, type GameCore, quatToEuler } from '@retro32/runtime';
-import { clipsOf, type Limb, limbsOf, mirroredPoint, mirroredQuat, otherSide, type Vec3 } from '../characters.ts';
+import { type Limb, limbsOf, mirroredPoint, mirroredQuat, movesOf, otherSide, type Vec3 } from '../characters.ts';
 import { defineCommand } from '../define.ts';
 import type { Transaction } from '../document.ts';
 import { S } from '../dsl.ts';
@@ -376,7 +376,7 @@ export const skeletonQuery = defineCommand<{ scene: string; entity: number; clip
   handler: async (ctx, p) => {
     const c = findCharacter(ctx, p.scene, p.entity);
     if (p.time !== undefined && p.clip === undefined) throw new CommandError('INVALID_PARAMS', '`time` goes with `clip`');
-    const clips = clipsOf(obj(c.entity.components));
+    const clips = movesOf(ctx.project, obj(c.entity.components));
     if (p.clip !== undefined && !Object.hasOwn(clips, p.clip))
       throw new CommandError(
         'NOT_FOUND',

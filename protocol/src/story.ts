@@ -98,6 +98,10 @@ export interface AssetFacts {
   hasPalette(name: string): boolean;
   /** The names of the bones that a mesh bends with, as JSON; empty for everything else. */
   joints(): string;
+  /** Whom a movement of a model is for: the whole body, or a part of it. Undefined if the model has none of this name. */
+  move(name: string): 'body' | 'part' | undefined;
+  /** The names that the movements of a model move, as JSON; empty for an asset without movements. */
+  moved(): string;
   /** How many frames there are, for messages. */
   readonly frames: number;
 }

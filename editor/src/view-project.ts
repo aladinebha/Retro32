@@ -12,7 +12,7 @@
  * players `story-still.ts` has already turned into what they show) and the prefabs are no part of the picture: a drag costs the same in a
  * project of sixty scenes as in one of a single scene.
  */
-import { type Clip, clipsOf, type RObject } from '@retro32/commands';
+import { type Clip, movesOf, type RObject } from '@retro32/commands';
 import { assetsOf, type EntityView, type SceneView, shownFrame } from './project-view.ts';
 import { stillScene } from './story-still.ts';
 
@@ -44,8 +44,8 @@ export interface ShownPose {
 }
 
 /** The player of the entity that is animated, with nothing but the movement that is shown: it does not go on with another one, and tells nobody of its events. */
-function shownPlayer(components: RObject, pose: ShownPose): RObject {
-  const { next: _, events: __, over: ___, ...clip } = pose.moved ?? (clipsOf(components)[pose.clip] as Clip);
+function shownPlayer(project: RObject, components: RObject, pose: ShownPose): RObject {
+  const { next: _, events: __, over: ___, ...clip } = pose.moved ?? (movesOf(project, components)[pose.clip] as Clip);
   return { clip: pose.clip, startTime: pose.time, playing: pose.playing, clips: { [pose.clip]: clip } } as unknown as RObject;
 }
 
@@ -65,11 +65,18 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
     const previewed = preview?.scene === shown ? previewOf(preview, e.id) : undefined;
     const { AnimationPlayer: animation, SpriteAnimator: animator, Parallax2D: parallax, ...rest } = e.components;
     const written = obj(rest.Text2D).speed !== undefined;
-    const posed = pose !== undefined && pose.entity === e.id && Object.hasOwn(clipsOf(e.components as RObject), pose.clip);
+    const posed = pose !== undefined && pose.entity === e.id && Object.hasOwn(movesOf(project, e.components as RObject), pose.clip);
+    const range = obj(rest.MeshRenderer).range as [number, number] | undefined;
     const walks = pose?.playing === true && (rest.CharacterController3D !== undefined || rest.CharacterController2D !== undefined);
     const flying = rest.ParticleEmitter !== undefined && obj(rest.ParticleEmitter).playing !== false;
-    if (!flying && animation === undefined && animator === undefined && parallax === undefined && !written && previewed === undefined && !walks) return e;
-    if (posed) rest.AnimationPlayer = shownPlayer(e.components as RObject, pose);
+    const still = animation === undefined && animator === undefined && parallax === undefined && range === undefined;
+    if (still && !flying && !written && previewed === undefined && !walks) return e;
+    if (posed) rest.AnimationPlayer = shownPlayer(project, e.components as RObject, pose);
+    if (range) {
+      // However far away the person is who builds it: what is seen from near stays, and what stands for it far away does not lie over it.
+      const { range: _, ...mesh } = obj(rest.MeshRenderer);
+      rest.MeshRenderer = range[0] > 0 && selected !== e.id ? { ...mesh, visible: false } : mesh;
+    }
     if (walks) {
       delete rest.CharacterController3D;
       delete rest.CharacterController2D;
@@ -89,5 +96,11 @@ export function projectForView(project: RObject, preview?: Preview, scene?: stri
   const scenes = own ? [{ ...own, entities: stillScene(project, own, selected).entities.map(asDrawn) }] : [];
   // Chapters and cinematics may name one of the scenes that are left out here, and nothing is played.
   const { story: _, prefabs: __, progress: ___, cinematics: ____, ...rest } = project;
-  return { ...rest, entryScene: shown, scenes } as unknown as RObject;
+  // Nor are the movements of the models, which may be most of the project.
+  const assets = ((project.assets ?? []) as unknown as { moves?: unknown }[]).map((a) => {
+    if (a.moves === undefined) return a;
+    const { moves: _, ...asset } = a;
+    return asset;
+  });
+  return { ...rest, ...(project.assets ? { assets } : {}), entryScene: shown, scenes } as unknown as RObject;
 }

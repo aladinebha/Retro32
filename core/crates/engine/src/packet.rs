@@ -168,6 +168,9 @@ pub struct PacketBuilder {
     billboards: Vec<Billboard>,
     /// Entities drawn without interpolation this frame, sorted.
     skip: Vec<Entity>,
+    /// Of the things that are only drawn from near or from far away, those
+    /// that were in the last picture, sorted.
+    ranged: Vec<Entity>,
 }
 
 impl PacketBuilder {
@@ -809,12 +812,35 @@ impl PacketBuilder {
         }))
     }
 
+    /// Whether a thing is as far from the camera as it wants to be. One that
+    /// was in the last picture may stay a little longer, so that nothing comes
+    /// and goes while somebody stands at the edge of its range.
+    fn in_range(&self, world: &World, e: Entity, eye: Vec3, range: [f32; 2]) -> bool {
+        let Some(t) = world.world3d.get(e) else {
+            return false;
+        };
+        let more = match self.ranged.binary_search(&e) {
+            Ok(_) => 0.03,
+            Err(_) => 0.0,
+        };
+        let far = (t.position - eye).length();
+        far >= range[0] * (1.0 - more) && far < range[1] * (1.0 + more)
+    }
+
     fn collect_draws(&mut self, world: &World, alpha: f32) {
         self.draws.clear();
         self.bones.clear();
+        let eye = eye_of(world, alpha);
+        let mut ranged = Vec::new();
         for (e, m) in world.mesh.iter() {
             if !m.visible {
                 continue;
+            }
+            if let Some(range) = m.range {
+                if !self.in_range(world, e, eye, range) {
+                    continue;
+                }
+                ranged.push(e);
             }
             let mut flags = 0;
             if m.unlit {
@@ -879,7 +905,13 @@ impl PacketBuilder {
                     .map(|x| math::round(x * 255.0) as u8),
             });
         }
+        self.ranged = ranged;
     }
+}
+
+/// Where the game's camera is, `alpha` of the way from the last step.
+fn eye_of(world: &World, alpha: f32) -> Vec3 {
+    lerp_view3d(world.prev_view3d, world.view3d, alpha).map_or(Vec3::ZERO, |v| v.eye)
 }
 
 /// Every pair of a copy across and a copy down, row by row.
@@ -907,9 +939,14 @@ fn mark(look: &SceneLook) -> u16 {
     flags
 }
 
-/// The lamps that are nearest to the camera, as many as a picture can have.
+/// The lamps that are nearest to the camera, as many as a picture can have,
+/// without those that shine only behind it. Where a street has more, the last
+/// ones among them shine less the nearer they are to those that are left out,
+/// so that no lamp goes on or off at once.
 fn lamps3d(world: &World, alpha: f32) -> Vec<Light3D> {
-    let eye = lerp_view3d(world.prev_view3d, world.view3d, alpha).map_or(Vec3::ZERO, |v| v.eye);
+    let view = lerp_view3d(world.prev_view3d, world.view3d, alpha);
+    let eye = view.map_or(Vec3::ZERO, |v| v.eye);
+    let ahead = view.map_or(Vec3::ZERO, |v| (v.target - v.eye).normalize());
     let mut all: Vec<(f32, Light3D)> = Vec::new();
     for (e, l) in world.light.iter().filter(|(_, l)| l.range > 0.0) {
         let Some(t) = world.world3d.get(e) else {
@@ -920,6 +957,9 @@ fn lamps3d(world: &World, alpha: f32) -> Vec<Light3D> {
             .get(e)
             .filter(|_| !world.no_interp.contains(&e));
         let at = from.map_or(t.position, |p| p.position.lerp(t.position, alpha));
+        if (at - eye).dot(ahead) < -l.range {
+            continue;
+        }
         all.push((
             (at - eye).length() - l.range,
             Light3D {
@@ -933,6 +973,12 @@ fn lamps3d(world: &World, alpha: f32) -> Vec<Light3D> {
         ));
     }
     sort::sort_by(&mut all, |a, b| a.0 < b.0);
+    if let Some(&(limit, _)) = all.get(MAX_LIGHTS_3D) {
+        let over = math::max(limit * 0.3, 1.0);
+        for (far, l) in &mut all {
+            l.intensity *= math::clamp((limit - *far) / over, 0.0, 1.0);
+        }
+    }
     all.truncate(MAX_LIGHTS_3D);
     all.into_iter().map(|(_, l)| l).collect()
 }

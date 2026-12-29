@@ -36,7 +36,7 @@ Protocol `retro32-commands/1`. This file is generated from the command definitio
 ## Commands
 
 - **animation2D**: [`animation2D.create`](#animation2dcreate), [`animation2D.delete`](#animation2ddelete), [`animation2D.preview`](#animation2dpreview), [`animation2D.rename`](#animation2drename), [`animation2D.setFrames`](#animation2dsetframes)
-- **animation3D**: [`animation3D.copyPose`](#animation3dcopypose), [`animation3D.create`](#animation3dcreate), [`animation3D.delete`](#animation3ddelete), [`animation3D.preview`](#animation3dpreview), [`animation3D.rename`](#animation3drename), [`animation3D.setKeyframes`](#animation3dsetkeyframes), [`animation3D.setPose`](#animation3dsetpose)
+- **animation3D**: [`animation3D.copyPose`](#animation3dcopypose), [`animation3D.create`](#animation3dcreate), [`animation3D.delete`](#animation3ddelete), [`animation3D.preview`](#animation3dpreview), [`animation3D.rename`](#animation3drename), [`animation3D.setKeyframes`](#animation3dsetkeyframes), [`animation3D.setPose`](#animation3dsetpose), [`animation3D.share`](#animation3dshare), [`animation3D.unshare`](#animation3dunshare)
 - **api**: [`api.describe`](#apidescribe)
 - **asset**: [`asset.add`](#assetadd), [`asset.builtins`](#assetbuiltins), [`asset.list`](#assetlist), [`asset.remove`](#assetremove), [`asset.rename`](#assetrename), [`asset.update`](#assetupdate)
 - **character**: [`character.create`](#charactercreate)
@@ -704,6 +704,101 @@ Example, a step forward with the left leg:
         ]
       }
     }
+  }
+}
+```
+
+### animation3D.share
+
+**Give movements to the model.** Lets a model have the movements of a figure, so that the project has them once, however many figures there are: ten soldiers with thirty movements are no larger than one. They leave the AnimationPlayer of this figure, and those of all others that show this model and have the very same ones, and each names the model instead. Nothing looks different. A figure can still have movements of its own, which go before those of its model. To change a shared one, take it back with animation3D.unshare, change it, and share it again.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `model` | string (pattern) |  | The mesh that gets them; default the one that bends with the bones of the figure. |
+| `names` | list of string (pattern) |  | Only these; default all. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `model` | string | required |  |
+| `shared` | list of string | required | The movements that the model got or had already. |
+| `figures` | integer ≥ 1 | required | How many figures have them from the model now. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, all movements of a soldier:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation3D.share",
+  "params": {
+    "scene": "main",
+    "entity": 3
+  }
+}
+```
+
+### animation3D.unshare
+
+**Give a figure its own movements.** Copies movements that a figure has from its model (animation3D.share) into its own AnimationPlayer, where they can be changed without changing those of the other figures. Its own go before those of the model. When it has all of them itself, it does not name the model any more.
+
+_scope `edit`; changes the project (or its files); all or nothing, supports `dryRun`, allowed in `commands.batch`._
+
+Parameters:
+
+| name | type | | description |
+|---|---|---|---|
+| `scene` | string (pattern) | required | A scene id: lower-case letters, digits, "-" and "_", at most 64 characters, starting with a letter or digit. |
+| `entity` | integer 1–4294967295 | required | The character: the id of the entity that its bones hang from. |
+| `names` | list of string (pattern) |  | Only these; default all. |
+| `ifRevision` | integer 0–9007199254740991 |  | Run only if the project is at this revision; otherwise the call fails with REVISION_CONFLICT and changes nothing. |
+| `dryRun` | boolean |  | Check the change (including validation of the whole project) and report what would happen, place by place with before and after, without changing anything. |
+
+Result:
+
+| name | type | | description |
+|---|---|---|---|
+| `model` | string | required |  |
+| `own` | list of string | required | The movements that the figure got. |
+| `revision` | integer 0–9007199254740991 | required | The revision of the project when the command finished. |
+| `changed` | boolean | required | True if the command made a new revision; false if it changed nothing. |
+| `dryRun` | boolean |  | Present and true when the call was a dry run: nothing was changed and the other fields tell what would happen. |
+| `wouldChange` | boolean |  | Dry run only: true if a real call would make a new revision. |
+| `changes` | list of object |  | Dry run only: every place that would be different, with what is there now (`before`, left out for something new) and what would be there (`after`, left out for something removed). `place` is for people, `path` is a JSON Pointer or the path of a file; values are JSON text, long ones are cut and say by how much. |
+| `moreChanges` | integer ≥ 1 |  | Dry run only: how many more places would be different than the ones listed. |
+| `issues` | list of string |  | Dry run only: the problems the project would have; when there are any, a real call fails with VALIDATION_FAILED. |
+| `needsConfirmation` | list of string |  | Dry run only: what a person would have to approve before a real call. |
+
+Example, one soldier walks in another way:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "animation3D.unshare",
+  "params": {
+    "scene": "main",
+    "entity": 3,
+    "names": [
+      "walk"
+    ]
   }
 }
 ```

@@ -14,6 +14,7 @@ import {
   limbsOf,
   mirroredPoint,
   mirroredTurn,
+  movesOf,
   type Pose,
   type RObject,
   sameTime,
@@ -82,20 +83,24 @@ export interface Body {
   bones: Limb[];
   /** What can be seen of it, except the character itself. */
   parts: Limb[];
+  /** Its own movements, and those of its model. */
   clips: Record<string, Clip>;
+  /** The names of those that belong to the model: whoever else has the model has them too. */
+  shared: ReadonlySet<string>;
   /** The movement it starts with. */
   first: string | undefined;
 }
 
 /** A character, or another thing that is animated. */
-export function bodyOf(scene: SceneView, id: number): Body | undefined {
+export function bodyOf(scene: SceneView, id: number, project: RObject): Body | undefined {
   const e = scene.entities.find((x) => x.id === id);
   if (!e) return undefined;
   const kin = kinOf(scene);
   const alone = !kin.bodies.has(id);
   const limbs = limbsOf(scene as unknown as RObject, id).filter((l) => (alone ? homeOf(kin, l.id) === undefined : homeOf(kin, l.id) === id));
   const components = e.components as RObject;
-  const clips = clipsOf(components);
+  const own = clipsOf(components);
+  const clips = movesOf(project, components);
   const wish = (components.AnimationPlayer as { clip?: string } | undefined)?.clip;
   return {
     id,
@@ -104,6 +109,7 @@ export function bodyOf(scene: SceneView, id: number): Body | undefined {
     bones: limbs.filter((l) => l.bone),
     parts: limbs.filter((l) => l.components.MeshRenderer !== undefined),
     clips,
+    shared: new Set(Object.keys(clips).filter((n) => !Object.hasOwn(own, n))),
     first: wish !== undefined && Object.hasOwn(clips, wish) ? wish : Object.keys(clips)[0],
   };
 }

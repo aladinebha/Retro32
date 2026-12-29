@@ -130,10 +130,17 @@ export interface CinematicScene {
   entities: readonly { id: number; components: Components }[];
 }
 
-/** The clips that an entity can play: those of its movements, or those of its pictures. */
+/** The clips that an entity can play: those of its movements and of its model's, or those of its pictures. */
 export function clipsOf(components: Components, look: Pick<Lookups, 'asset'>): { has(name: string): boolean; own: string[]; sheet: string | undefined } {
-  const player = components.AnimationPlayer as { clips?: object } | undefined;
-  if (player) return { has: (name) => Object.hasOwn(player.clips ?? {}, name), own: Object.keys(player.clips ?? {}), sheet: undefined };
+  const player = components.AnimationPlayer as { clips?: object; model?: string } | undefined;
+  if (player) {
+    const model = player.model === undefined ? undefined : look.asset(player.model);
+    return {
+      has: (name) => Object.hasOwn(player.clips ?? {}, name) || model?.move(name) !== undefined,
+      own: Object.keys(player.clips ?? {}),
+      sheet: undefined,
+    };
+  }
   const animator = components.SpriteAnimator as { clips?: object } | undefined;
   const atlas = (components.SpriteRenderer as { atlas?: string } | undefined)?.atlas;
   if (!animator) return { has: () => false, own: [], sheet: undefined };

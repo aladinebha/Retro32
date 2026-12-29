@@ -132,21 +132,34 @@ pub struct SpriteAnimator {
     pub fresh: bool,
 }
 
-/// Clip `index` of an animator with these own and sheet clips.
-pub(crate) fn pick_clip<'a>(
-    own: &'a [SpriteClip],
-    sheet: &'a [SpriteClip],
-    index: usize,
-) -> Option<&'a SpriteClip> {
-    match index.checked_sub(own.len()) {
-        None => own.get(index),
-        Some(i) => sheet.get(i),
+/// What is found by its name.
+pub(crate) trait Named {
+    fn name(&self) -> &str;
+}
+
+impl Named for SpriteClip {
+    fn name(&self) -> &str {
+        &self.name
     }
 }
 
-/// Index of the clip called `name`: the own clips first, then the sheet's.
-pub(crate) fn find_clip(own: &[SpriteClip], sheet: &[SpriteClip], name: &str) -> Option<usize> {
-    own.iter().chain(sheet).position(|c| c.name == name)
+impl Named for AnimClip {
+    fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// Clip `index` of somebody with these own clips and those that they share.
+pub(crate) fn pick_clip<'a, C>(own: &'a [C], shared: &'a [C], index: usize) -> Option<&'a C> {
+    match index.checked_sub(own.len()) {
+        None => own.get(index),
+        Some(i) => shared.get(i),
+    }
+}
+
+/// Index of the clip called `name`: the own clips first, then the shared ones.
+pub(crate) fn find_clip<C: Named>(own: &[C], shared: &[C], name: &str) -> Option<usize> {
+    own.iter().chain(shared).position(|c| c.name() == name)
 }
 
 impl SpriteAnimator {
@@ -245,6 +258,9 @@ pub struct MeshRenderer {
     pub edge: f32,
     /// Whether what is behind it is seen through it.
     pub blend: Option<Through>,
+    /// From how many metres away from the camera up to how many it is drawn.
+    /// None: always.
+    pub range: Option<[f32; 2]>,
 }
 
 /// How a thing that is not solid is laid on what is behind it.
@@ -376,7 +392,8 @@ pub enum Between {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimTrack {
     /// Whom it moves: 0 is the entity with the player, and `n` the one that
-    /// is called like entry `n - 1` of [`AnimationPlayer::targets`].
+    /// is called like entry `n - 1` of the names that the player moves (see
+    /// [`AnimationPlayer::slot_of`]).
     pub slot: usize,
     pub property: AnimProperty,
     /// (time in seconds, value), sorted by time.
@@ -423,9 +440,17 @@ const MAX_LAYERS: usize = 4;
 /// factors for scale, so animation never drifts the authored transform.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimationPlayer {
-    pub clips: Vec<AnimClip>,
-    /// The names of the entities below this one that its clips move, sorted.
-    pub targets: Vec<String>,
+    /// The entity's own clips. They are looked up before the model's, so an
+    /// own clip replaces the model's clip of the same name.
+    pub clips: Rc<Vec<AnimClip>>,
+    /// The names of the entities below this one that its own clips move and
+    /// that the model does not name, sorted.
+    pub targets: Rc<Vec<String>>,
+    /// The model whose movements it has too; 0 is none.
+    pub model: AssetHandle,
+    /// Those movements, shared by everybody who has them.
+    pub moves: Rc<Moves>,
+    /// Index of the current clip: the own clips first, then the model's.
     pub clip: usize,
     pub playing: bool,
     pub time: f32,
@@ -451,13 +476,23 @@ pub struct AnimationPlayer {
     pub above: Vec<usize>,
 }
 
+/// The movements that a model has, for every figure that shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Moves {
+    pub clips: Rc<Vec<AnimClip>>,
+    /// The names that they move, sorted.
+    pub targets: Vec<String>,
+}
+
 impl AnimationPlayer {
     /// A player that starts with clip `clip`. `targets` are the names that
     /// the tracks of the clips use, sorted.
     pub fn new(clips: Vec<AnimClip>, targets: Vec<String>, clip: usize) -> AnimationPlayer {
         AnimationPlayer {
-            clips,
-            targets,
+            clips: Rc::new(clips),
+            targets: Rc::new(targets),
+            model: 0,
+            moves: Rc::new(Moves::default()),
             clip,
             playing: true,
             time: 0.0,
@@ -474,15 +509,36 @@ impl AnimationPlayer {
         }
     }
 
+    /// Clip `index`: the own clips first, then the model's.
+    pub fn get(&self, index: usize) -> Option<&AnimClip> {
+        pick_clip(&self.clips, &self.moves.clips, index)
+    }
+
+    /// The clip that the whole body plays.
+    pub fn current(&self) -> Option<&AnimClip> {
+        self.get(self.clip)
+    }
+
     pub fn find(&self, name: &str) -> Option<usize> {
-        self.clips.iter().position(|c| c.name == name)
+        find_clip(&self.clips, &self.moves.clips, name)
+    }
+
+    /// How many other entities its clips name.
+    pub fn moved(&self) -> usize {
+        self.moves.targets.len() + self.targets.len()
+    }
+
+    /// The slot of whoever is called `name`: 0 is the entity itself, and the
+    /// names of the model come before those that only the own clips use.
+    pub fn slot_of(&self, name: &str) -> Option<usize> {
+        slot_among(&self.moves.targets, &self.targets, name)
     }
 
     /// Starts clip `index` from its beginning. A player that blends goes over
     /// to it from the pose it has now. One that plays over the others starts
     /// beside the one that is playing.
     pub(crate) fn start(&mut self, index: usize) {
-        if self.clips.get(index).is_some_and(|c| c.over.is_some()) {
+        if self.get(index).is_some_and(|c| c.over.is_some()) {
             return self.start_over(index);
         }
         if self.blend > 0.0 && !self.pose.is_empty() {
@@ -503,13 +559,14 @@ impl AnimationPlayer {
     /// A body has two arms, but no arm can do two things: a clip takes the
     /// place of another one for the same part.
     fn start_over(&mut self, index: usize) {
-        let over = self.clips[index].over;
+        let over = self.get(index).and_then(|c| c.over);
         let mut weight = if self.blend > 0.0 { 0.0 } else { 1.0 };
         if let Some(i) = self.layers.iter().position(|l| l.clip == index) {
             weight = self.layers.remove(i).weight;
         }
         for l in &mut self.layers {
-            l.leaving |= self.clips.get(l.clip).is_some_and(|c| c.over == over);
+            let other = pick_clip(&self.clips, &self.moves.clips, l.clip);
+            l.leaving |= other.is_some_and(|c| c.over == over);
         }
         if self.layers.len() >= MAX_LAYERS {
             self.layers.remove(0);
@@ -562,7 +619,7 @@ impl AnimationPlayer {
         let mut own = Vec::new();
         for i in 0..self.layers.len() {
             let l = self.layers[i];
-            let Some(clip) = self.clips.get(l.clip) else {
+            let Some(clip) = pick_clip(&self.clips, &self.moves.clips, l.clip) else {
                 continue;
             };
             let Some(top) = clip.over else { continue };
@@ -575,6 +632,15 @@ impl AnimationPlayer {
             }
         }
     }
+}
+
+/// The slot of `name` among those of a model and those that only its own clips
+/// use, both sorted.
+pub(crate) fn slot_among(model: &[String], own: &[String], name: &str) -> Option<usize> {
+    let at = |names: &[String]| names.binary_search_by(|t| t.as_str().cmp(name)).ok();
+    at(model)
+        .map(|i| 1 + i)
+        .or_else(|| at(own).map(|i| 1 + model.len() + i))
 }
 
 /// Current animation offsets, written by the animation clock and applied when

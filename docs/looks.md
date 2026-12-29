@@ -44,7 +44,7 @@ Glow and dark corners do not touch what stands on the screen, so texts stay clea
 
 An entity with `Light` and `"kind": "lamp"` shines from where it is. It has a `range`, a `color`, an `intensity`, and in 3D a `cone` for a torch.
 
-- **In 3D** lamps add to the sun. The sixteen nearest to the camera shine, and eight on a phone. They throw no shadows.
+- **In 3D** lamps add to the sun. The sixteen nearest to the camera shine, and eight on a phone; the last of them shine less, so a long street of lamps ends softly. They throw no shadows.
 - **In 2D** a lamp can be seen where the scene is dark: set the `light` of the scene to a colour such as `#202840` for a night. Up to 256 shine at once.
 
 **Add, Lamp** in the editor does both.
@@ -149,6 +149,11 @@ sun.light!.ground = 0x602010ff; // something under the street begins to burn
 ```
 
 A scene begins again with what the project says. Numbers from `rng` belong to the game, so a torch that flickers with them is the same at every replay.
+
+## Near and far away
+
+`"range": [0, 40]` in a `MeshRenderer` draws a thing only within 40 metres of the camera. Two things in the same place, a tree with all its leaves for `[0, 40]` and a simple one for `[40, 300]`, are one tree that is cheap from far
+away; cups on a table with `[0, 25]` are left out where nobody could see them. The change is not faded, so choose a distance at which both look alike.
 
 ## How much it costs
 

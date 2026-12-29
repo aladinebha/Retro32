@@ -96,7 +96,7 @@ test('the first press takes the character, the next ones its bone and its shape;
 });
 
 test('a body lists its bones, its shapes and its colours', () => {
-  const body = bodyOf(scene, 1);
+  const body = bodyOf(scene, 1, {});
   assert.ok(body);
   assert.deepEqual(
     body.bones.map((b) => b.name),
@@ -113,7 +113,7 @@ test('a body lists its bones, its shapes and its colours', () => {
     ],
   );
   assert.equal(body.first, undefined);
-  assert.equal(bodyOf(scene, 77), undefined);
+  assert.equal(bodyOf(scene, 77, {}), undefined);
 });
 
 const walk: Clip = {

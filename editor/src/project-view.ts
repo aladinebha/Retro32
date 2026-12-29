@@ -1,5 +1,5 @@
 /** The committed project as the interface reads it: plain shapes and the few lookups the panels need. The project itself is only ever changed by commands. */
-import type { RObject } from '@retro32/commands';
+import { type RObject, sharedOf } from '@retro32/commands';
 import type { Shape, Sheet, SheetClip } from '@retro32/runtime';
 
 export interface EntityView {
@@ -75,11 +75,11 @@ export function sheetOf(project: RObject, entity: EntityView): AssetView | undef
   return typeof id === 'string' ? assetsOf(project, 'atlas').find((a) => a.id === id) : undefined;
 }
 
-/** The clips a component can start with: the entity's own first, then those of its sprite sheet, each name once. */
+/** The clips a component can start with: the entity's own first, then those of its sprite sheet or of its model, each name once. */
 export function clipNames(project: RObject, entity: EntityView | undefined, of: 'SpriteAnimator' | 'AnimationPlayer'): string[] {
   if (!entity) return [];
   const own = Object.keys((entity.components[of] as { clips?: object } | undefined)?.clips ?? {});
-  const shared = of === 'SpriteAnimator' ? Object.keys(sheetOf(project, entity)?.clips ?? {}) : [];
+  const shared = Object.keys((of === 'SpriteAnimator' ? sheetOf(project, entity)?.clips : sharedOf(project, entity.components as RObject)?.moves) ?? {});
   return [...new Set([...own, ...shared])];
 }
 

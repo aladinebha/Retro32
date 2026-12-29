@@ -464,7 +464,7 @@ impl Reader<'_> {
 
     fn has_clip(&self, c: &ComponentDefs, name: &str) -> bool {
         if let Some((player, _)) = &c.animation {
-            return player.clips.iter().any(|k| k.name == name);
+            return self.p.finds_clip(player, name);
         }
         let own = c.sprite_animator.as_ref().map(|a| a.clips.as_slice());
         let sheet = c.sprite.as_ref().and_then(|s| self.p.asset(s.atlas));

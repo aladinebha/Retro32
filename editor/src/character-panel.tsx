@@ -48,7 +48,7 @@ export function CharacterPanel(p: Props) {
   );
   if (posing) return block('c-pose', 'Pose', <PoseNow {...p} />);
   const who = moverOf(scene, entity.id);
-  const body = who === undefined ? undefined : bodyOf(scene, who);
+  const body = who === undefined ? undefined : bodyOf(scene, who, p.host.project);
   if (!body) return null;
   const whole = body.id === entity.id;
   const bone = body.bones.find((b) => b.id === entity.id);

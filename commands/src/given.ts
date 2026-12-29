@@ -5,7 +5,7 @@
 import type { GlbImage, GlbMovement, GlbThing, Place } from '@retro32/importers';
 import { BUILTIN_SOURCES, encodePng, MODEL_LIMITS } from '@retro32/runtime';
 import { bonesOfBodies } from './bending.ts';
-import { type Clip, clipsOf, type Limb, limbsOf, type Track, whoIsMoved } from './characters.ts';
+import { type Clip, type Limb, limbsOf, movesOf, type Track, whoIsMoved } from './characters.ts';
 import type { Files } from './files.ts';
 import { isRObject, type RObject } from './json.ts';
 import { meshIn } from './models.ts';
@@ -110,7 +110,7 @@ function givenOf(
   };
 
   const own = { id: entity.id, name: entity.name, components: entity.components };
-  const player = clipsOf(entity.components);
+  const player = movesOf(project, entity.components);
   const movesItself = Object.values(player).some((c) => c.tracks.some((t) => t.target === undefined));
   const joints = (c: RObject): readonly string[] | undefined => {
     const list = assets.get(String(objOf(c.MeshRenderer)?.mesh))?.joints;
@@ -212,7 +212,7 @@ function givenOf(
   }
   if (stretched.size > 0) notes.push(`Pictures that repeat by the metre lie as the mesh has them in the file: ${[...stretched].slice(0, 8).join(', ')}.`);
   if (unknown.size > 0) notes.push(`These do not bend, because a bone of theirs is missing: ${[...unknown].slice(0, 8).join(', ')}.`);
-  const others = limbs.filter((l) => Object.keys(clipsOf(l.components)).length > 0).map((l) => l.name);
+  const others = limbs.filter((l) => Object.keys(movesOf(project, l.components)).length > 0).map((l) => l.name);
   if (others.length > 0) notes.push(`These have movements of their own, which are not in the file: ${others.slice(0, 8).join(', ')}.`);
 
   const movements = Object.entries(player).flatMap(([name, clip]): GlbMovement[] => {
@@ -279,7 +279,7 @@ export async function modelFileFrom(project: RObject, files: Files, scene: RObje
   const importers = await import('@retro32/importers');
   const components = objOf(entity.components) ?? {};
   const limbs = limbsOf(scene, Number(entity.id));
-  const lives = limbs.some((l) => l.bone) || Object.keys(clipsOf(components)).length > 0;
+  const lives = limbs.some((l) => l.bone) || Object.keys(movesOf(project, components)).length > 0;
   const given = givenOf(project, files, { id: Number(entity.id), name: String(entity.name), components }, limbs, turn ?? lives, importers);
   if (given.meshes === 0) return undefined;
   const { notes, bones, meshes, ...rest } = given;

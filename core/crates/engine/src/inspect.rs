@@ -542,7 +542,7 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
         12 => {
             let Some(a) = w.animation.get(e) else { return };
             out.push_str("{\"clip\":");
-            write_string(out, a.clips.get(a.clip).map_or("", |c| c.name.as_str()));
+            write_string(out, a.current().map_or("", |c| c.name.as_str()));
             field(out, "playing");
             flag(out, a.playing);
             field(out, "finished");
@@ -560,7 +560,7 @@ fn write_component(out: &mut String, project: &Project, w: &World, e: Entity, in
                     if i > 0 {
                         out.push(',');
                     }
-                    write_string(out, a.clips.get(l.clip).map_or("", |c| c.name.as_str()));
+                    write_string(out, a.get(l.clip).map_or("", |c| c.name.as_str()));
                 }
                 out.push(']');
             }

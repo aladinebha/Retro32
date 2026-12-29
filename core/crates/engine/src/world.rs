@@ -627,10 +627,7 @@ impl World {
         }
         if let Some((player, start)) = &c.animation {
             let mut player = player.clone();
-            let duration = player
-                .clips
-                .get(player.clip)
-                .map_or(0.0, |clip| clip.duration);
+            let duration = player.current().map_or(0.0, |clip| clip.duration);
             player.time = match *start {
                 StartTime::At(t) => t,
                 StartTime::Random => self.rng.next_f32() * duration,
@@ -1313,16 +1310,16 @@ impl World {
     /// the lowest ID, so the first one with a name is the nearest.
     fn find_moved(&mut self) {
         self.moved.clear();
-        let named = |p: &AnimationPlayer| !p.targets.is_empty();
+        let named = |p: &AnimationPlayer| p.moved() > 0;
         if !self.animation.iter().any(|(_, p)| named(p)) {
             return;
         }
         for (e, p) in self.animation.iter().filter(|(_, p)| named(p)) {
-            self.moved.insert(e, vec![None; p.targets.len()]);
+            self.moved.insert(e, vec![None; p.moved()]);
         }
         for (_, p) in self.animation.iter_mut() {
             p.above.clear();
-            p.above.resize(1 + p.targets.len(), 0);
+            p.above.resize(1 + p.moved(), 0);
         }
         // The nearest entity above each one that has a player with names, and
         // the slot in it of the entity or of the nearest one above that has one.
@@ -1344,15 +1341,15 @@ impl World {
             let (Some(name), Some(p)) = (self.names.get(e), self.animation.get_mut(player)) else {
                 continue;
             };
-            let Ok(slot) = p.targets.binary_search(name) else {
+            let Some(slot) = p.slot_of(name) else {
                 continue;
             };
-            if let Some(whom) = self.moved.get_mut(player).and_then(|m| m.get_mut(slot))
+            if let Some(whom) = self.moved.get_mut(player).and_then(|m| m.get_mut(slot - 1))
                 && whom.is_none()
             {
                 *whom = Some(e);
-                p.above[1 + slot] = up;
-                above[i].1 = 1 + slot;
+                p.above[slot] = up;
+                above[i].1 = slot;
             }
         }
     }

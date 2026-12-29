@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JsonObject } from '@retro32/commands';
-import { type Rig, rig } from './command-rig.ts';
+import { player, type Rig, rig } from './command-rig.ts';
 
 interface Entity {
   id: number;
@@ -459,6 +459,77 @@ test('a movement for one bone plays over the others: nobody starts with it or go
   assert.deepEqual([clips().wave?.over, clips().wave?.next], [undefined, 'walk']);
   await r.call('animation3D.setKeyframes', { ...hero, name: 'wave', over: 'hand' });
   assert.deepEqual([clips().wave?.over, clips().wave?.next, clips().wave?.loop], ['hand', undefined, false]);
+});
+
+test('a model can have the movements, so that many figures have them once', async (t) => {
+  const { r, hero } = await heroGame(t);
+  await r.call('skeleton.create', { ...hero, bones: ARM });
+  const poses = [{ time: 0.5, bones: { 'left forearm': { degrees: [90, 0, 0] } } }];
+  await r.call('animation3D.create', { ...hero, name: 'walk', poses });
+  await r.call('animation3D.create', { ...hero, name: 'wave', loop: false, next: 'walk', poses, events: [{ time: 0.2, name: 'hello' }] });
+  const copy = async (name: string) => {
+    const { id } = await r.call('entity.duplicate', { scene: 'main', id: hero.entity });
+    await r.call('entity.update', { scene: 'main', id, name });
+    return id;
+  };
+  const twin = await copy('Twin');
+  const other = { scene: 'main', entity: twin as number };
+  await r.call('animation3D.create', { ...other, name: 'bow', poses });
+  const stranger = await copy('Stranger');
+  await r.call('animation3D.setKeyframes', { scene: 'main', entity: stranger, name: 'walk', duration: 2, stretch: true });
+
+  const moves = (name: string) => called(r, name).components.AnimationPlayer as { clip: string; model?: string; clips?: Record<string, unknown> };
+  const walk = async () => ({ ...(await r.call('animation3D.preview', { ...hero, name: 'walk' })), revision: 0 });
+  const before = await walk();
+  assert.match((await r.fail('animation3D.share', { ...hero, names: ['wave'] })).message, /"wave" goes on with "walk": share that one too/);
+  const shared = await r.call('animation3D.share', hero);
+  assert.deepEqual([shared.model, shared.shared, shared.figures], ['limb', ['walk', 'wave'], 3]);
+  assert.deepEqual([moves('Hero').model, moves('Hero').clips, moves('Hero').clip], ['limb', undefined, 'walk']);
+  assert.deepEqual([moves('Twin').model, Object.keys(moves('Twin').clips ?? {})], ['limb', ['bow']]);
+  assert.deepEqual(Object.keys(moves('Stranger').clips ?? {}), ['walk'], 'what is another one stays');
+  assert.deepEqual(Object.keys(asset(r, 'limb')?.moves as object), ['walk', 'wave']);
+  assert.deepEqual(await walk(), before, 'nothing looks different');
+  assert.deepEqual(((await r.call('skeleton.query', hero)).clips as { name: string }[]).map((c) => c.name).sort(), ['walk', 'wave']);
+
+  // The engine plays them, and goes on with the next one.
+  await r.call('runtime.run', { runner: 'trusted' }, player);
+  await r.call('runtime.step', { ticks: 5 }, player);
+  const now = await r.call('runtime.state', { name: 'Hero', fields: ['AnimationPlayer'], vars: false }, player);
+  assert.equal((now.entities as unknown as Entity[])[0]?.components.AnimationPlayer?.clip, 'walk');
+
+  const no = async (command: string, params: JsonObject, message: RegExp) => assert.match((await r.fail(command, { ...hero, ...params })).message, message);
+  await no('animation3D.setPose', { name: 'walk', time: 0, self: {} }, /belongs to the model "limb".*animation3D\.unshare gives entity \d+ its own first/);
+  await no('animation3D.delete', { name: 'walk' }, /belongs to the model "limb"/);
+  await no('animation3D.share', {}, /has no movements of its own/);
+  await no('animation3D.preview', { name: 'jump' }, /its clips are "walk", "wave"/);
+  assert.match(
+    (
+      await r.fail('entity.update', {
+        scene: 'main',
+        id: entities(r)
+          .filter((e) => e.name === 'left forearm')
+          .at(-1)?.id,
+        name: 'wing',
+      })
+    ).message,
+    /the movements of the model "limb" find "left forearm" by its name, and other figures have them too/,
+  );
+
+  // One that is its own goes before that of the model, also when it goes on with one of the model.
+  await r.call('animation3D.create', { ...hero, name: 'nod', loop: false, next: 'walk', poses });
+  assert.deepEqual((await r.call('animation3D.unshare', { ...hero, names: ['walk'] })).own, ['walk']);
+  await r.call('animation3D.setKeyframes', { ...hero, name: 'walk', duration: 1, stretch: true });
+  assert.equal((await r.call('animation3D.preview', { ...hero, name: 'walk' })).duration, 1);
+  assert.equal((await r.call('animation3D.preview', { ...other, name: 'walk' })).duration, 0.5);
+  await no('animation3D.share', { names: ['walk'] }, /the model "limb" has another movement "walk": rename one of the two first/);
+  await r.call('animation3D.delete', { ...hero, name: 'walk' });
+  assert.equal((await r.call('animation3D.preview', { ...hero, name: 'walk' })).duration, 0.5, 'that of the model is there again');
+  await r.call('animation3D.delete', { ...hero, name: 'nod' });
+  assert.deepEqual([moves('Hero').clips, moves('Hero').model], [undefined, 'limb']);
+  await r.call('animation3D.unshare', hero);
+  assert.deepEqual([moves('Hero').model, Object.keys(moves('Hero').clips ?? {})], [undefined, ['walk', 'wave']]);
+  await no('animation3D.unshare', {}, /has no movements of a model/);
+  assert.deepEqual(await walk(), before);
 });
 
 test('a door without bones and a coin in 2D can move too', async (t) => {

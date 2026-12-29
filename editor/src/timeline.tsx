@@ -17,10 +17,12 @@ import {
   newMovement,
   type Open,
   openOf,
+  ownMovement,
   putPose,
   renameMovement,
   type Studio,
   selectedBone,
+  shareMovement,
   startWith,
   togglePlay,
 } from './character-edits.ts';
@@ -107,6 +109,16 @@ function Head({ s, o, clip }: { s: Studio; o: Open; clip: Clip }) {
       <Popover label="More about this movement" icon={<IconMore />}>
         {(close) => <About s={s} o={o} clip={clip} name={name} close={close} />}
       </Popover>
+      {o.body.shared.has(name) ? (
+        <button
+          type="button"
+          class="tl-shared"
+          title={`${name} belongs to the model, and every figure with that model has it. A press gives ${o.body.name} its own, which can be changed.`}
+          onClick={() => void ownMovement(s)}
+        >
+          Change it for {o.body.name}
+        </button>
+      ) : null}
       <Length key={`${name}/${clip.duration}`} value={clip.duration} onCommit={(duration) => void changeMovement(s, { duration })} />
       <select
         class="tl-again"
@@ -203,6 +215,11 @@ function About({ s, o, clip, name, close }: { s: Studio; o: Open; clip: Clip; na
           {label}
         </button>
       ))}
+      {o.body.shared.has(name) ? null : (
+        <button type="button" class="choice" onClick={() => void shareMovement(s).then(close)}>
+          Give it to every figure with this model
+        </button>
+      )}
       <button type="button" class="choice danger" onClick={() => void deleteMovement(s).then(close)}>
         <IconTrash /> Delete {name}
       </button>

@@ -4,7 +4,7 @@
  */
 import { type AssetEntry, type Bounds, bentCorners, type GameCore, meshBounds, type Quat, turnPoint } from '@retro32/runtime';
 import { bonesOfBodies } from './bending.ts';
-import { type Clip, clipsOf, type Limb, limbsOf, type Vec3 } from './characters.ts';
+import { type Clip, type Limb, limbsOf, movesOf, sharedOf, type Vec3 } from './characters.ts';
 import { CommandError } from './errors.ts';
 import type { Files } from './files.ts';
 import type { RObject } from './json.ts';
@@ -33,6 +33,13 @@ interface Inspected {
 
 const REST: Place = { position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] };
 
+/** A player that has all its movements itself: the small project has no models. */
+function onItsOwn(project: RObject, components: RObject): object | undefined {
+  const { model: _, ...player } = (components.AnimationPlayer ?? {}) as { model?: string };
+  if (components.AnimationPlayer === undefined) return undefined;
+  return sharedOf(project, components) ? { ...player, clips: movesOf(project, components) } : player;
+}
+
 /** A clip that no other one follows and that plays over none: the poses show it by itself. */
 function alone(clip: Clip | undefined): object {
   const { next: _, over: __, ...rest } = clip ?? {};
@@ -52,7 +59,7 @@ export function momentsOf(core: GameCore, project: RObject, scene: RObject, char
   const entities = times.flatMap((time, k) =>
     all.map((e, i) => {
       const own = e.components.Transform3D as object | undefined;
-      const player = e.components.AnimationPlayer as object | undefined;
+      const player = onItsOwn(project, e.components);
       const itself = i === 0;
       return {
         id: k * all.length + i + 1,
@@ -66,7 +73,7 @@ export function momentsOf(core: GameCore, project: RObject, scene: RObject, char
                 AnimationPlayer: {
                   ...player,
                   clip,
-                  clips: { [clip]: alone(clipsOf(character.components as RObject)[clip]) },
+                  clips: { [clip]: alone(movesOf(project, character.components as RObject)[clip]) },
                   startTime: time,
                   playing: false,
                   blend: 0,

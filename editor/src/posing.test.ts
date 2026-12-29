@@ -13,9 +13,11 @@ import {
   moveKeys,
   newMovement,
   openOf,
+  ownMovement,
   putPose,
   renameMovement,
   selectedBone,
+  shareMovement,
   startWith,
   togglePlay,
 } from './character-edits.ts';
@@ -23,7 +25,7 @@ import { bodyOf, keysOf, type Poses, posesOf } from './character-model.ts';
 import { Edits } from './edit.ts';
 import { localOf3, type T3, T3_IDENTITY } from './geometry3d.ts';
 import { ENTITY_PRESETS } from './presets.ts';
-import { entityOf, sceneOf, subtreeIds } from './project-view.ts';
+import { clipNames, entityOf, sceneOf, subtreeIds } from './project-view.ts';
 import { memoryLibrary, newHost } from './test-kit.ts';
 import { toasts } from './toasts.ts';
 import { EditorUi } from './ui-state.ts';
@@ -79,7 +81,7 @@ test('animating starts with the character of what is selected and its first move
   ui.select(named('head'));
   assert.equal(ui.posing.get()?.entity, id, 'its bones and shapes are picked meanwhile');
   ui.setPosing({ clip: 'walk', time: 99 });
-  assert.equal(ui.posing.get()?.time, bodyOf(sceneOf(host.project, ui.scene) as never, id)?.clips.walk?.duration, 'not beyond the end');
+  assert.equal(ui.posing.get()?.time, bodyOf(sceneOf(host.project, ui.scene) as never, id, host.project)?.clips.walk?.duration, 'not beyond the end');
   ui.setPosing({ clip: 'nonsense' });
   assert.equal(ui.posing.get()?.clip, 'walk');
   ui.select(box);
@@ -163,7 +165,28 @@ test('keeping the pose of a moment between two keys does not change what is seen
     assert.ok(was && pose.degrees.every((n, i) => Math.abs(n - (was.degrees[i] as number)) < 0.02), `${name} stays where it was`);
   }
   // Only what the movement moves got a key.
-  assert.equal(clip('walk').tracks.length, bodyOf(sceneOf(s.host.project, ui.scene) as never, id)?.clips.walk?.tracks.length);
+  assert.equal(clip('walk').tracks.length, bodyOf(sceneOf(s.host.project, ui.scene) as never, id, s.host.project)?.clips.walk?.tracks.length);
+});
+
+test('a movement of the model is seen and played, and becomes one of its own before it is changed', async () => {
+  const { ui, host, id, look, s, clip, scene } = await rig();
+  ui.pose(id, 'walk');
+  const seen = look();
+  const all = Object.keys(openOf(s)?.body.clips ?? {});
+  assert.equal(await shareMovement(s), true);
+  assert.equal(clip('walk'), undefined, 'it left the figure');
+  assert.deepEqual([...(openOf(s)?.body.shared ?? [])], ['walk']);
+  assert.deepEqual(Object.keys(openOf(s)?.body.clips ?? {}).sort(), [...all].sort());
+  assert.deepEqual(clipNames(host.project, entityOf(scene(), id), 'AnimationPlayer').sort(), [...all].sort());
+  assert.deepEqual(ui.posing.get(), { entity: id, clip: 'walk', time: 0, playing: false });
+  assert.deepEqual(look(), seen, 'and nothing looks different');
+
+  const { duration } = openOf(s)?.clip as Clip;
+  assert.equal(await changeMovement(s, { duration: duration * 2 }), false, 'it is not changed for all of them by accident');
+  assert.equal(await ownMovement(s), true);
+  assert.equal(openOf(s)?.body.shared.size, 0);
+  assert.equal(await changeMovement(s, { duration: duration * 2 }), true);
+  assert.equal(clip('walk').duration, duration * 2);
 });
 
 test('keys are moved, and deleted for one bone or for the whole body', async () => {

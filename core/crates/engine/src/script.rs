@@ -525,7 +525,7 @@ pub fn set_prop(w: &mut World, e: Entity, prop: usize, value: f64) -> i32 {
             77 => w.dialogue.get_mut(e)?.freeze = on,
             79 => {
                 let p = w.animation.get_mut(e)?;
-                p.time = math::min(x, p.clips.get(p.clip).map_or(0.0, |c| c.duration));
+                p.time = math::min(x, p.current().map_or(0.0, |c| c.duration));
             }
             80 => w.animation.get_mut(e)?.speed = x,
             81 => w.animation.get_mut(e)?.blend = x,
@@ -910,7 +910,7 @@ impl Engine {
             }
             "clip" => {
                 let p = world.animation.get(req.entity("id")?);
-                let clip = p.and_then(|p| p.clips.get(p.clip));
+                let clip = p.and_then(|p| p.current());
                 out.push_str("{\"v\":");
                 write_string(out, clip.map_or("", |c| c.name.as_str()));
                 out.push('}');

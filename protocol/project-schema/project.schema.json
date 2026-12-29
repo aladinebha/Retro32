@@ -1195,13 +1195,24 @@
             "blend": {
               "enum": ["glass", "light"],
               "description": "What is behind it is seen through it. glass: it is laid over that, as much as its tint and its texture are solid (alpha). light: it is added to that, for beams, sparks and ghosts. It throws no shadow. Left out: it is solid, and what is half clear in its texture is cut out."
+            },
+            "range": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "[from, to]: it is only drawn while it is as many metres away from the camera, measured to its place. For what nobody sees from far away, and for two models of one thing: [0, 60] the fine one, [60, 400] one that is made of little. Left out: always."
             }
           }
         },
         "AnimationPlayer": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["clips", "clip"],
+          "required": ["clip"],
           "description": "Keyframe animation of the entity's transform and of the entities below it that its clips name, such as the bones of a character. Values are offsets added to the authored position and rotation, and factors for scale.",
           "properties": {
             "clip": {
@@ -1233,115 +1244,12 @@
               "description": "Seconds in which the pose of one clip turns into that of the next. 0 (the default): at once."
             },
             "clips": {
-              "type": "object",
-              "minProperties": 1,
-              "maxProperties": 64,
-              "propertyNames": {
-                "$ref": "#/$defs/clipName"
-              },
-              "additionalProperties": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["duration", "tracks"],
-                "properties": {
-                  "duration": {
-                    "type": "number",
-                    "minimum": 0.001,
-                    "maximum": 3600
-                  },
-                  "loop": {
-                    "$ref": "#/$defs/clipLoop"
-                  },
-                  "next": {
-                    "$ref": "#/$defs/clipName",
-                    "description": "Clips that play once (loop: false): the clip that starts when this one ends."
-                  },
-                  "interpolation": {
-                    "enum": ["linear", "smooth", "step"],
-                    "description": "What happens between two keys: linear (the default) goes straight from one to the other, smooth takes a curve without corners that never goes beyond the keys, step stays at a key until the next one."
-                  },
-                  "over": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128,
-                    "description": "For a movement of a part of the body, such as a wave of the arm while the legs walk: the name of the bone (or of another thing below this one) that it moves, with all that is below that. It plays over the clip that the whole body plays, for as long as it takes, or until a script stops it. Such a clip has no next, and nobody starts with it."
-                  },
-                  "imported": {
-                    "type": "string",
-                    "pattern": "^[0-9a-f]{8}$",
-                    "description": "For a movement out of a model file: what it looked like when it came. Tools see from it whether it was changed here; the game does not need it."
-                  },
-                  "tracks": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 1024,
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["property", "keys"],
-                      "properties": {
-                        "target": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 128,
-                          "description": "Whom the track moves: the name of an entity below this one (a bone, or a part), the nearest if several have it. Without it, the entity itself. A name that nobody has moves nothing."
-                        },
-                        "property": {
-                          "enum": [
-                            "position.x",
-                            "position.y",
-                            "position.z",
-                            "rotation",
-                            "rotation.x",
-                            "rotation.y",
-                            "rotation.z",
-                            "yaw",
-                            "scale",
-                            "scale.x",
-                            "scale.y",
-                            "scale.z"
-                          ],
-                          "description": "Angles are radians. rotation is for 2D. In 3D, a thing is turned about its z first, then about its x, then about its y (yaw is another name for rotation.y). A limb that hangs down swings forward (-z) with a positive rotation.x."
-                        },
-                        "keys": {
-                          "type": "array",
-                          "minItems": 1,
-                          "maxItems": 1024,
-                          "description": "[time, value] pairs with increasing times within the duration.",
-                          "items": {
-                            "type": "array",
-                            "items": {
-                              "type": "number"
-                            },
-                            "minItems": 2,
-                            "maxItems": 2
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "events": {
-                    "type": "array",
-                    "maxItems": 64,
-                    "description": "Animation events. Each fires in the step in which the playhead passes its time (seconds, within the duration); events at the start time fire in the clip's first step.",
-                    "items": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": ["time", "name"],
-                      "properties": {
-                        "time": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 3600
-                        },
-                        "name": {
-                          "$ref": "#/$defs/eventName"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
+              "$ref": "#/$defs/moves",
+              "description": "The movements of this one alone. They are looked up before those of its model."
+            },
+            "model": {
+              "$ref": "#/$defs/assetId",
+              "description": "A mesh with `moves`: every figure that names it has these movements too, and the project has them once. Give clips, a model or both."
             },
             "playing": {
               "type": "boolean",
@@ -2102,6 +2010,117 @@
       "maxItems": 4,
       "description": "[x, y, width, height] in the frame's pixels: the solid part of what is drawn. Tools make colliders from it."
     },
+    "moves": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "propertyNames": {
+        "$ref": "#/$defs/clipName"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["duration", "tracks"],
+        "properties": {
+          "duration": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 3600
+          },
+          "loop": {
+            "$ref": "#/$defs/clipLoop"
+          },
+          "next": {
+            "$ref": "#/$defs/clipName",
+            "description": "Clips that play once (loop: false): the clip that starts when this one ends."
+          },
+          "interpolation": {
+            "enum": ["linear", "smooth", "step"],
+            "description": "What happens between two keys: linear (the default) goes straight from one to the other, smooth takes a curve without corners that never goes beyond the keys, step stays at a key until the next one."
+          },
+          "over": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "For a movement of a part of the body, such as a wave of the arm while the legs walk: the name of the bone (or of another thing below this one) that it moves, with all that is below that. It plays over the clip that the whole body plays, for as long as it takes, or until a script stops it. Such a clip has no next, and nobody starts with it."
+          },
+          "imported": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}$",
+            "description": "For a movement out of a model file: what it looked like when it came. Tools see from it whether it was changed here; the game does not need it."
+          },
+          "tracks": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1024,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["property", "keys"],
+              "properties": {
+                "target": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "Whom the track moves: the name of an entity below this one (a bone, or a part), the nearest if several have it. Without it, the entity itself. A name that nobody has moves nothing."
+                },
+                "property": {
+                  "enum": [
+                    "position.x",
+                    "position.y",
+                    "position.z",
+                    "rotation",
+                    "rotation.x",
+                    "rotation.y",
+                    "rotation.z",
+                    "yaw",
+                    "scale",
+                    "scale.x",
+                    "scale.y",
+                    "scale.z"
+                  ],
+                  "description": "Angles are radians. rotation is for 2D. In 3D, a thing is turned about its z first, then about its x, then about its y (yaw is another name for rotation.y). A limb that hangs down swings forward (-z) with a positive rotation.x."
+                },
+                "keys": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 1024,
+                  "description": "[time, value] pairs with increasing times within the duration.",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                }
+              }
+            }
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 64,
+            "description": "Animation events. Each fires in the step in which the playhead passes its time (seconds, within the duration); events at the start time fire in the clip's first step.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["time", "name"],
+              "properties": {
+                "time": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3600
+                },
+                "name": {
+                  "$ref": "#/$defs/eventName"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "asset": {
       "type": "object",
       "additionalProperties": false,
@@ -2255,6 +2274,10 @@
             "maxLength": 128
           },
           "description": "Models that bend: the names of their bones, in the order in which the corners of the model number them. An entity that shows the model needs entities with these names below the thing that it hangs from."
+        },
+        "moves": {
+          "$ref": "#/$defs/moves",
+          "description": "Meshes only: movements that every figure can have whose AnimationPlayer names this model. However many there are, the project has them once."
         },
         "imported": {
           "type": "object",

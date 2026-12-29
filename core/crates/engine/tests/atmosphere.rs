@@ -206,6 +206,105 @@ fn a_picture_has_the_sixteen_lamps_that_are_nearest() {
     assert_eq!(word(payload + 192), 16);
 }
 
+/// The lamps of a picture: how far along z each is, and how bright.
+fn shining(e: &mut Engine) -> Vec<(f32, f32)> {
+    let bytes = e.build_packet(1.0).unwrap();
+    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+    let payload = word(32 + 24) as usize;
+    let (draws, lamps) = (word(payload + 184) as usize, word(payload + 192) as usize);
+    let first = payload + 232 + draws * 92;
+    let number = |at: usize| f32::from_bits(word(at));
+    (0..lamps)
+        .map(|i| first + i * 48)
+        .map(|at| (number(at + 8), number(at + 36)))
+        .collect()
+}
+
+/// Lamps along a street, one every ten metres away from a camera.
+fn street(from: i32, to: i32) -> Engine {
+    let lamps = (from..=to).enumerate().map(|(i, z)| {
+        format!(
+            r#"{{ "id": {}, "name": "L", "components": {{ "Transform3D": {{ "position": [0, 0, {}] }}, "Light": {{ "kind": "lamp", "range": 1 }} }} }}"#,
+            i + 10,
+            -z * 10
+        )
+    });
+    let camera = r#"{ "id": 1, "name": "C", "components": { "Transform3D": {}, "Camera3D": { "follow": 2, "offset": [0, 0, 0], "lookOffset": [0, 0, -5] } } }, { "id": 2, "name": "Who", "components": { "Transform3D": {} } }"#;
+    let all: Vec<String> = [camera.to_string()].into_iter().chain(lamps).collect();
+    let mut e = engine("", &[&format!(r#""entities": [{}]"#, all.join(","))]);
+    run(&mut e, 200);
+    e
+}
+
+#[test]
+fn the_last_lamps_of_a_long_street_fade() {
+    let few = shining(&mut street(1, 16));
+    assert_eq!(few.len(), 16);
+    assert!(few.iter().all(|&(_, bright)| bright == 1.0), "{few:?}");
+    let many = shining(&mut street(1, 30));
+    assert_eq!(many.len(), 16);
+    assert_eq!(many[0], (-10.0, 1.0));
+    assert!(
+        many.windows(2).all(|w| w[1].1 <= w[0].1) && many[15].1 < 0.25 && many[15].1 > 0.0,
+        "{many:?}"
+    );
+}
+
+#[test]
+fn a_lamp_that_shines_only_behind_the_camera_takes_no_place() {
+    let seen = shining(&mut street(-8, 4));
+    let mut at: Vec<f32> = seen.iter().map(|&(z, _)| z).collect();
+    at.sort_by(f32::total_cmp);
+    assert_eq!(at, [-40.0, -30.0, -20.0, -10.0, 0.0]);
+}
+
+#[test]
+fn a_thing_can_be_for_near_or_for_far_away() {
+    let thing = |id: u32, z: i32, range: &str| {
+        format!(
+            r#"{{ "id": {id}, "name": "T", "components": {{ "Transform3D": {{ "position": [0, 0, {z}] }}, "MeshRenderer": {{ "mesh": "cube"{range} }} }} }}"#
+        )
+    };
+    let near = r#", "range": [0, 20]"#;
+    let far = r#", "range": [20, 100]"#;
+    let all = [
+        r#"{ "id": 1, "name": "C", "components": { "Transform3D": {}, "Camera3D": { "follow": 2, "offset": [0, 0, 0], "lookOffset": [0, 0, -5] } } }, { "id": 2, "name": "Who", "components": { "Transform3D": {} } }"#.to_string(),
+        thing(3, -10, near),
+        thing(4, -10, far),
+        thing(5, -30, near),
+        thing(6, -30, far),
+        thing(7, -300, far),
+        thing(8, -300, ""),
+    ];
+    let mut e = engine("", &[&format!(r#""entities": [{}]"#, all.join(","))]);
+    let seen = |e: &mut Engine| -> Vec<f32> {
+        run(e, 200);
+        let bytes = e.build_packet(1.0).unwrap();
+        let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let payload = word(32 + 24) as usize;
+        (0..word(payload + 184) as usize)
+            .map(|i| f32::from_bits(word(payload + 232 + i * 92 + 8 + 56)))
+            .collect()
+    };
+    assert_eq!(seen(&mut e), [-10.0, -30.0, -300.0]);
+    // It stays a little longer than it takes to come: no flicker at the edge.
+    let mut walk = |to: f32| {
+        let mut out = String::new();
+        let ask = format!(r#"{{ "op": "teleport", "id": 2, "position": [0, 0, {to}] }}"#);
+        assert!(e.script_call(ask.as_bytes(), &mut out), "{out}");
+        seen(&mut e)
+    };
+    assert_eq!(walk(-9.9), [-10.0, -30.0, -300.0], "20.1 m: the far one");
+    assert_eq!(walk(-10.2), [-10.0, -30.0, -30.0, -300.0], "19.8 m: both");
+    assert_eq!(
+        walk(-9.9),
+        [-10.0, -30.0, -30.0, -300.0],
+        "20.1 m: still both"
+    );
+    assert_eq!(walk(-9.0), [-10.0, -30.0, -300.0], "21 m: the far one");
+    assert_eq!(walk(-11.0), [-10.0, -30.0, -300.0], "19 m: the near one");
+}
+
 #[test]
 fn scripts_can_light_a_lamp_but_not_move_the_sun() {
     let mut e = engine(

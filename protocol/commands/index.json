@@ -86,6 +86,20 @@
       "file": "animation3D.setPose.json"
     },
     {
+      "name": "animation3D.share",
+      "title": "Give movements to the model",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation3D.share.json"
+    },
+    {
+      "name": "animation3D.unshare",
+      "title": "Give a figure its own movements",
+      "scope": "edit",
+      "mutates": true,
+      "file": "animation3D.unshare.json"
+    },
+    {
       "name": "api.describe",
       "title": "Describe the commands",
       "scope": "read",

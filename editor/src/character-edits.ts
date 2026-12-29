@@ -27,7 +27,7 @@ export interface Open {
 export function openOf({ host, ui }: Pick<Studio, 'host' | 'ui'>): Open | undefined {
   const posing = ui.posing.get();
   const scene = sceneOf(host.project, ui.scene);
-  const body = posing && scene && bodyOf(scene, posing.entity);
+  const body = posing && scene && bodyOf(scene, posing.entity, host.project);
   return body && posing ? { posing, body, clip: posing.clip === undefined ? undefined : body.clips[posing.clip] } : undefined;
 }
 
@@ -172,6 +172,31 @@ export async function deleteMovement(s: Studio): Promise<boolean> {
   tellScripts(r, 'plays it');
   return true;
 }
+
+/** Gives the open movement to the model of the character, with what it goes on with: whoever has the model has it then. */
+export async function shareMovement(s: Studio): Promise<boolean> {
+  const o = openOf(s);
+  const name = o?.posing.clip;
+  if (!o || name === undefined) return false;
+  const names = new Set([name]);
+  for (const n of names) {
+    const next = o.body.clips[n]?.next;
+    if (next !== undefined && !o.body.shared.has(next)) names.add(next);
+  }
+  const r = await s.edits.ask('animation3D.share', { scene: s.ui.scene, entity: o.body.id, names: [...names] });
+  if (!r) return false;
+  toast('info', `Every figure with the model "${String(r.model)}" can ${[...names].join(' and ')} now.`, {
+    action: { label: 'Undo', run: () => void s.edits.undo() },
+  });
+  return true;
+}
+
+/** The character gets the open movement for itself: from then on it can be changed without changing it for the others. */
+export const ownMovement = async (s: Studio): Promise<boolean> => {
+  const o = openOf(s);
+  if (!o || o.posing.clip === undefined) return false;
+  return s.edits.does('animation3D.unshare', { scene: s.ui.scene, entity: o.body.id, names: [o.posing.clip] });
+};
 
 /** The character starts with the open movement. */
 export const startWith = async (s: Studio): Promise<boolean> => {

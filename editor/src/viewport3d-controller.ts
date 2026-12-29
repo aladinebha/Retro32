@@ -678,7 +678,7 @@ export class Viewport3Controller {
       return;
     }
     const posing = ui.posing.get();
-    this.body = posing ? bodyOf(scene, posing.entity) : undefined;
+    this.body = posing ? bodyOf(scene, posing.entity, project) : undefined;
     const clip = posing?.clip === undefined ? undefined : this.body?.clips[posing.clip];
     const pose: ShownPose | undefined =
       posing?.clip !== undefined && clip
@@ -720,7 +720,7 @@ export class Viewport3Controller {
     const { ui } = this.parts;
     const scene = this.scene();
     const who = ui.posing.get()?.entity ?? (scene && ui.entity !== undefined ? characterOf(scene, ui.entity) : undefined);
-    const body = who === undefined || !scene ? undefined : who === this.body?.id ? this.body : bodyOf(scene, who);
+    const body = who === undefined || !scene ? undefined : who === this.body?.id ? this.body : bodyOf(scene, who, this.parts.host.project);
     this.bones = body && !this.playing ? boneLines(body.bones, this.world) : [];
   }
 

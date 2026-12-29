@@ -50,6 +50,14 @@ More about sheets, such as one picture in several colours and the frames before 
 In the timeline of a movement, *Which part of the body moves* can name one bone. The movement then plays over the others, on that bone and what is below it. A script starts it with `play('wave')` and ends it with
 `stop('wave')`; one that plays once ends by itself.
 
+## Many figures, the same movements
+
+Ten soldiers do not need thirty movements each. In the timeline, *More about this movement* has **Give it to every figure with this model**: the movement then belongs to the model, and the project has it once.
+`animation3D.share` does it for all movements of a figure at once. A figure can still have movements of its own, and they go before those of the model.
+
+A movement of the model is not changed by accident. Its timeline has a button **Change it for** this figure, which gives it a copy of its own; to change it for all of them, change that copy and give it to the model again
+under a new name, or delete the old one first.
+
 ## What it is not for
 
 The parts of a figure that is made here are stiff, and joints are hidden by round parts that overlap. A figure whose skin bends at the joints comes from Blender: see [models.md](models.md), which is also about saving

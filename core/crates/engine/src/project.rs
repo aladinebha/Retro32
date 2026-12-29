@@ -324,6 +324,8 @@ pub struct AssetDef {
     /// Meshes that bend: the names of their bones, which are below the same
     /// figure. Empty for all others.
     pub joints: Vec<String>,
+    /// Meshes only: the movements that every figure with this model can have.
+    pub moves: Rc<Moves>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -527,6 +529,12 @@ impl Project {
     pub fn dialogue_at(&self, at: u32) -> &str {
         self.story.dialogue_at(at)
     }
+    /// Whether a player that is not in the world yet has a clip `name`: one of
+    /// its own, or one of its model.
+    pub(crate) fn finds_clip(&self, player: &AnimationPlayer, name: &str) -> bool {
+        let shared = self.asset(player.model).map(|a| &a.moves.clips[..]);
+        find_clip(&player.clips, shared.unwrap_or(&[]), name).is_some()
+    }
     pub fn cinematic_index(&self, id: &str) -> Option<usize> {
         self.cinematics.iter().position(|c| c.id == id)
     }
@@ -572,8 +580,9 @@ impl MarkerTable {
 }
 
 /// Replaces provisional markers in the story and in every clip of the
-/// project, and then gives every sprite animator the clips of its sheet. In this order each list of
-/// clips still has one owner while it is changed.
+/// project, and then gives every sprite animator the clips of its sheet and
+/// every figure the movements of its model. In this order each list of clips
+/// still has one owner while it is changed.
 fn finish_clips(project: &mut Project, renumber: &[Marker]) {
     let fix = |m: &mut Marker| {
         if let Some(&r) = renumber.get(m.0 as usize) {
@@ -588,9 +597,17 @@ fn finish_clips(project: &mut Project, renumber: &[Marker]) {
             clip.events.iter_mut().for_each(|(_, m)| fix(m));
         }
     };
+    let fix_moves = |clips: &mut Rc<Vec<AnimClip>>| {
+        for clip in Rc::make_mut(clips) {
+            clip.events.iter_mut().for_each(|(_, m)| fix(m));
+        }
+    };
     for asset in &mut project.assets {
         if let Some(sheet) = &mut asset.sheet {
             fix_sprite(&mut sheet.clips);
+        }
+        if !asset.moves.clips.is_empty() {
+            fix_moves(&mut Rc::make_mut(&mut asset.moves).clips);
         }
     }
     let assets = &project.assets;
@@ -607,8 +624,9 @@ fn finish_clips(project: &mut Project, renumber: &[Marker]) {
             }
         }
         if let Some((p, _)) = &mut c.animation {
-            for clip in &mut p.clips {
-                clip.events.iter_mut().for_each(|(_, m)| fix(m));
+            fix_moves(&mut p.clips);
+            if let Some(a) = assets.get((p.model as usize).wrapping_sub(1)) {
+                p.moves = Rc::clone(&a.moves);
             }
         }
         if let Some(s) = &mut c.sound {
@@ -1531,6 +1549,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "repeat",
             "shape",
             "joints",
+            "moves",
             "imported",
             "seconds",
             "group",
@@ -1647,6 +1666,20 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
                 joints.push(name);
             }
         }
+        let moves = match o.get("moves") {
+            None => Moves::default(),
+            Some(v) => {
+                if kind != AssetKind::Mesh {
+                    return fail(&o.at("moves"), "only meshes have moves");
+                }
+                let (clips, targets) = load_moves(v, &o.at("moves"), &[], markers)?;
+                check_moves(&clips, &[], &o.at("moves"))?;
+                Moves {
+                    clips: Rc::new(clips),
+                    targets,
+                }
+            }
+        };
         let sound = if kind == AssetKind::Sound {
             Some(sounds::load(&o, source)?)
         } else {
@@ -1663,6 +1696,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             sound,
             repeat,
             joints,
+            moves: Rc::new(moves),
         });
     }
     let mut next = out.len() as AssetHandle + 1;
@@ -2789,6 +2823,7 @@ fn load_components(
             "sway",
             "edge",
             "blend",
+            "range",
         ])?;
         let mesh = asset_ref(p, &s, "mesh", AssetKind::Mesh)?;
         let sway = opt_float(&s, "sway", 0.0, 0.0, 1.0)?;
@@ -2848,6 +2883,17 @@ fn load_components(
             ],
             edge,
             blend,
+            range: match s.get("range") {
+                None => None,
+                Some(v) => {
+                    let at = s.at("range");
+                    let r = floats::<2>(v, &at, 0.0, 1.0e6)?;
+                    if r[0] >= r[1] {
+                        return fail(&at, "must be [from, to] with to greater than from");
+                    }
+                    Some(r)
+                }
+            },
         });
     }
     if let Some(v) = o.get("Camera3D") {
@@ -2962,7 +3008,12 @@ fn load_components(
         });
     }
     if let Some(v) = o.get("AnimationPlayer") {
-        c.animation = Some(load_animation_player(v, &o.at("AnimationPlayer"), markers)?);
+        c.animation = Some(load_animation_player(
+            p,
+            v,
+            &o.at("AnimationPlayer"),
+            markers,
+        )?);
     }
     if let Some(v) = o.get("Bone") {
         let b = Obj::new(v, &o.at("Bone"))?;
@@ -3565,8 +3616,9 @@ fn keys_there_and_back(clip: &mut AnimClip) {
 }
 
 /// The names of the other entities that the tracks of a player's clips move,
-/// sorted, each once. What is wrong with a track is said when it is read.
-fn moved_names(clips: &Obj) -> R<Vec<String>> {
+/// sorted, each once, without those that its model has already. What is wrong
+/// with a track is said when it is read.
+fn moved_names(clips: &Obj, known: &[String]) -> R<Vec<String>> {
     let mut names: Vec<String> = Vec::new();
     for (_, clip) in clips.entries {
         let Some(Value::Array(tracks)) = clip.get("tracks") else {
@@ -3577,10 +3629,13 @@ fn moved_names(clips: &Obj) -> R<Vec<String>> {
             let Some(Value::String(name)) = name else {
                 continue;
             };
+            if known.binary_search(name).is_ok() {
+                continue;
+            }
             if let Err(i) = names.binary_search(name) {
                 names.insert(i, name.clone());
             }
-            if names.len() > MAX_TARGETS {
+            if known.len() + names.len() > MAX_TARGETS {
                 return fail(
                     &clips.path,
                     format!("must move at most {MAX_TARGETS} other entities"),
@@ -3591,18 +3646,19 @@ fn moved_names(clips: &Obj) -> R<Vec<String>> {
     Ok(names)
 }
 
-fn load_animation_player(
+/// A list of movements, and the names that they move besides `known`: those
+/// of the model whose movements the same figure has.
+fn load_moves(
     v: &Value,
     path: &str,
+    known: &[String],
     markers: &mut MarkerTable,
-) -> R<(AnimationPlayer, StartTime)> {
-    let o = Obj::new(v, path)?;
-    o.allow(&["clips", "clip", "playing", "startTime", "speed", "blend"])?;
-    let clips_o = Obj::new(o.req("clips")?, &o.at("clips"))?;
+) -> R<(Vec<AnimClip>, Vec<String>)> {
+    let clips_o = Obj::new(v, path)?;
     if clips_o.entries.is_empty() || clips_o.entries.len() > 64 {
         return fail(&clips_o.path, "must have 1 to 64 clips");
     }
-    let targets = moved_names(&clips_o)?;
+    let targets = moved_names(&clips_o, known)?;
     let mut clips = Vec::new();
     for (name, def) in clips_o.entries {
         let cp = clips_o.at(name);
@@ -3645,8 +3701,8 @@ fn load_animation_player(
         }
         let slot_of = |v: &Value, path: &str| -> R<usize> {
             let name = string(v, path, 128)?;
-            let at = targets.binary_search_by(|t| t.as_str().cmp(name));
-            Ok(1 + at.unwrap_or(targets.len()))
+            let nobody = 1 + known.len() + targets.len();
+            Ok(slot_among(known, &targets, name).unwrap_or(nobody))
         };
         let over = match c.get("over") {
             None => None,
@@ -3725,33 +3781,66 @@ fn load_animation_player(
         }
         clips.push(clip);
     }
-    for c in &clips {
-        if let Some(next) = c
-            .next
-            .as_deref()
-            .filter(|n| !clips.iter().any(|x| x.name == *n))
-        {
+    Ok((clips, targets))
+}
+
+/// Whether every clip that names a `next` one goes on with one that is there,
+/// and from one for the whole body to another.
+fn check_moves(clips: &[AnimClip], shared: &[AnimClip], path: &str) -> R<()> {
+    for c in clips {
+        let Some(next) = c.next.as_deref() else {
+            continue;
+        };
+        let at = format!("{path}/{}/next", c.name);
+        let Some(i) = find_clip(clips, shared, next) else {
+            return fail(&at, format!("clip \"{next}\" does not exist"));
+        };
+        let over = |c: &AnimClip| c.over.is_some();
+        if over(c) || pick_clip(clips, shared, i).is_some_and(over) {
             return fail(
-                &format!("{}/{}/next", clips_o.path, c.name),
-                format!("clip \"{next}\" does not exist"),
-            );
-        }
-        let over = |n: &str| clips.iter().any(|x| x.name == n && x.over.is_some());
-        if c.next
-            .as_deref()
-            .is_some_and(|n| c.over.is_some() || over(n))
-        {
-            return fail(
-                &format!("{}/{}/next", clips_o.path, c.name),
+                &at,
                 "must go from one clip for the whole body to another: a clip with \"over\" ends by itself",
             );
         }
     }
+    Ok(())
+}
+
+fn load_animation_player(
+    p: &Project,
+    v: &Value,
+    path: &str,
+    markers: &mut MarkerTable,
+) -> R<(AnimationPlayer, StartTime)> {
+    let o = Obj::new(v, path)?;
+    o.allow(&[
+        "clips",
+        "model",
+        "clip",
+        "playing",
+        "startTime",
+        "speed",
+        "blend",
+    ])?;
+    let model = match o.get("model") {
+        None => 0,
+        Some(_) => asset_ref(p, &o, "model", AssetKind::Mesh)?,
+    };
+    let shared = p.asset(model).map(|a| Rc::clone(&a.moves));
+    let shared = shared.unwrap_or_default();
+    if model != 0 && shared.clips.is_empty() {
+        return fail(&o.at("model"), "must be a model with moves");
+    }
+    let (clips, targets) = match o.get("clips") {
+        None if model != 0 => (Vec::new(), Vec::new()),
+        _ => load_moves(o.req("clips")?, &o.at("clips"), &shared.targets, markers)?,
+    };
+    check_moves(&clips, &shared.clips, &o.at("clips"))?;
     let start = string(o.req("clip")?, &o.at("clip"), 64)?;
-    let Some(clip) = clips.iter().position(|c| c.name == start) else {
+    let Some(clip) = find_clip(&clips, &shared.clips, start) else {
         return fail(&o.at("clip"), format!("clip \"{start}\" does not exist"));
     };
-    if clips[clip].over.is_some() {
+    if pick_clip(&clips, &shared.clips, clip).is_some_and(|c| c.over.is_some()) {
         return fail(
             &o.at("clip"),
             format!("must be a clip for the whole body, and \"{start}\" plays over another one"),
@@ -3767,6 +3856,7 @@ fn load_animation_player(
             playing: opt_bool(&o, "playing", true)?,
             speed: opt_float(&o, "speed", 1.0, 0.0, 16.0)?,
             blend: opt_float(&o, "blend", 0.0, 0.0, 10.0)?,
+            model,
             ..AnimationPlayer::new(clips, targets, clip)
         },
         start_time,

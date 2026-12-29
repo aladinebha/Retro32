@@ -192,7 +192,7 @@ Header (232 bytes):
 | 180 | f32 | `dither_strength` | |
 | 184 | u32 | `draw_count` | payload length must be `232 + 92 * draw_count + 48 * light_count + 48 * billboard_count + 48 * bone_count + 40 * trail_count` |
 | 188 | u32 | `flags` | bit 0 `FOG`, bit 1 `LIGHTING`, bit 2 `PIXEL_LIGHT`, bit 3 `ANTIALIAS`, bit 4 `SOFT_SHADOW` |
-| 192 | u32 | `light_count` | `<= 8` |
+| 192 | u32 | `light_count` | `<= 16` |
 | 196 | u32 | `billboard_count` | |
 | 200 | f32 | `shadow_strength` | how dark the shadow of the sun is, `0..1` |
 | 204 | f32 | `shadow_distance` | metres in front of the camera; `> 0` when there is a shadow |

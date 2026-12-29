@@ -69,6 +69,16 @@ interface Asset {
   palettes?: Record<string, Record<string, string>>;
   clips?: Record<string, SpriteClip>;
   font?: { chars: string; widths?: number[] };
+  moves?: Record<string, Move>;
+}
+/** A movement of a figure. */
+interface Move {
+  duration: number;
+  loop?: boolean | 'pingpong';
+  next?: string;
+  over?: string;
+  tracks: { target?: string; keys: [number, number][] }[];
+  events?: { time: number }[];
 }
 interface Entity {
   id: number;
@@ -157,6 +167,44 @@ class Facts implements AssetFacts {
 
   hasFont(): boolean {
     return this.asset.font !== undefined;
+  }
+
+  move(name: string): 'body' | 'part' | undefined {
+    const moves = this.asset.moves ?? {};
+    return Object.hasOwn(moves, name) ? (moves[name]?.over === undefined ? 'body' : 'part') : undefined;
+  }
+
+  moved(): string {
+    return this.asset.moves ? JSON.stringify([...movedBy(this.asset.moves)].sort()) : '';
+  }
+}
+
+/** The names of the entities that movements move, besides the one that they belong to. */
+const movedBy = (moves: Record<string, Move>): Set<string> =>
+  new Set(Object.values(moves).flatMap((m) => [...m.tracks.map((t) => t.target), m.over].filter((n) => n !== undefined)));
+
+/** The movements of a model or of one entity. `model` has those that are there besides, for an entity whose player names one. */
+function checkMoves(moves: Record<string, Move>, model: AssetFacts | undefined, path: string, errors: string[]): void {
+  const moved = movedBy(moves);
+  if (model) for (const name of JSON.parse(model.moved() || '[]') as string[]) moved.add(name);
+  if (moved.size > MAX_TARGETS) errors.push(`${path} must move at most ${MAX_TARGETS} other entities`);
+  const kind = (name: string): 'body' | 'part' | undefined =>
+    Object.hasOwn(moves, name) ? (moves[name]?.over === undefined ? 'body' : 'part') : model?.move(name);
+  for (const [name, move] of Object.entries(moves)) {
+    const at = `${path}/${name}`;
+    checkNext(move, (next) => kind(next) !== undefined, at, errors);
+    if (move.next !== undefined && (move.over !== undefined || kind(move.next) === 'part'))
+      errors.push(`${at}/next must go from one clip for the whole body to another: a clip with "over" ends by itself`);
+    for (const [i, ev] of (move.events ?? []).entries()) {
+      if (ev.time > move.duration) errors.push(`${at}/events/${i}/time event time must be within the clip duration`);
+    }
+    move.tracks.forEach((t, ti) => {
+      t.keys.forEach(([time], ki) => {
+        const kp = `${at}/tracks/${ti}/keys/${ki}`;
+        if (time < 0 || time > move.duration) errors.push(`${kp} key time must be within the clip duration`);
+        if (ki > 0 && t.keys[ki - 1]![0] >= time) errors.push(`${kp} key times must increase`);
+      });
+    });
   }
 }
 
@@ -247,7 +295,8 @@ function checkAsset(a: Asset, path: string, errors: string[]): void {
     const own = !a.source.startsWith('builtin:');
     if (own && a.shape) errors.push(`${path}/shape only built-in meshes have a shape`);
     if (!own && a.joints) errors.push(`${path}/joints only models of the project have joints`);
-  }
+    if (a.moves) checkMoves(a.moves, undefined, `${path}/moves`, errors);
+  } else if (a.moves) errors.push(`${path}/moves only meshes have moves`);
   if (a.kind === 'sound') checkSound(a as unknown as SoundAsset, path, errors);
 }
 
@@ -353,6 +402,8 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
     ref(mesh, 'MeshRenderer', 'mesh', 'mesh', 'a');
     if (mesh.texture !== undefined) ref(mesh, 'MeshRenderer', 'texture', 'texture', 'a');
     if (mesh.glow !== undefined) ref(mesh, 'MeshRenderer', 'glow', 'texture', 'a');
+    const range = mesh.range as [number, number] | undefined;
+    if (range && range[0] >= range[1]) errors.push(`${path}/MeshRenderer/range must be [from, to] with to greater than from`);
     if (((mesh.sway as number | undefined) ?? 0) > 0 && (((mesh.edge as number | undefined) ?? 0) > 0 || mesh.blend !== undefined))
       errors.push(`${path}/MeshRenderer/sway: what the wind moves has no edge and no blend`);
   }
@@ -375,38 +426,16 @@ function checkComponents(label: string, e: Entity, path: string, look: Lookups, 
   if (rot && rot.reduce((s, x) => s + x * x, 0) <= 1e-6) errors.push(`${path}/Transform3D/rotation must be a non-zero quaternion [x, y, z, w]`);
   const anim = c.AnimationPlayer;
   if (anim) {
-    const clips = anim.clips as Record<
-      string,
-      {
-        duration: number;
-        loop?: boolean | 'pingpong';
-        next?: string;
-        over?: string;
-        tracks: { target?: string; keys: [number, number][] }[];
-        events?: { time: number }[];
-      }
-    >;
-    const moved = new Set(Object.values(clips).flatMap((clip) => [...clip.tracks.map((t) => t.target), clip.over].filter((n) => n !== undefined)));
-    if (moved.size > MAX_TARGETS) errors.push(`${path}/AnimationPlayer/clips must move at most ${MAX_TARGETS} other entities`);
-    if (!Object.hasOwn(clips, String(anim.clip))) errors.push(`${path}/AnimationPlayer/clip clip "${anim.clip}" does not exist`);
-    if (clips[String(anim.clip)]?.over !== undefined)
-      errors.push(`${path}/AnimationPlayer/clip must be a clip for the whole body, and "${anim.clip}" plays over another one`);
-    for (const [name, clip] of Object.entries(clips)) {
-      const at = `${path}/AnimationPlayer/clips/${name}`;
-      checkNext(clip, (next) => Object.hasOwn(clips, next), at, errors);
-      if (clip.next !== undefined && (clip.over !== undefined || clips[clip.next]?.over !== undefined))
-        errors.push(`${at}/next must go from one clip for the whole body to another: a clip with "over" ends by itself`);
-      for (const [i, ev] of (clip.events ?? []).entries()) {
-        if (ev.time > clip.duration) errors.push(`${path}/AnimationPlayer/clips/${name}/events/${i}/time event time must be within the clip duration`);
-      }
-      clip.tracks.forEach((t, ti) => {
-        t.keys.forEach(([time], ki) => {
-          const kp = `${path}/AnimationPlayer/clips/${name}/tracks/${ti}/keys/${ki}`;
-          if (time < 0 || time > clip.duration) errors.push(`${kp} key time must be within the clip duration`);
-          if (ki > 0 && t.keys[ki - 1]![0] >= time) errors.push(`${kp} key times must increase`);
-        });
-      });
-    }
+    const model = anim.model === undefined ? undefined : ref(anim, 'AnimationPlayer', 'model', 'mesh', 'a');
+    if (model?.moved() === '') errors.push(`${path}/AnimationPlayer/model must be a model with moves`);
+    if (anim.clips === undefined && anim.model === undefined) errors.push(`${path}/AnimationPlayer must have required property 'clips'`);
+    const moves = (anim.clips ?? {}) as Record<string, Move>;
+    checkMoves(moves, model, `${path}/AnimationPlayer/clips`, errors);
+    const start = String(anim.clip);
+    const kind = Object.hasOwn(moves, start) ? (moves[start]?.over === undefined ? 'body' : 'part') : model?.move(start);
+    // Without the model the missing model is the problem that is reported.
+    if (kind === undefined && (model || anim.model === undefined)) errors.push(`${path}/AnimationPlayer/clip clip "${start}" does not exist`);
+    if (kind === 'part') errors.push(`${path}/AnimationPlayer/clip must be a clip for the whole body, and "${start}" plays over another one`);
   }
   const t2 = c.Transform2D !== undefined;
   const t3 = c.Transform3D !== undefined;
@@ -837,6 +866,8 @@ class Noting implements Lookups {
       hasClip: (name) => this.note(`clip ${id}/${name}`, (l) => l.asset(id)?.hasClip(name) === true),
       hasPalette: (name) => this.note(`palette ${id}/${name}`, (l) => l.asset(id)?.hasPalette(name) === true),
       joints: () => this.note(`joints ${id}`, (l) => l.asset(id)?.joints() ?? ''),
+      move: (name) => this.note(`move ${id}/${name}`, (l) => l.asset(id)?.move(name)),
+      moved: () => this.note(`moved ${id}`, (l) => l.asset(id)?.moved() ?? ''),
       hasFont: () => this.note(`font ${id}`, (l) => l.asset(id)?.hasFont() === true),
     };
   }

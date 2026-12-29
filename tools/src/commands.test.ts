@@ -666,6 +666,8 @@ test('a read-only session can look at everything and change nothing; every chang
     ['animation3D.copyPose', { scene: 'main', entity: 2, name: 'x', from: 0, to: 1 }],
     ['animation3D.rename', { scene: 'main', entity: 2, name: 'x', to: 'y' }],
     ['animation3D.delete', { scene: 'main', entity: 2, name: 'x' }],
+    ['animation3D.share', { scene: 'main', entity: 2 }],
+    ['animation3D.unshare', { scene: 'main', entity: 2 }],
     ['character.create', { scene: 'main', kind: 'person' }],
     ['sprite.createHero', { scene: 'main', atlas: 'hero' }],
     ['asset.update', { id: 'hero', repeat: true }],

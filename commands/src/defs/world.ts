@@ -1,6 +1,6 @@
 /** Scenes, entities, components and prefabs. */
 
-import { clipsOf, limbsOf, namesIn, whoIsMoved } from '../characters.ts';
+import { clipsOf, limbsOf, namesIn, namesOfClips, sharedOf, whoIsMoved } from '../characters.ts';
 import { cinematicName, cinematicsOf, usesInCinematics } from '../cinematics.ts';
 import { defineCommand } from '../define.ts';
 import { S } from '../dsl.ts';
@@ -250,7 +250,9 @@ function renameInClips(ctx: Context, sceneIndex: number, scene: RObject, id: num
     const owner = byId.get(above);
     if (!owner) return;
     const components = obj(owner.e.components);
-    const names = namesIn(components);
+    const model = sharedOf(ctx.project, components);
+    const shared = namesOfClips(model?.moves ?? {});
+    const names = new Set([...namesIn(components), ...shared]);
     if (names.size === 0) continue;
     // The nearest player with names is the only one that moves it.
     const limbs = limbsOf(scene, above as number);
@@ -267,6 +269,11 @@ function renameInClips(ctx: Context, sceneIndex: number, scene: RObject, id: num
         );
       return;
     }
+    if (shared.has(from))
+      throw new CommandError(
+        'INVALID_STATE',
+        `the movements of the model "${model?.id}" find "${from}" by its name, and other figures have them too: animation3D.unshare gives "${String(owner.e.name)}" its own first`,
+      );
     if (limbs.some((l) => l.id !== id && l.name === to))
       throw new CommandError(
         'INVALID_STATE',

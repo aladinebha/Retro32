@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture",
+  "name": "Crowd",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "authentic-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "person",
+      "kind": "mesh",
+      "source": "builtin:capsule",
+      "moves": {
+        "walk": {
+          "duration": 1,
+          "loop": true,
+          "interpolation": "smooth",
+          "tracks": [
+            {
+              "property": "position.y",
+              "keys": [[0, 0], [0.5, 0.05], [1, 0]]
+            },
+            {
+              "target": "Head",
+              "property": "rotation.x",
+              "keys": [[0, 0.1], [1, 0.1]]
+            }
+          ],
+          "events": [
+            {
+              "time": 0.5,
+              "name": "step"
+            }
+          ]
+        },
+        "wave": {
+          "duration": 0.5,
+          "loop": false,
+          "next": "walk",
+          "interpolation": "linear",
+          "tracks": [
+            {
+              "target": "Head",
+              "property": "rotation.y",
+              "keys": [[0, 0], [0.5, 1]]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tree-near",
+      "kind": "mesh",
+      "source": "builtin:sphere"
+    },
+    {
+      "id": "tree-far",
+      "kind": "mesh",
+      "source": "builtin:cube"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Anna",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0, 0]
+            },
+            "MeshRenderer": {
+              "mesh": "person"
+            },
+            "AnimationPlayer": {
+              "model": "person",
+              "clip": "walk"
+            }
+          }
+        },
+        {
+          "id": 2,
+          "parent": 1,
+          "name": "Head",
+          "components": {
+            "Transform3D": {
+              "position": [0, 1, 0]
+            }
+          }
+        },
+        {
+          "id": 3,
+          "name": "Bilal",
+          "components": {
+            "Transform3D": {
+              "position": [2, 0, 0]
+            },
+            "MeshRenderer": {
+              "mesh": "person"
+            },
+            "AnimationPlayer": {
+              "model": "person",
+              "clip": "nod",
+              "speed": 1.2,
+              "clips": {
+                "nod": {
+                  "duration": 1,
+                  "loop": false,
+                  "next": "wave",
+                  "interpolation": "linear",
+                  "tracks": [
+                    {
+                      "target": "Head",
+                      "property": "rotation.x",
+                      "keys": [[0, 0], [1, 0.4]]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": 4,
+          "parent": 3,
+          "name": "Head",
+          "components": {
+            "Transform3D": {
+              "position": [0, 1, 0]
+            }
+          }
+        },
+        {
+          "id": 5,
+          "name": "Tree",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0, -30]
+            },
+            "MeshRenderer": {
+              "mesh": "tree-near",
+              "range": [40, 40]
+            }
+          }
+        },
+        {
+          "id": 6,
+          "name": "Tree far away",
+          "components": {
+            "Transform3D": {
+              "position": [0, 0, -30]
+            },
+            "MeshRenderer": {
+              "mesh": "tree-far",
+              "range": [40, 300]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "entryScene": "main"
+}

@@ -71,13 +71,35 @@ export interface Clip {
   events?: { time: number; name: string }[];
 }
 
-/** The clips of an entity's AnimationPlayer. */
+/** The clips of an entity's AnimationPlayer that nobody else has. */
 export const clipsOf = (components: RObject | undefined): Record<string, Clip> =>
   (objOf(objOf(components?.AnimationPlayer)?.clips) ?? {}) as unknown as Record<string, Clip>;
 
-/** The names that are in the clips of a player: of those whom they move, besides the entity that has the player, and of those over which they play. */
-export const namesIn = (components: RObject | undefined): Set<string> =>
-  new Set(Object.values(clipsOf(components)).flatMap((c) => [...c.tracks.map((t) => t.target), c.over].filter((n) => n !== undefined)));
+/** The model whose movements an entity has too, and where it is in the list of assets. */
+export function sharedOf(project: RObject, components: RObject | undefined): { id: string; index: number; moves: Record<string, Clip> } | undefined {
+  const id = objOf(components?.AnimationPlayer)?.model;
+  if (typeof id !== 'string') return undefined;
+  const assets = (project.assets ?? []) as unknown as { id: string; moves?: Record<string, Clip> }[];
+  const index = assets.findIndex((a) => a.id === id);
+  return index < 0 ? undefined : { id, index, moves: assets[index]?.moves ?? {} };
+}
+
+/** All movements that an entity can play: those of its model, and its own, which go before them. */
+export const movesOf = (project: RObject, components: RObject | undefined): Record<string, Clip> => ({
+  ...sharedOf(project, components)?.moves,
+  ...clipsOf(components),
+});
+
+/** Whether the player of an entity moves others by their names. */
+export const movesByName = (components: RObject | undefined): boolean =>
+  objOf(components?.AnimationPlayer)?.model !== undefined || namesIn(components).size > 0;
+
+/** The names that are in clips: of those whom they move, besides the entity that has them, and of those over which they play. */
+export const namesOfClips = (clips: Readonly<Record<string, Clip>>): Set<string> =>
+  new Set(Object.values(clips).flatMap((c) => [...c.tracks.map((t) => t.target), c.over].filter((n) => n !== undefined)));
+
+/** Those in the own clips of a player. */
+export const namesIn = (components: RObject | undefined): Set<string> => namesOfClips(clipsOf(components));
 
 /**
  * Whom the names in the clips of a character mean, as the core finds them (`World::find_moved`): the nearest one below it that is called so, the lowest id
@@ -90,7 +112,7 @@ export function whoIsMoved(limbs: readonly Limb[], names: ReadonlySet<string>): 
     if (elsewhere.has(l.parent)) elsewhere.add(l.id);
     else {
       if (names.has(l.name) && !found.has(l.name)) found.set(l.name, l);
-      if (namesIn(l.components).size > 0) elsewhere.add(l.id);
+      if (movesByName(l.components)) elsewhere.add(l.id);
     }
   }
   return found;
