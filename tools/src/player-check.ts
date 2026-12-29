@@ -22,7 +22,7 @@ import { measuring } from './headless/publish-cli.ts';
 import { compileExample } from './runtime-build.ts';
 import { createCanary } from './site.ts';
 
-const { words: WORDS, ask: ASK, keep: KEEP, problem: PROBLEM, record: RECORD } = ENGLISH;
+const { words: WORDS, card: CARD_WORDS, ask: ASK, keep: KEEP, problem: PROBLEM, record: RECORD } = ENGLISH;
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const shots = `${tmpdir()}/retro32-player-check`;
 mkdirSync(shots, { recursive: true });
@@ -322,9 +322,11 @@ async function follows(browser: Browser): Promise<void> {
   await page.goto(site.url);
   await ready(page);
   const goOn = WORDS.goOn;
+  /** Without the hint about a slow graphics card, which depends on the computer that runs this check. */
+  const title = async (): Promise<string> => (await words(page, '#start')).replace(CARD_WORDS.slow, '').trim();
   check(
     'the title of a finished game offers to go on first, and then itself again',
-    (await words(page, '#start')).startsWith(`${goOn} ${WORDS.newGame}`),
+    (await title()).startsWith(`${goOn} ${WORDS.newGame}`),
     await words(page, '#start'),
   );
   await page.screenshot({ path: `${shots}/follows.png` });
@@ -347,7 +349,7 @@ async function follows(browser: Browser): Promise<void> {
   await press(page, goOn);
   check('a next game that is not there is told', await shows(page, PROBLEM.missing.title));
   await press(page, WORDS.again);
-  check('and the title comes back', (await ready(page)) && (await words(page, '#start')).startsWith(goOn));
+  check('and the title comes back', (await ready(page)) && (await title()).startsWith(goOn));
 
   site.fault = undefined;
   const other = await one('../third/', 'Third', `if (this.n === 5) console.log('third');`, undefined, (p) => ({
