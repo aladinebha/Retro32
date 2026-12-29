@@ -839,6 +839,7 @@ test('mistakes with texts and the pointer are reported with a message that says 
     [`input.pointer.over(undefined as never)`, /input\.pointer\.over needs an entity, for example this\.entity/],
     [`(input.pointer as { x: number }).x = 4`, /Cannot set property x/],
     [`(input as { pointer: unknown }).pointer = 4`, /Cannot assign to read only property 'pointer'/],
+    [`(input as { device: string }).device = 'gamepad'`, /Cannot set property device/],
   ];
   const game = (code: string, input?: Record<string, unknown>) => {
     const text = `import { Behavior, input, world } from 'retro32';

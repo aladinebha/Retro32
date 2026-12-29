@@ -72,7 +72,7 @@ function viewZone(input: InputMapper, opts: TouchControlsOptions): HTMLElement {
     const [dx, dy] = [e.clientX - last[0]!, e.clientY - last[1]!];
     last = [e.clientX, e.clientY];
     way += Math.hypot(dx, dy);
-    input.turn(dx, dy, TURN_DEGREES);
+    input.turn(dx, dy, TURN_DEGREES, 'touch');
   });
   const end = (e: PointerEvent) => {
     if (e.pointerId !== finger) return;

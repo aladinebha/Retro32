@@ -122,7 +122,13 @@ class TrustedSession implements RunSession {
     let failure = this.failureNow();
     if (failure) return { tick: startTick, steps: 0, complete: false, stepMs: 0, wallMs: 0, failure };
     outer: for (const seg of segments) {
-      const input = { buttons: seg.buttons, move: seg.move, look: seg.look, ...(seg.pointer ? { pointer: seg.pointer } : {}) };
+      const input = {
+        buttons: seg.buttons,
+        move: seg.move,
+        look: seg.look,
+        ...(seg.pointer && { pointer: seg.pointer }),
+        ...(seg.device && { device: seg.device }),
+      };
       for (let left = seg.steps; left > 0; ) {
         if (performance.now() - started > maxWallMs) {
           complete = false;

@@ -71,6 +71,11 @@
         "maxItems": 2,
         "description": "The pixel of the picture where the mouse is without being pressed (use instead of `press`)."
       },
+      "device": {
+        "type": "string",
+        "enum": ["keyboard", "gamepad", "touch"],
+        "description": "What the player uses, for games that name the buttons (`input.device` in scripts). Default: keyboard."
+      },
       "sequence": {
         "type": "array",
         "items": {
@@ -136,6 +141,11 @@
               "minItems": 2,
               "maxItems": 2,
               "description": "The pixel of the picture where the mouse is without being pressed (use instead of `press`)."
+            },
+            "device": {
+              "type": "string",
+              "enum": ["keyboard", "gamepad", "touch"],
+              "description": "What the player uses, for games that name the buttons (`input.device` in scripts). Default: keyboard."
             }
           },
           "required": ["ticks"],

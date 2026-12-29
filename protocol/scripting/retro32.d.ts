@@ -494,6 +494,12 @@ declare module 'retro32' {
     axis(action: 'move' | 'look'): Vec2;
     /** The mouse or a finger on the picture. */
     readonly pointer: PointerApi;
+    /**
+     * What the player used last: the keyboard (with the mouse), a gamepad, or the stick and buttons on a touch screen. Ask for it when you tell the
+     * player what to press, and ask again in every step: somebody may take the gamepad in the middle of a game. Before anything was pressed it is
+     * `'touch'` on a phone or tablet and `'keyboard'` elsewhere.
+     */
+    readonly device: 'keyboard' | 'gamepad' | 'touch';
   }
 
   export interface TimeApi {

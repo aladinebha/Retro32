@@ -21,7 +21,19 @@ export { type BonePlace, bentCorners } from './bend.ts';
 export { type Advance, type ClockOptions, FixedStepClock } from './clock.ts';
 export { canvasFor, cutTo, pictureOnly } from './cut.ts';
 export { Ease } from './ease.ts';
-export { EXPECTED_ABI, formatHash, GameCore, type InputNumbers, inputNumbers, type Look, MATH_OPS, type RecordInfo, SET_ERRORS } from './engine.ts';
+export {
+  EXPECTED_ABI,
+  formatHash,
+  GameCore,
+  type InputNumbers,
+  inputNumbers,
+  type Look,
+  MATH_OPS,
+  type RecordInfo,
+  SET_ERRORS,
+  type SentNumbers,
+  sentNumbers,
+} from './engine.ts';
 export { FACE_NAMES, type FaceName, faceAtlas, faceOf } from './faces.ts';
 export { type FindOptions, findFrames } from './find-frames.ts';
 export { attachFingers, type FingersOptions, isTouch } from './fingers.ts';
@@ -33,6 +45,8 @@ export {
   browserGamepads,
   buttonActions,
   DEFAULT_ACTIONS,
+  DEVICES,
+  type Device,
   describeKeys,
   FULL_TURN,
   GAMEPAD_BUTTONS,

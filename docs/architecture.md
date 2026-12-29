@@ -177,7 +177,8 @@ for the renderer demo page and its golden images.
   a `DialoguePlayer`, whose lines and choices are tapped while the rest of the
   game is played as before ([ADR 0027](adr/0027-dialogues.md)). The core derives down / pressed / released
   per step. Hosts latch presses so a tap shorter than a step still reaches
-  one step.
+  one step. The snapshot also says what the player used last, for the hints of
+  a game; the core does not take it ([ADR 0081](adr/0081-what-the-player-uses.md)).
 - Keyboard bindings are `KeyboardEvent.code` values (physical keys).
   Gamepads use the W3C standard mapping (names `A B X Y LB RB LT RT Select
   Start LS RS DPadUp DPadDown DPadLeft DPadRight Home`; axes `LeftStick`,

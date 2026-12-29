@@ -41,6 +41,19 @@ test('a segment says where the mouse or a finger is, and whether it is pressed',
   );
 });
 
+test('a segment says what the player used', () => {
+  const replay = (device: string): ReplayFile => ({
+    project: 'x',
+    simulation: { fixedStepHz: 60, seed: 1 },
+    inputs: [{ steps: 1 }, { steps: 1, device: device as 'gamepad' }],
+  });
+  assert.deepEqual(expandInputs(replay('gamepad'), []), [
+    { buttons: 0, move: [0, 0], look: [0, 0] },
+    { buttons: 0, move: [0, 0], look: [0, 0], device: 'gamepad' },
+  ]);
+  assert.throws(() => expandInputs(replay('piano'), []), /unknown device "piano"/);
+});
+
 test('status comparison: numbers within 1e-3, arrays element-wise, other values exactly', () => {
   assert.deepEqual(statusMismatches({ a: 1, b: [1, 2], c: 'x', d: true }, { a: 1.0005, b: [1, 2.0009], c: 'x', d: true }), []);
   assert.deepEqual(statusMismatches({ a: 1 }, { a: 1.01 }), ['a: expected 1, got 1.01']);

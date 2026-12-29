@@ -11,7 +11,7 @@
  * the Worker's cooperation, and the game then shows the reason.
  */
 import type { PortFrame, SimulationPort, StepInput } from '@retro32/runtime';
-import { inputNumbers } from '@retro32/runtime/engine';
+import { sentNumbers } from '@retro32/runtime/engine';
 import type { Diagnostic } from './errors.ts';
 import type { InspectQuery } from './inspect.ts';
 import { LIMITS } from './limits.ts';
@@ -203,7 +203,7 @@ export class WorkerPort implements SimulationPort {
       throw new WorkerFailure({ kind: 'limit', message: `a frame asked for ${inputs.length} steps; the limit is ${LIMITS.stepsPerFrame}` });
     const seq = this.next();
     const flat: number[] = [];
-    for (const i of inputs) flat.push(...inputNumbers(i));
+    for (const i of inputs) flat.push(...sentNumbers(i));
     const m = await this.request(seq, 'frame', this.opts.watchdogMs ?? LIMITS.watchdogMs, () => {
       const msg: ToWorker = { type: 'frame', seq, inputs: flat, alpha, ...(this.near < 1 ? { near: this.near } : {}) };
       this.worker.postMessage(msg);

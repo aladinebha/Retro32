@@ -10,7 +10,7 @@
 
 import { inLanguage } from '@retro32/protocol/texts';
 import { declaredNames } from '@retro32/protocol/variables';
-import { buttonActions, POINTER, pointerUse } from '@retro32/runtime';
+import { buttonActions, type Device, POINTER, pointerUse } from '@retro32/runtime';
 import { type SavedPlace, savedPlace } from '@retro32/runtime/saves';
 import type { InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
@@ -56,6 +56,8 @@ export interface Held {
   press?: [number, number];
   /** The mouse is on this pixel and not pressed. */
   pointer?: [number, number];
+  /** What the player uses (`input.device` in scripts). Left out, it is the keyboard. */
+  device?: Device;
 }
 
 /** What to do for some ticks: hold these inputs. */
@@ -351,7 +353,9 @@ export class RuntimeController {
     const at = item.press ?? item.pointer;
     if (at && !run.pointer) throw new CommandError('INVALID_PARAMS', NO_POINTER);
     const segment: InputSegment = { steps, buttons: mask >>> 0, move: item.move ?? [0, 0], look: item.look ?? [0, 0] };
-    return at ? { ...segment, pointer: [at[0], at[1], item.press ? POINTER.pressed : POINTER.there] } : segment;
+    if (at) segment.pointer = [at[0], at[1], item.press ? POINTER.pressed : POINTER.there];
+    if (item.device) segment.device = item.device;
+    return segment;
   }
 
   /**
@@ -594,6 +598,7 @@ export function heldOf(i: Held): Held {
     ...(off(i.look) ? {} : { look: [...(i.look as [number, number])] }),
     ...(i.buttons && i.buttons.length > 0 ? { buttons: [...i.buttons] } : {}),
     ...(i.press ? { press: [...i.press] } : i.pointer ? { pointer: [...i.pointer] } : {}),
+    ...(i.device && i.device !== 'keyboard' ? { device: i.device } : {}),
   };
 }
 

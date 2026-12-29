@@ -34,7 +34,7 @@ function pixelAt(canvas: HTMLCanvasElement, o: PointerOptions, at: { clientX: nu
 /** A tap that is over, on something that lies over the picture (such as the on-screen stick): the game gets it at the place where it was. */
 export function tapPicture(canvas: HTMLCanvasElement, input: InputMapper, o: PointerOptions, at: { clientX: number; clientY: number }): void {
   const { x, y } = pixelAt(canvas, o, at);
-  input.setPointer(x, y, POINTER.pressed);
+  input.setPointer(x, y, POINTER.pressed, 'touch');
   input.setPointer(x, y, POINTER.gone);
 }
 
@@ -59,7 +59,7 @@ export function attachPointer(canvas: HTMLCanvasElement, input: InputMapper, o: 
     } catch {
       // The pointer is already gone again; its release has been or will be reported.
     }
-    input.setPointer(x, y, POINTER.pressed);
+    input.setPointer(x, y, POINTER.pressed, e.pointerType === 'mouse' ? 'keyboard' : 'touch');
   };
   const release = (e: PointerEvent): void => {
     const { x, y, inside } = placeOf(e);

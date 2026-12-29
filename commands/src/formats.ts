@@ -5,6 +5,7 @@
  * (`tests/<name>.test.json`, steps with assertions). Both are plain JSON that a
  * person can read and edit; both are checked when they are written.
  */
+import { DEVICES } from '@retro32/runtime';
 import { type Condition, parseCondition } from './conditions.ts';
 import { S } from './dsl.ts';
 import { CommandError } from './errors.ts';
@@ -34,9 +35,11 @@ const PRESS = S.tuple(
 );
 const POINTER_AT = S.tuple(2, PIXEL, 'The pixel of the picture where the mouse is without being pressed (use instead of `press`).');
 
+const DEVICE = S.enums(DEVICES, 'What the player uses, for games that name the buttons (`input.device` in scripts). Default: keyboard.');
+
 /** The inputs a step holds, as properties of a command's parameters. */
-export const INPUT_PROPERTIES: Record<string, Schema> = { move: AXIS, look: AXIS, buttons: BUTTONS, press: PRESS, pointer: POINTER_AT };
-const INPUT_NAMES = '"move", "look", "buttons", "press" and "pointer"';
+export const INPUT_PROPERTIES: Record<string, Schema> = { move: AXIS, look: AXIS, buttons: BUTTONS, press: PRESS, pointer: POINTER_AT, device: DEVICE };
+const INPUT_NAMES = '"move", "look", "buttons", "press", "pointer" and "device"';
 
 export const STEP_ITEM: Schema = S.obj({ ticks: S.int(1, MAX_TICKS, 'How many ticks to hold these inputs.') }, INPUT_PROPERTIES, {
   description: 'Inputs held for some ticks.',

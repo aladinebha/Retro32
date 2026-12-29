@@ -17,7 +17,7 @@
  * usable (for the logs, say) until it is closed.
  */
 import { QUALITY, Renderer } from '@retro32/renderer';
-import { GameScreen, type PointerSample, type ProjectFile, parseProject, SceneMap, type StepInput } from '@retro32/runtime';
+import { DEVICES, type Device, GameScreen, type PointerSample, type ProjectFile, parseProject, SceneMap, type StepInput } from '@retro32/runtime';
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { LogEntry, RecordNews } from '@retro32/scripting/messages';
@@ -36,6 +36,7 @@ export interface Segment {
   move: [number, number];
   look: [number, number];
   pointer?: PointerSample;
+  device?: Device;
 }
 
 export interface OpenInfo {
@@ -190,14 +191,20 @@ function checkSegments(segments: unknown): Segment[] {
       throw new Error('a segment has an invalid steps count');
     total += steps;
     if (total > MAX_STEPS_PER_CALL) throw new Error(`a call may run at most ${MAX_STEPS_PER_CALL} steps`);
-    const { buttons, move, look, pointer } = s;
+    const { buttons, move, look, pointer, device } = s;
     const axis = (v: unknown): [number, number] => {
       if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => Number.isInteger(x) && x >= -127 && x <= 127))
         throw new Error('a segment has an invalid axis');
       return [v[0] as number, v[1] as number];
     };
     if (typeof buttons !== 'number' || !Number.isInteger(buttons) || buttons < 0 || buttons > 0xffff_ffff) throw new Error('a segment has invalid buttons');
-    out.push({ steps, buttons, move: axis(move), look: axis(look), ...(pointer === undefined ? {} : { pointer: pointerOf(pointer) }) });
+    const segment: Segment = { steps, buttons, move: axis(move), look: axis(look) };
+    if (pointer !== undefined) segment.pointer = pointerOf(pointer);
+    if (device !== undefined) {
+      if (!DEVICES.includes(device as Device)) throw new Error('a segment has an invalid device');
+      segment.device = device as Device;
+    }
+    out.push(segment);
   }
   return out;
 }
@@ -230,7 +237,13 @@ async function advance(
   if (failure) return { ok: true, tick: startTick, steps, complete: false, stepMs, wallMs: 0, failure };
   try {
     outer: for (const seg of list) {
-      const input: StepInput = { buttons: seg.buttons, move: seg.move, look: seg.look, ...(seg.pointer ? { pointer: seg.pointer } : {}) };
+      const input: StepInput = {
+        buttons: seg.buttons,
+        move: seg.move,
+        look: seg.look,
+        ...(seg.pointer && { pointer: seg.pointer }),
+        ...(seg.device && { device: seg.device }),
+      };
       for (let left = seg.steps; left > 0; ) {
         if (performance.now() - started > maxWallMs) {
           complete = false;

@@ -483,8 +483,8 @@ async function tryOut({ game, plays }: Extract<ToRuntime, { type: 'tryOut' }>): 
         while (steps < mark && performance.now() < end) {
           const inputs: StepInput[] = [];
           while (inputs.length < Math.min(LIMITS.stepsPerFrame, mark - steps) && rest[0]) {
-            const { buttons, move, look, pointer } = rest[0];
-            inputs.push({ buttons, move, look, ...(pointer ? { pointer } : {}) } as StepInput);
+            const { buttons, move, look, pointer, device } = rest[0];
+            inputs.push({ buttons, move, look, ...(pointer && { pointer }), ...(device && { device }) } as StepInput);
             if (--rest[0].steps === 0) rest.shift();
           }
           if (inputs.length === 0) break;

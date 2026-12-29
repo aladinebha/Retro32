@@ -7,6 +7,7 @@
  */
 import {
   buttonActions,
+  type Device,
   expandInputs,
   type ImageData8,
   type ProjectFile,
@@ -24,6 +25,7 @@ export interface Hold {
   move: [number, number];
   look: [number, number];
   pointer?: [number, number, number];
+  device?: Device;
 }
 
 export interface Play {
@@ -136,6 +138,7 @@ function holdsOf(inputs: readonly StepInput[]): Hold[] {
         move: [...i.move],
         look: [...i.look],
         ...(i.pointer ? { pointer: [...i.pointer] as [number, number, number] } : {}),
+        ...(i.device ? { device: i.device } : {}),
       });
     last = i;
   }

@@ -71,10 +71,10 @@ test('the handshake loads the game and takes the step rate from the Worker', asy
 
 test('a frame request is answered by its sequence number, and the packet arrives as bytes', async () => {
   const { worker, port } = await open();
-  const p = port.advance([idle, { buttons: 5, move: [127, -127], look: [1, 2], pointer: [300, 200, 2] }], 0.25);
+  const p = port.advance([idle, { buttons: 5, move: [127, -127], look: [1, 2], pointer: [300, 200, 2], device: 'touch' }], 0.25);
   const m = worker.last();
   assert.equal(m.type, 'frame');
-  assert.deepEqual(m.type === 'frame' ? m.inputs : [], [0, 0, 0, 0, 0, 0, 0, 0, 5, 127, -127, 1, 2, 300, 200, 2]);
+  assert.deepEqual(m.type === 'frame' ? m.inputs : [], [0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 127, -127, 1, 2, 300, 200, 2, 2]);
   assert.equal(m.type === 'frame' ? m.alpha : -1, 0.25);
   worker.say(frameAnswer(m.type === 'frame' ? m.seq : 0, { packet: new Uint8Array([1, 2, 3]).buffer, tick: 9 }));
   const f = await p;

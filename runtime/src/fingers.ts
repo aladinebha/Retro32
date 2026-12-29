@@ -29,6 +29,8 @@ export function attachFingers(stage: HTMLElement, screen: GameScreen, mapper: In
   const { pointer } = mapper.bindings;
   const picture = { size: pictureSize(project), picture: () => screen.picture };
   const detach: (() => void)[] = [];
+  // Where nobody has keys, the first hint of a game should not name one.
+  if (isTouch() && mapper.device === 'keyboard') mapper.device = 'touch';
   if (pointer) detach.push(attachPointer(canvas, mapper, picture));
   if (mapper.bindings.mouse) detach.push(attachMouse(canvas, mapper, opts.onMouse));
   // The stick lies over half of the picture, and a dialogue is tapped there too.

@@ -839,6 +839,36 @@ test('a game that is tapped can be played, recorded, replayed and tested without
   assert.equal((await r.call('test.run', { runner: 'trusted' })).passed, true);
 });
 
+test('a game that names the buttons is told what the player uses, also when it is recorded and played again', async (t) => {
+  const r = await tapGame(t);
+  await r.call('variable.set', { id: 'names', type: 'text' });
+  await r.call('script.write', {
+    path: 'scripts/button.ts',
+    source: `import { Behavior, input, vars } from 'retro32';
+export default class Button extends Behavior {
+  onStart() { vars.set('names', ''); }
+  onUpdate() { if (input.pressed('jump')) vars.set('names', vars.get('names') + input.device + ' '); }
+}
+`,
+  });
+  await r.call('runtime.run', { runner: 'trusted' });
+  const jump = { ticks: 1, buttons: ['jump'] };
+  await r.call('runtime.step', {
+    sequence: [jump, { ticks: 1 }, { ...jump, device: 'gamepad' }, { ticks: 1 }, { ...jump, device: 'touch' }, { ticks: 1, device: 'touch' }],
+  });
+  const names = async (): Promise<unknown> => ((await r.call('runtime.state', { entities: false, vars: true })) as { vars: { names: unknown } }).vars.names;
+  assert.equal(await names(), 'keyboard gamepad touch ');
+  await r.call('replay.save', { name: 'names' });
+  const { inputs } = (await r.call('replay.get', { name: 'names' })).replay as unknown as { inputs: JsonObject[] };
+  assert.deepEqual(
+    inputs.map((i) => i.device),
+    [undefined, undefined, 'gamepad', undefined, 'touch', 'touch'],
+    'the keyboard is left out',
+  );
+  assert.equal((await r.call('replay.play', { name: 'names', runner: 'trusted' })).passed, true);
+  assert.match((await r.fail('runtime.step', { ticks: 1, device: 'piano' })).message, /device/);
+});
+
 test('press and pointer are refused where they mean nothing, before the game moves', async (t) => {
   const r = await tapGame(t);
   await r.call('runtime.run', { runner: 'trusted' });
@@ -846,7 +876,7 @@ test('press and pointer are refused where they mean nothing, before the game mov
     (await r.fail('runtime.step', { ticks: 1, press: [1, 1], pointer: [2, 2] })).message,
     /give "press" \(held down there\) or "pointer" \(only there\), not both/,
   );
-  assert.match((await r.fail('runtime.step', { press: [1, 1] })).message, /"press" and "pointer" need "ticks"/);
+  assert.match((await r.fail('runtime.step', { press: [1, 1] })).message, /"pointer" and "device" need "ticks"/);
   await r.call('project.update', { settings: { input: { pointer: false, actions: { jump: { keys: ['Space'], pointer: false } } } } });
   await r.call('runtime.run', { runner: 'trusted' });
   const e = await r.fail('runtime.step', { sequence: [{ ticks: 5 }, { ticks: 1, press: [1, 1] }] });

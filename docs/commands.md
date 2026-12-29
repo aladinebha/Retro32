@@ -4344,6 +4344,7 @@ Parameters:
 | `buttons` | list of string (at most 64 characters) |  | Names of the button actions that are held down (settings.input.actions of the project; runtime.status lists them). |
 | `press` | list of exactly 2 of integer 0–4095 |  | For games that use the mouse and fingers (settings.input.pointer) or have a DialoguePlayer: the pixel of the picture, x from the left and y from the top, where the mouse button or a finger is held down. A tap is an item with `press` for a tick or more, then an item without it. |
 | `pointer` | list of exactly 2 of integer 0–4095 |  | The pixel of the picture where the mouse is without being pressed (use instead of `press`). |
+| `device` | "keyboard" \| "gamepad" \| "touch" |  | What the player uses, for games that name the buttons (`input.device` in scripts). Default: keyboard. |
 | `sequence` | list of object |  | Several items run one after the other (use instead of `ticks` and the inputs beside it). |
 | `until` | list of object (any content) |  | Stop as soon as all of these hold. |
 | `every` | integer 1–600 |  | With `until`: check every this many ticks (default 10). |

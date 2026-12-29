@@ -106,15 +106,15 @@ test('gamepad buttons, stick (y inverted, dead zone) and d-pad', () => {
   const presses: string[] = [];
   m.onPress = (a) => presses.push(a);
   m.poll();
-  assert.deepEqual(m.sample(), { buttons: 0b001, move: [0, 127], look: [0, 0] });
+  assert.deepEqual(m.sample(), { buttons: 0b001, move: [0, 127], look: [0, 0], device: 'gamepad' });
   assert.deepEqual(presses, ['jump']);
   current = pad([15, 9], [0, 0, 0, 0]); // d-pad right + Start
   m.poll();
-  assert.deepEqual(m.sample(), { buttons: 0b010, move: [127, 0], look: [0, 0] });
+  assert.deepEqual(m.sample(), { buttons: 0b010, move: [127, 0], look: [0, 0], device: 'gamepad' });
   assert.deepEqual(presses, ['jump', 'confirm']);
   current = null;
   m.poll();
-  assert.deepEqual(m.sample(), { buttons: 0, move: [0, 0], look: [0, 0] });
+  assert.deepEqual(m.sample(), { buttons: 0, move: [0, 0], look: [0, 0], device: 'gamepad' });
 });
 
 test('analogue trigger counts as held above half travel', () => {
@@ -130,12 +130,65 @@ test('touch stick and buttons', () => {
   const m = new InputMapper(coinInput, { gamepads: () => [] });
   m.setTouchMove(0.5, -1);
   m.setTouchButton(0, true);
-  assert.deepEqual(m.sample(), { buttons: 1, move: [64, -127], look: [0, 0] });
+  assert.deepEqual(m.sample(), { buttons: 1, move: [64, -127], look: [0, 0], device: 'touch' });
   m.setTouchButton(0, false);
   assert.equal(m.sample().buttons, 0);
   m.setTouchButton(1, true);
   m.setTouchButton(1, false);
   assert.equal(m.sample().buttons, 0b10, 'a quick touch tap is latched');
+});
+
+test('the input says what the player used last, and is not fooled by a stick at rest, a table that shakes or a key that means nothing', () => {
+  let current: GamepadLike | null = pad([], [0.1, -0.1, 0, 0]);
+  const m = new InputMapper(
+    {
+      actions: {
+        move: { axis: { left: ['KeyA'] }, gamepad: ['LeftStick'] },
+        look: { mouse: true, gamepad: ['RightStick'] },
+        hit: { mouse: ['Left'], gamepad: ['X'] },
+      },
+    },
+    { gamepads: () => [current] },
+  );
+  const used = (): string => {
+    m.poll();
+    return m.sample().device ?? 'keyboard';
+  };
+  assert.equal(used(), 'keyboard', 'a stick is never quite in the middle');
+  current = pad([], [0, 0, 0.6, 0]);
+  assert.equal(used(), 'gamepad');
+  current = pad();
+  assert.equal(used(), 'gamepad', 'until something else is used');
+  m.turn(20, 10);
+  m.keyDown('F5');
+  m.setMouseButton(1, true);
+  assert.equal(used(), 'gamepad');
+  m.turn(60, 0);
+  assert.equal(used(), 'keyboard', 'the mouse belongs to the keyboard');
+  current = pad([2]);
+  assert.equal(used(), 'gamepad');
+  current = pad();
+  m.keyDown('KeyA');
+  assert.equal(used(), 'keyboard');
+  m.turn(1, 0, 0.3, 'touch');
+  assert.equal(used(), 'touch');
+  m.setMouseButton(0, true);
+  assert.equal(used(), 'keyboard');
+  m.setTouchMove(0, 0);
+  assert.equal(used(), 'keyboard', 'a stick on the screen that is let go');
+  m.setTouchMove(0, 1);
+  assert.equal(used(), 'touch');
+});
+
+test('a finger on the picture is a finger, and a mouse there is the mouse', () => {
+  const m = new InputMapper({ pointer: true, actions: {} }, { gamepads: () => [] });
+  m.setPointer(5, 5, 2, 'touch');
+  m.setPointer(5, 5, 0);
+  assert.deepEqual([m.sample().device, m.sample().device], ['touch', 'touch']);
+  m.setPointer(5, 5, 1);
+  assert.equal(m.sample().device, 'touch', 'a mouse that only passes by');
+  m.setPointer(5, 5, 2);
+  assert.equal(m.sample().device, undefined);
 });
 
 test('a four-entry keys list reads as left, right, up, down; other counts warn', () => {

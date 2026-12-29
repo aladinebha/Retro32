@@ -15,7 +15,7 @@
  * An exception or a limit violation stops the step and is reported with the
  * script file, line and column.
  */
-import type { StepInput } from '@retro32/runtime';
+import type { Device, StepInput } from '@retro32/runtime';
 import { MATH_OPS, SET_ERRORS, TILE_NO_MAP } from '@retro32/runtime/engine';
 import { sameHeard, splitSounds } from '@retro32/runtime/sound-list';
 import type * as R32 from 'retro32';
@@ -296,6 +296,8 @@ export class ScriptHost {
   private calls = 0;
   private stepStart = 0;
   private inputCache: InputFrame | undefined;
+  /** What the player used last (`input.device`). */
+  private device: Device = 'keyboard';
   /** The project gives the mouse and fingers to the game. */
   private usesPointer = false;
   /** Set once an error stopped the game; further calls are refused. */
@@ -1204,6 +1206,10 @@ export class ScriptHost {
         return { x: Math.fround(x / 127), y: Math.fround(y / 127) };
       },
       pointer: Object.freeze(pointer),
+      get device() {
+        host.count();
+        return host.device;
+      },
     };
     const time: R32.TimeApi = {
       get tick() {
@@ -1428,6 +1434,7 @@ export class ScriptHost {
     this.beginStep();
     if (this.paced.steps > 0) this.paced.steps--;
     this.core.stepBegin(input);
+    this.device = input.device ?? 'keyboard';
     this.inStep = true;
     const waits = this.dispatchEvents();
     if (!waits) for (const rec of this.order.slice()) this.invoke(rec, 'onUpdate', this.dt);

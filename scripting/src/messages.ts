@@ -226,7 +226,7 @@ export const inspectQuery = shape({
 // -- Page -> Worker -------------------------------------------------------------------
 
 /** How many numbers one step's input is in a `frame` message. */
-export const INPUT_NUMBERS = 8;
+export const INPUT_NUMBERS = 9;
 
 export const toWorker = union({
   init: shape({
@@ -251,7 +251,10 @@ export const toWorker = union({
   frame: shape({
     type: literal('frame'),
     seq: int(1, 0x7fff_ffff),
-    /** Eight numbers per step (`inputNumbers` of the runtime): buttons, move x and y, look x and y, pointer x and y, and the state of the pointer. */
+    /**
+     * Nine numbers per step (`sentNumbers` of the runtime): buttons, move x and y, look x and y, pointer x and y, the state of the pointer, and what the
+     * player uses.
+     */
     inputs: list(int(-0x8000_0000, 0xffff_ffff), LIMITS.stepsPerFrame * INPUT_NUMBERS),
     /** The interpolation factor for the packet, or absent when no packet is wanted. */
     alpha: optional(float(0, 1)),

@@ -19,12 +19,18 @@
  */
 import type { AxisBinding, InputSettings, ProjectFile } from './project.ts';
 
+/** What a game can be played with. The keyboard and the mouse are one. */
+export const DEVICES = ['keyboard', 'gamepad', 'touch'] as const;
+export type Device = (typeof DEVICES)[number];
+
 export interface StepInput {
   buttons: number;
   move: [number, number];
   look: [number, number];
   /** A pixel of the picture (x, y), then 0 when no mouse or finger is there, 1 when one is and 2 while it is pressed. Left out, there is none. */
   pointer?: PointerSample;
+  /** What the player used last, so that a game names the right button. Left out, it is the keyboard. */
+  device?: Device;
 }
 
 export type PointerSample = [x: number, y: number, state: number];
@@ -66,6 +72,8 @@ export const FULL_TURN = 12;
 export const STICK_TURN = 0.25;
 /** Degrees for each pixel that the mouse has moved, before the player makes it faster or slower. */
 const MOUSE_DEGREES = 0.11;
+/** Pixels that the mouse has to be moved before it counts as used by somebody who plays with something else: a table shakes. */
+const SHAKEN = 60;
 /** Turns that no step has had yet, at most: a flick of the hand is over a moment later, and does not go on for a second. */
 const MOST_TURNS = 3;
 /** Axis indices (x, y) of the standard mapping's sticks; their y axis points down. */
@@ -266,6 +274,10 @@ export class InputMapper {
   readonly bindings: Bindings;
   /** Called once per press (key down, gamepad button edge, touch) with the action name. */
   onPress: ((action: string) => void) | undefined;
+  /** What the player used last (see `StepInput.device`). A page sets it when it knows that nobody has keys here (see `fingers.ts`). */
+  device: Device = 'keyboard';
+  /** How far the mouse was moved since something else was used. */
+  private strayed = 0;
   private held = new Set<string>();
   private keyBits = new Map<string, number>();
   private axisKeys = new Set<string>();
@@ -307,6 +319,7 @@ export class InputMapper {
   keyDown(code: string): boolean {
     if (!this.held.has(code)) {
       this.held.add(code);
+      if (this.isBound(code)) this.use('keyboard');
       const bits = this.keyBits.get(code) ?? 0;
       this.latched |= bits;
       this.notify(bits);
@@ -342,8 +355,10 @@ export class InputMapper {
   }
 
   /** The mouse was moved by so many pixels (+y down), or a finger was drawn that far. */
-  turn(dx: number, dy: number, degrees = MOUSE_DEGREES): void {
+  turn(dx: number, dy: number, degrees = MOUSE_DEGREES, device: Device = 'keyboard'): void {
     if (!this.bindings.look.mouse || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+    this.strayed += Math.hypot(dx, dy);
+    if (device === 'touch' || this.strayed > SHAKEN) this.use(device);
     const much = (degrees * this.turnSpeed) / FULL_TURN;
     const held = (v: number): number => Math.max(-MOST_TURNS, Math.min(MOST_TURNS, v));
     this.turned = [held(this.turned[0] + dx * much), held(this.turned[1] + (this.upsideDown ? dy : -dy) * much)];
@@ -354,6 +369,7 @@ export class InputMapper {
     let bits = 0;
     for (const b of this.bindings.buttons) if (b.mouse.includes(button)) bits |= 1 << b.bit;
     if (down) {
+      if (bits) this.use('keyboard');
       const pressed = bits & ~this.mouseButtons;
       this.latched |= pressed;
       this.notify(pressed);
@@ -369,6 +385,7 @@ export class InputMapper {
 
   setTouchButton(bit: number, down: boolean): void {
     const mask = 1 << bit;
+    if (down) this.use('touch');
     if (down && !(this.touchButtons & mask)) {
       this.latched |= mask;
       this.notify(mask);
@@ -380,10 +397,11 @@ export class InputMapper {
    * Where the mouse or the finger is now, in pixels of the picture, and whether it is pressed. A press reaches the next step even when it is over by
    * then, at the place where it was, and a release never hides behind the press that follows it.
    */
-  setPointer(x: number, y: number, state: number): void {
+  setPointer(x: number, y: number, state: number, device: Device = 'keyboard'): void {
     const changed = (this.pointer[2] === POINTER.pressed) !== (state === POINTER.pressed);
     this.pointer = [x, y, state];
     if (!changed || !this.bindings.pointer) return;
+    if (state === POINTER.pressed) this.use(device);
     this.pointerEdges.push(this.pointer);
     // A press goes together with its release.
     if (this.pointerEdges.length > MAX_POINTER_EDGES) this.pointerEdges.splice(0, 2);
@@ -392,6 +410,7 @@ export class InputMapper {
 
   /** Virtual stick for `move`, each component in [-1, 1], +y up. */
   setTouchMove(x: number, y: number): void {
+    if (x !== 0 || y !== 0) this.use('touch');
     this.touchMove = [x, y];
   }
 
@@ -431,6 +450,13 @@ export class InputMapper {
       (down(GAMEPAD_BUTTONS['DPadRight']!) ? 1 : 0) - (down(GAMEPAD_BUTTONS['DPadLeft']!) ? 1 : 0),
       (down(GAMEPAD_BUTTONS['DPadUp']!) ? 1 : 0) - (down(GAMEPAD_BUTTONS['DPadDown']!) ? 1 : 0),
     ];
+    const pushes = [this.padMove, this.padLook, this.bindings.move.dpad || this.bindings.look.dpad ? this.padDpad : [0, 0]];
+    if (pressed || pushes.some(([x, y]) => x !== 0 || y !== 0)) this.use('gamepad');
+  }
+
+  private use(device: Device): void {
+    this.device = device;
+    this.strayed = 0;
   }
 
   /** The input for one fixed step. Clears latched presses; presses and releases of the pointer go out one for each step. */
@@ -443,7 +469,7 @@ export class InputMapper {
     this.latched = 0;
     const move = this.axis(this.bindings.move, this.padMove, this.touchMove).map(quantize) as [number, number];
     const look = this.looked();
-    return this.bindings.pointer ? { buttons, move, look, pointer } : { buttons, move, look };
+    return { buttons, move, look, ...(this.bindings.pointer && { pointer }), ...(this.device !== 'keyboard' && { device: this.device }) };
   }
 
   private axis(a: AxisBindings, pad: [number, number], touch: [number, number]): [number, number] {

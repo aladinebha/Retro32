@@ -207,7 +207,7 @@ test('messages that break a rule are refused, each with a message that names the
     [toWorker, { type: 'frame', seq: 0, inputs: [] }, /\/seq: must be between 1 and/],
     [toWorker, { type: 'frame', seq: 1.5, inputs: [] }, /\/seq: must be an integer/],
     [toWorker, { type: 'frame', seq: 1, inputs: [1.5] }, /\/inputs\/0: must be an integer/],
-    [toWorker, { type: 'frame', seq: 1, inputs: new Array(LIMITS.stepsPerFrame * INPUT_NUMBERS + 1).fill(0) }, /at most 128 items/],
+    [toWorker, { type: 'frame', seq: 1, inputs: new Array(LIMITS.stepsPerFrame * INPUT_NUMBERS + 1).fill(0) }, /at most 144 items/],
     [toWorker, { type: 'frame', seq: 1, inputs: [], alpha: 2 }, /\/alpha: must be between 0 and 1/],
     [toWorker, { type: 'frame', seq: 1, inputs: [], alpha: Number.NaN }, /\/alpha: must be a finite number/],
     [toWorker, { type: 'frame', seq: 1, inputs: [], extra: 1 }, /\/extra: is not an allowed property/],

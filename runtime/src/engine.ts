@@ -7,17 +7,24 @@
  */
 
 import { MAX_RECORD_BYTES } from '@retro32/protocol/limits';
-import { POINTER, type StepInput } from './input.ts';
+import { DEVICES, POINTER, type StepInput } from './input.ts';
+
+export { DEVICES };
 
 export const EXPECTED_ABI = 7;
 
-/** A step's input as the core takes it, which is also how it travels to the Worker. */
+/** A step's input as the core takes it. */
 export type InputNumbers = [buttons: number, moveX: number, moveY: number, lookX: number, lookY: number, pointerX: number, pointerY: number, pointer: number];
 
 export function inputNumbers(i: StepInput): InputNumbers {
   const [x, y, state] = i.pointer ?? [0, 0, POINTER.gone];
   return [i.buttons | 0, i.move[0], i.move[1], i.look[0], i.look[1], x, y, state];
 }
+
+/** A step's input on its way to the Worker: what the core takes, and what the player used (its place in `DEVICES`), which only scripts ask for. */
+export type SentNumbers = [...InputNumbers, device: number];
+
+export const sentNumbers = (i: StepInput): SentNumbers => [...inputNumbers(i), Math.max(0, DEVICES.indexOf(i.device ?? 'keyboard'))];
 
 interface GameExports {
   memory: WebAssembly.Memory;

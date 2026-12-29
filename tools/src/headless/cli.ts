@@ -8,11 +8,12 @@
  * Exit codes: 0 everything passed; 1 something failed (a test, a replay, the
  * project); 2 the command could not run (bad arguments, no project, no browser).
  */
-import { appendFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { type AuditRecord, CommandError, type JsonObject, makeSession, RPC_CODES, type Session } from '@retro32/commands';
 import { boundedLines } from '@retro32/relay';
+import { type ProjectFile, resolveBindings } from '@retro32/runtime';
 import { zipFileName } from '../../../editor/src/project-zip.ts';
 import { type Approver, approveAll, terminalApprover } from './approvals.ts';
 import { type CliIo, folderOf, scopesOf, UsageError } from './cli-util.ts';
@@ -246,6 +247,15 @@ async function cmdCall(io: CliIo, method: string, paramsText: string | undefined
   }
 }
 
+/** Keys and buttons that no keyboard and no gamepad has: the game works, and nobody can do what they are for. */
+function deadKeys(folder: string): readonly string[] {
+  try {
+    return resolveBindings((JSON.parse(readFileSync(join(folder, 'project.json'), 'utf8')) as ProjectFile).settings.input).warnings;
+  } catch {
+    return []; // Whatever is wrong with the file has been said already.
+  }
+}
+
 async function cmdCheck(io: CliIo, folder: string | undefined, json: boolean, o: StartOptions): Promise<number> {
   const run = start(io, folderOf(io, folder), o);
   try {
@@ -261,6 +271,7 @@ async function cmdCheck(io: CliIo, folder: string | undefined, json: boolean, o:
       );
       for (const i of issues) io.stdout(`  problem: ${i}\n`);
       for (const d of diagnostics) io.stdout(`  ${d.file}${d.line > 0 ? `:${d.line}:${d.column}` : ''} ${d.code}: ${d.message}\n`);
+      for (const w of deadKeys(folderOf(io, folder))) io.stdout(`  note: a key or button does nothing. ${w}\n`);
       for (const s of staleScenes(folderOf(io, folder)))
         io.stdout(`  note: something has been moved in scene "${s}" since its navigation was made; \`retro32 navigation\` makes it again\n`);
       io.stdout(ok ? 'ok\n' : 'not ok\n');

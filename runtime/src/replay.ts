@@ -5,7 +5,7 @@
  * replays.rs`) and the WebAssembly checks read the same files, so a hash
  * match proves both builds simulate identically.
  */
-import { buttonActions, POINTER, type StepInput } from './input.ts';
+import { buttonActions, DEVICES, type Device, POINTER, type StepInput } from './input.ts';
 import type { ProjectFile } from './project.ts';
 
 export const HASH_EVERY = 60;
@@ -19,6 +19,8 @@ export interface ReplaySegment {
   pointer?: [number, number];
   /** The mouse or a finger is pressed there. */
   press?: [number, number];
+  /** What the player used then. Left out, it was the keyboard. */
+  device?: Device;
 }
 
 export interface ReplayFile {
@@ -63,6 +65,10 @@ export function expandInputs(replay: ReplayFile, buttonNames: readonly string[])
     const input: StepInput = { buttons: buttons >>> 0, move: seg.move ?? [0, 0], look: seg.look ?? [0, 0] };
     const at = seg.press ?? seg.pointer;
     if (at) input.pointer = [at[0], at[1], seg.press ? POINTER.pressed : POINTER.there];
+    if (seg.device !== undefined) {
+      if (!DEVICES.includes(seg.device)) throw new Error(`replay uses unknown device "${seg.device}"`);
+      input.device = seg.device;
+    }
     for (let i = 0; i < seg.steps; i++) out.push(input);
   }
   return out;

@@ -14,6 +14,7 @@
  * Both read the same questions (`inspect`, hashes, status) and take the same
  * inputs, and for the same project and inputs they give the same hashes.
  */
+import type { Device } from '@retro32/runtime';
 import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import type { LogEntry, RecordNews } from '@retro32/scripting/messages';
 
@@ -60,9 +61,11 @@ export interface InputSegment {
   move: [number, number];
   look: [number, number];
   pointer?: [number, number, number];
+  /** What the player uses (`input.device` in scripts). Left out, it is the keyboard. */
+  device?: Device;
 }
 
-type OneStep = Pick<InputSegment, 'buttons' | 'pointer'> & { move: readonly [number, number]; look: readonly [number, number] };
+type OneStep = Pick<InputSegment, 'buttons' | 'pointer' | 'device'> & { move: readonly [number, number]; look: readonly [number, number] };
 
 /** Whether two steps hold the same inputs. */
 export const sameInput = (a: OneStep, b: OneStep): boolean =>
@@ -71,7 +74,8 @@ export const sameInput = (a: OneStep, b: OneStep): boolean =>
   a.move[1] === b.move[1] &&
   a.look[0] === b.look[0] &&
   a.look[1] === b.look[1] &&
-  (a.pointer ?? []).join() === (b.pointer ?? []).join();
+  (a.pointer ?? []).join() === (b.pointer ?? []).join() &&
+  (a.device ?? 'keyboard') === (b.device ?? 'keyboard');
 
 export interface RunInfo {
   runner: 'sandbox' | 'trusted';
@@ -178,7 +182,7 @@ export function toSegments(inputs: readonly OneStep[]): InputSegment[] {
     if (last && sameInput(last, i)) last.steps++;
     else {
       const segment: InputSegment = { steps: 1, buttons: i.buttons, move: [i.move[0], i.move[1]], look: [i.look[0], i.look[1]] };
-      out.push(i.pointer ? { ...segment, pointer: [...i.pointer] } : segment);
+      out.push({ ...segment, ...(i.pointer && { pointer: [...i.pointer] }), ...(i.device && { device: i.device }) });
     }
   }
   return out;

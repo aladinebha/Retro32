@@ -159,6 +159,13 @@ test('check reports the problems of a project and the diagnostics of its scripts
   const json = await run(['check', dir, '--json']);
   assert.equal((JSON.parse(json.stdout) as JsonObject).ok, true);
 
+  const settings = JSON.parse(readFileSync(join(dir, 'project.json'), 'utf8')) as { settings: { input: { actions: Record<string, { gamepad?: string[] }> } } };
+  settings.settings.input.actions.jump = { gamepad: ['Back'] };
+  writeFileSync(join(dir, 'project.json'), JSON.stringify(settings, null, 2));
+  const dead = await run(['check', dir]);
+  assert.equal(dead.code, 0);
+  assert.match(dead.stdout, /note: a key or button does nothing\. jump: gamepad "Back" is not a standard gamepad button and was ignored\nok\n/);
+
   writeFileSync(
     join(dir, 'scripts/sparkle.ts'),
     "import { Behavior } from 'retro32';\nexport default class Sparkle extends Behavior { onUpdate() { Date.now(); } }\n",

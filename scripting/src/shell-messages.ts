@@ -73,6 +73,7 @@ const hold = shape({
   move: list(int(-127, 127), 2),
   look: list(int(-127, 127), 2),
   pointer: optional(list(int(0, 4096), 3)),
+  device: optional(literal('keyboard', 'gamepad', 'touch')),
 });
 const play = shape({
   name: text(128),
