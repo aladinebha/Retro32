@@ -18,6 +18,8 @@ Edges that are smoothed after a picture was drawn follow the idea of FXAA
 (Timothy Lottes, NVIDIA, 2009). A picture that is shown larger than it was drawn
 follows the published method of AMD FidelityFX Super Resolution 1 (Timothy
 Lottes, AMD, 2021): the way an edge is found, and the numbers of its filter.
+That looking at green alone is enough is also an idea of Qualcomm's Snapdragon
+Game Super Resolution.
 Both were written anew here (`evened` and `enlarged` in
 `renderer/src/shaders`). The original of the second one has this licence:
 

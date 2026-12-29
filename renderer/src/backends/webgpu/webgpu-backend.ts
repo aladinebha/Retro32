@@ -446,6 +446,7 @@ export class WebGpuBackend implements Backend {
     });
     const compositeLayout = device.createPipelineLayout({ bindGroupLayouts: [this.compositeLayout] });
     const over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
+    const light: GPUBlendState = { color: { srcFactor: 'dst', dstFactor: 'zero' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } };
     this.makeComposite = (on, laid) =>
       device.createRenderPipeline({
         label: `composite-${laid}`,
@@ -457,10 +458,8 @@ export class WebGpuBackend implements Backend {
           targets: [
             {
               format: on === 'picture' ? COLOR_FORMAT : format,
-              blend:
-                laid === 'light'
-                  ? { color: { srcFactor: 'dst', dstFactor: 'zero' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } }
-                  : { color: over, alpha: over },
+              // What is enlarged is a whole picture, and nothing is under it.
+              ...(laid === 'enlarged' ? {} : { blend: laid === 'light' ? light : { color: over, alpha: over } }),
             },
           ],
         },

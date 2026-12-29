@@ -605,14 +605,18 @@ export class Renderer {
           const filter = smooth ? 'smooth' : asWindow ? 'sharp' : 'none';
           const batch = this.batcher.build(pkt, pass, (id) => res.get('atlas', id), filter !== 'none');
           const h = batch.header;
-          this.backend.spritePass({
-            batch,
-            ...sizeOf(h.virtualWidth, h.virtualHeight),
-            filter,
-            clear: pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined,
-            textureFor: (id) => res.get('atlas', id)?.handle ?? 0,
-            rect,
-          });
+          const clear = pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined;
+          // An empty layer changes nothing. The world of a game that is in 2D and in 3D often is one.
+          if (batch.batches.length > 0 || clear !== undefined) {
+            this.backend.spritePass({
+              batch,
+              ...sizeOf(h.virtualWidth, h.virtualHeight),
+              filter,
+              clear,
+              textureFor: (id) => res.get('atlas', id)?.handle ?? 0,
+              rect,
+            });
+          }
           stats.sprites += h.count;
           stats.spriteBatches += batch.batches.length;
           stats.spritesCulled += batch.culled;

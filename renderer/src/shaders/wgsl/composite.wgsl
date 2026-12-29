@@ -97,82 +97,63 @@ fn evened(i: VsOut) -> @location(0) vec4f {
   return textureSampleLevel(src, srcSampler, i.uv + across * by, 0.0);
 }
 
-fn taken(at: vec2i, last: vec2i) -> vec3f {
-  return textureLoad(src, clamp(at, vec2i(0), last), 0).rgb;
+// How much each of four places counts, by how far away it is (squared): it falls off as a window over a wave does that goes below nothing a little, which
+// keeps an edge sharp.
+fn counted(far: vec4f, lobe: f32) -> vec4f {
+  let d = min(far, vec4f(1.0 / lobe));
+  let wave = 0.4 * d - 1.0;
+  let window = lobe * d - 1.0;
+  return (1.5625 * wave * wave - 0.5625) * window * window;
 }
-
-// Which way it gets brighter around one place, and how surely: what is brighter on both sides of it is no edge.
-fn told(up: f32, left: f32, here: f32, right: f32, down: f32) -> vec3f {
-  let way = vec2f(right - left, down - up);
-  let most = vec2f(max(abs(right - here), abs(here - left)), max(abs(down - here), abs(here - up)));
-  let sure = min(abs(way) / max(most, vec2f(1e-5)), vec2f(1.0));
-  return vec3f(way, dot(sure, sure));
-}
-
-struct Mixed {
-  sum: vec3f,
-  weight: f32,
-};
 
 // A picture is shown larger along its edges and not across them, after an idea of Timothy Lottes (FidelityFX Super Resolution 1): twelve places are looked at, and
-// what lies along the edge counts from farther away than what lies across it. Where the four in the middle are nearly the same, there is nothing to be gained.
+// what lies along the edge counts from farther away than what lies across it. Only their green is, which is the most of how bright they are, and the mixed colour
+// is made brighter or darker by what comes out of it. Where the four in the middle are nearly the same, there is nothing to be gained.
 @fragment
 fn enlarged(i: VsOut) -> @location(0) vec4f {
-  let size = vec2i(textureDimensions(src));
-  let last = size - 1;
-  let p = i.uv * vec2f(size) - 0.5;
-  let at = vec2i(floor(p));
-  let f = p - floor(p);
-  let c00 = taken(at, last);
-  let c10 = taken(at + vec2i(1, 0), last);
-  let c01 = taken(at + vec2i(0, 1), last);
-  let c11 = taken(at + vec2i(1, 1), last);
-  let l00 = light(c00);
-  let l10 = light(c10);
-  let l01 = light(c01);
-  let l11 = light(c11);
-  if (max(max(l00, l10), max(l01, l11)) - min(min(l00, l10), min(l01, l11)) < 0.05) {
-    return vec4f(mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y), 1.0);
+  let own = textureSampleLevel(src, srcSampler, i.uv, 0.0);
+  let size = vec2f(textureDimensions(src));
+  let p = i.uv * size - 0.5;
+  let at = floor(p);
+  let f = p - at;
+  // Four places at once: below on the left, below on the right, above on the right, above on the left.
+  let left = textureGather(1, src, srcSampler, (at + vec2f(0.0, 1.0)) / size);
+  let right = textureGather(1, src, srcSampler, (at + vec2f(2.0, 1.0)) / size);
+  let middle = vec4f(left.z, right.w, left.y, right.x);
+  let low = min(min(middle.x, middle.y), min(middle.z, middle.w));
+  let high = max(max(middle.x, middle.y), max(middle.z, middle.w));
+  if (high - low < 0.025) {
+    return own;
   }
-  let a0 = taken(at + vec2i(0, -1), last);
-  let a1 = taken(at + vec2i(1, -1), last);
-  let b0 = taken(at + vec2i(-1, 0), last);
-  let b3 = taken(at + vec2i(2, 0), last);
-  let c0 = taken(at + vec2i(-1, 1), last);
-  let c3 = taken(at + vec2i(2, 1), last);
-  let d0 = taken(at + vec2i(0, 2), last);
-  let d1 = taken(at + vec2i(1, 2), last);
-  let edge = told(light(a0), light(b0), l00, l10, l01) * (1.0 - f.x) * (1.0 - f.y) + told(light(a1), l00, l10, light(b3), l11) * f.x * (1.0 - f.y) +
-    told(l00, light(c0), l01, l11, light(d0)) * (1.0 - f.x) * f.y + told(l10, l01, l11, light(c3), light(d1)) * f.x * f.y;
-  let steep = length(edge.xy);
-  let way = select(edge.xy / max(steep, 1e-5), vec2f(1.0, 0.0), steep < 0.0055);
-  let sure = 0.25 * edge.z * edge.z;
+  let up = textureGather(1, src, srcSampler, (at + vec2f(1.0, 0.0)) / size);
+  let down = textureGather(1, src, srcSampler, (at + vec2f(1.0, 2.0)) / size);
+  // Which way it gets brighter around each of the four in the middle, mixed as they are.
+  let much = vec4f((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+  let slope = vec2f(
+    dot(vec4f(right.w, right.z, right.x, right.y) - vec4f(left.w, left.z, left.x, left.y), much),
+    dot(vec4f(left.y, right.x, down.x, down.y) - vec4f(up.w, up.z, left.z, right.w), much),
+  );
+  let steep = dot(slope, slope);
+  let way = select(slope * inverseSqrt(max(steep, 1e-6)), vec2f(1.0, 0.0), steep < 1e-5);
+  // How surely that is an edge: something thin is as dark on its one side as on the other. Edges that lie aslant need it most.
+  let edge = 0.5 * min(steep / ((high - low) * (high - low)), 2.0);
+  let sure = edge * edge;
   // The edge stands across `way`. What lies along it counts from twice as far, and what lies across one that is aslant from less far.
   let reach = vec2f(1.0 + (1.0 / max(abs(way.x), abs(way.y)) - 1.0) * sure, 1.0 - 0.5 * sure);
   let lobe = 0.5 - 0.29 * sure;
-  var o = Mixed(vec3f(0.0), 0.0);
-  o = mixed(o, vec2f(0.0, -1.0) - f, way, reach, lobe, a0);
-  o = mixed(o, vec2f(1.0, -1.0) - f, way, reach, lobe, a1);
-  o = mixed(o, vec2f(-1.0, 0.0) - f, way, reach, lobe, b0);
-  o = mixed(o, vec2f(0.0, 0.0) - f, way, reach, lobe, c00);
-  o = mixed(o, vec2f(1.0, 0.0) - f, way, reach, lobe, c10);
-  o = mixed(o, vec2f(2.0, 0.0) - f, way, reach, lobe, b3);
-  o = mixed(o, vec2f(-1.0, 1.0) - f, way, reach, lobe, c0);
-  o = mixed(o, vec2f(0.0, 1.0) - f, way, reach, lobe, c01);
-  o = mixed(o, vec2f(1.0, 1.0) - f, way, reach, lobe, c11);
-  o = mixed(o, vec2f(2.0, 1.0) - f, way, reach, lobe, c3);
-  o = mixed(o, vec2f(0.0, 2.0) - f, way, reach, lobe, d0);
-  o = mixed(o, vec2f(1.0, 2.0) - f, way, reach, lobe, d1);
+  // How far away a place is, squared, is a sum of three: of its column, of its row, and of both.
+  let ww = way * way;
+  let rr = reach * reach;
+  let x = vec4f(-1.0, 0.0, 1.0, 2.0) - f.x;
+  let y = vec4f(-1.0, 0.0, 1.0, 2.0) - f.y;
+  let column = x * x * dot(ww, rr);
+  let row = y * y * dot(ww.yx, rr);
+  let both = y * (2.0 * way.x * way.y * (rr.x - rr.y));
+  let outer = counted(vec4f(column.yz + row.x + x.yz * both.x, column.yz + row.w + x.yz * both.w), lobe);
+  let first = counted(column + row.y + x * both.y, lobe);
+  let second = counted(column + row.z + x * both.z, lobe);
+  let sum = dot(outer, vec4f(up.w, up.z, down.x, down.y)) + dot(first, vec4f(left.w, left.z, right.w, right.z)) + dot(second, vec4f(left.x, left.y, right.x, right.y));
   // Never brighter or darker than the four in the middle, so that no edge gets a bright line beside it.
-  return vec4f(clamp(o.sum / o.weight, min(min(c00, c10), min(c01, c11)), max(max(c00, c10), max(c01, c11))), 1.0);
-}
-
-// One of the twelve: how much it counts falls off as a window over a wave does that goes below nothing a little, which keeps it sharp.
-fn mixed(o: Mixed, off: vec2f, way: vec2f, reach: vec2f, lobe: f32, colour: vec3f) -> Mixed {
-  let v = vec2f(dot(off, way), dot(off, vec2f(-way.y, way.x))) * reach;
-  let far = min(dot(v, v), 1.0 / lobe);
-  let wave = 0.4 * far - 1.0;
-  let window = lobe * far - 1.0;
-  let much = (1.5625 * wave * wave - 0.5625) * window * window;
-  return Mixed(o.sum + colour * much, o.weight + much);
+  let green = clamp(sum / dot(outer + first + second, vec4f(1.0)), low, high);
+  return vec4f(own.rgb + (green - own.g), 1.0);
 }

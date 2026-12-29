@@ -123,9 +123,11 @@ that are drawn.
 
 **What lies over a scene.** When that picture is shown more than 5 % larger than
 it was drawn, the first `PASS_2D_SPRITES` with `WINDOW` after the last
-`PASS_3D_SCENE`, and every pass after it, are drawn when it has been enlarged, as
-fine as the output (`Renderer.quality.letterLines` at most). A finish after them
-that is nothing but grain is done before them.
+`PASS_3D_SCENE` that has a sprite in it, and every pass after it, are drawn when
+it has been enlarged, as fine as the output (`Renderer.quality.letterLines` at
+most). A finish after them that is nothing but grain is done before them. A
+`PASS_2D_SPRITES` without a sprite and without a clear colour is not drawn at
+all.
 
 `Renderer.quality` can also leave out shadows and glow, and leave out
 antialiasing or do it with less work, on a device that is too slow for them. It

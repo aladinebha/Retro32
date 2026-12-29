@@ -382,7 +382,8 @@ fn spark(n: vec3f, v: vec3f, l: vec3f, dull: f32, own: vec3f) -> vec3f {
   let a = dull * dull;
   let d = nh * nh * (a * a - 1.0) + 1.0;
   let k = dull * 0.5 + 0.1;
-  let f = own + (1.0 - own) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+  let edge = 1.0 - max(dot(v, h), 0.0);
+  let f = own + (1.0 - own) * (edge * edge * edge * edge * edge);
   return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
 }
 
@@ -485,8 +486,8 @@ fn surface(own: vec3f, n: vec3f, plain: vec3f, v: vec3f, bright: f32, sunny: f32
     return sum;
   }
   // The sky and the ground in it, more of them where it is seen aslant.
-  let edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
-  return sum + shade(reflect(-v, n)) * (back + (max(vec3f(gloss), back) - back) * edge) * gloss * bright * 1.6 * open;
+  let edge = 1.0 - max(dot(n, v), 0.0);
+  return sum + shade(reflect(-v, n)) * (back + (max(vec3f(gloss), back) - back) * (edge * edge * edge * edge * edge)) * gloss * bright * 1.6 * open;
 }
 
 // A thin light along the edge of a figure, as if something shone behind it: more of it where it looks up.
@@ -495,15 +496,24 @@ fn rim(n: vec3f, v: vec3f, much: f32) -> vec3f {
   return (frame.ambient.rgb * 2.0 + 0.12) * (aslant * aslant * aslant * much * (0.45 + 0.55 * clamp(n.y + 0.5, 0.0, 1.0)));
 }
 
+// How wide the angle is that has the cosine `c`, to within a ten-thousandth.
+fn angle(c: f32) -> f32 {
+  let x = min(abs(c), 1.0);
+  let a = sqrt(1.0 - x) * (1.5707288 + x * (-0.2121144 + x * (0.074261 - x * 0.0187293)));
+  return select(3.1415927 - a, a, c >= 0.0);
+}
+
 // What the air shows of the light between the eye and here: lamps with a glow around them, and a brighter side towards the sun.
 fn air(world: vec3f, pixel: vec2f) -> vec3f {
   let to = world - frame.eye.xyz;
   let far = length(to);
   let way = to / max(far, 1e-4);
-  var sum = frame.lightColor.rgb * pow(max(dot(way, frame.lightDir.xyz), 0.0), 6.0) * (1.0 - exp(-far * 0.008)) * 0.6;
+  let sunny = max(dot(way, frame.lightDir.xyz), 0.0);
+  let more = sunny * sunny * sunny;
+  var sum = frame.lightColor.rgb * (more * more * (1.0 - exp(-far * 0.008)) * 0.6);
   if (frame.fogParams.w > 0.5 && frame.shadow.x > 0.5) {
     let open = sunBetween(way, far, pixel);
-    let side = 0.12 + 0.88 * pow(max(dot(way, frame.lightDir.xyz), 0.0), 3.0);
+    let side = 0.12 + 0.88 * more;
     sum = sum * mix(0.35, 1.0, open) + frame.lightColor.rgb * open * side * (1.0 - exp(-min(far, frame.fogParams.z) * 0.022)) * 0.55;
   }
   let count = i32(frame.shadow2.z);
@@ -517,8 +527,10 @@ fn air(world: vec3f, pixel: vec2f) -> vec3f {
     if (near <= 0.0) {
       continue;
     }
-    let off = sqrt(aside);
-    sum += frame.lamps[i * 3 + 2].rgb * (near * near * near * (atan((far - along) / off) + atan(along / off)) / (off + 0.5) * 0.13);
+    // The light that is scattered on the way is as much as the angle under which the lamp sees that way.
+    let beyond = far - along;
+    let wide = angle((aside - along * beyond) * inverseSqrt((along * along + aside) * (beyond * beyond + aside)));
+    sum += frame.lamps[i * 3 + 2].rgb * (near * near * near * wide / (sqrt(aside) + 0.5) * 0.13);
   }
   return sum * frame.shadow2.w;
 }

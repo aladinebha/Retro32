@@ -6,6 +6,7 @@ import {
   encodePacket,
   type Finish,
   MAX_TARGET_DIMENSION,
+  newSprite2D,
   type PacketView,
   PassFlags,
   type PassInput,
@@ -54,9 +55,9 @@ const scene = (flags: number = PassFlags.Window | PassFlags.Smooth): PassInput =
   desc: { kind: PassKind.Scene3D, flags },
   scene: { header: HEADER, draws: [] },
 });
-const letters = (flags: number = PassFlags.Window): PassInput => ({
+const letters = (flags: number = PassFlags.Window, records = [newSprite2D()]): PassInput => ({
   desc: { kind: PassKind.Sprites2D, flags },
-  sprites: { header: { virtualWidth: 320, virtualHeight: 180, displayAspect: [0, 0], cameraX: 0, cameraY: 0, zoom: 1, rotation: 0, flags: 0 }, records: [] },
+  sprites: { header: { virtualWidth: 320, virtualHeight: 180, displayAspect: [0, 0], cameraX: 0, cameraY: 0, zoom: 1, rotation: 0, flags: 0 }, records },
 });
 const finish = (change: Partial<Finish>): PassInput => ({ desc: { kind: PassKind.Finish }, finish: { ...NOTHING, ...change } });
 
@@ -91,6 +92,11 @@ test('one that is shown enlarged keeps few lines, and the letters over it are dr
     early: 2,
   });
   assert.deepEqual(planOf(packet(scene(), letters()), HD, QUALITY.low, false).over, { from: 1, size: HD, picture: undefined, early: undefined });
+  // A game that is in 2D and in 3D has a layer for its world as well. When nothing is in it, the glow is still done with few lines.
+  const both = planOf(packet(scene(), letters(PassFlags.Window, []), ...GAME.slice(1)), HD, QUALITY.low, false);
+  assert.deepEqual(both.over, { from: 3, size: HD, picture: undefined, early: 4 });
+  const world = planOf(packet(scene(), letters(), ...GAME.slice(1)), HD, QUALITY.low, false);
+  assert.deepEqual([world.over?.from, world.over?.early, world.over?.picture?.height], [1, undefined, 1080]);
 });
 
 test('what changes the letters too is done with a fine picture of all of it', () => {

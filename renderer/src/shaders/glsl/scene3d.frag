@@ -296,8 +296,8 @@ vec3 surface(vec3 own, vec3 n, vec3 v, float bright, float sunny, float open) {
   if (sunny > 0.0) sum += lightColor.rgb * sunny * (soft * max(dot(n, lightDir.xyz), 0.0) + (gloss > 0.0 ? spark(n, v, lightDir.xyz, dull, back) : vec3(0.0)));
   if (gloss <= 0.0) return sum;
   // The sky and the ground in it, more of them where it is seen aslant.
-  float edge = pow(1.0 - max(dot(n, v), 0.0), 5.0);
-  return sum + shade(reflect(-v, n)) * (back + (max(vec3(gloss), back) - back) * edge) * gloss * bright * 1.6 * open;
+  float edge = 1.0 - max(dot(n, v), 0.0);
+  return sum + shade(reflect(-v, n)) * (back + (max(vec3(gloss), back) - back) * (edge * edge * edge * edge * edge)) * gloss * bright * 1.6 * open;
 }
 
 // A thin light along the edge of a figure, as if something shone behind it: more of it where it looks up.
@@ -306,15 +306,24 @@ vec3 rim(vec3 n, vec3 v) {
   return (ambient.rgb * 2.0 + 0.12) * (aslant * aslant * aslant * vSkin.w * (0.45 + 0.55 * clamp(n.y + 0.5, 0.0, 1.0)));
 }
 
+// How wide the angle is that has the cosine `c`, to within a ten-thousandth.
+float angle(float c) {
+  float x = min(abs(c), 1.0);
+  float a = sqrt(1.0 - x) * (1.5707288 + x * (-0.2121144 + x * (0.074261 - x * 0.0187293)));
+  return c >= 0.0 ? a : 3.1415927 - a;
+}
+
 // What the air shows of the light between the eye and here: lamps with a glow around them, and a brighter side towards the sun.
 vec3 air() {
   vec3 to = vWorld - eye.xyz;
   float far = length(to);
   vec3 way = to / max(far, 1e-4);
-  vec3 sum = lightColor.rgb * pow(max(dot(way, lightDir.xyz), 0.0), 6.0) * (1.0 - exp(-far * 0.008)) * 0.6;
+  float sunny = max(dot(way, lightDir.xyz), 0.0);
+  float more = sunny * sunny * sunny;
+  vec3 sum = lightColor.rgb * (more * more * (1.0 - exp(-far * 0.008)) * 0.6);
   if (fogParams.w > 0.5 && shadow.x > 0.5) {
     float open = sunBetween(way, far);
-    float side = 0.12 + 0.88 * pow(max(dot(way, lightDir.xyz), 0.0), 3.0);
+    float side = 0.12 + 0.88 * more;
     sum = sum * mix(0.35, 1.0, open) + lightColor.rgb * open * side * (1.0 - exp(-min(far, fogParams.z) * 0.022)) * 0.55;
   }
   int count = int(shadow2.z);
@@ -326,8 +335,10 @@ vec3 air() {
     float near = 1.0 - aside / (place.w * place.w);
     // Most lamps are nowhere near the line from the eye to here.
     if (near <= 0.0) continue;
-    float off = sqrt(aside);
-    sum += lamps[i * 3 + 2].rgb * (near * near * near * (atan((far - along) / off) + atan(along / off)) / (off + 0.5) * 0.13);
+    // The light that is scattered on the way is as much as the angle under which the lamp sees that way.
+    float beyond = far - along;
+    float wide = angle((aside - along * beyond) * inversesqrt((along * along + aside) * (beyond * beyond + aside)));
+    sum += lamps[i * 3 + 2].rgb * (near * near * near * wide / (sqrt(aside) + 0.5) * 0.13);
   }
   return sum * shadow2.w;
 }

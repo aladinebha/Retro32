@@ -636,7 +636,9 @@ export class WebGl2Backend implements Backend {
     }
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
-    gl.enable(gl.BLEND);
+    // What is enlarged is a whole picture, and nothing is under it.
+    if (laid === 'enlarged') gl.disable(gl.BLEND);
+    else gl.enable(gl.BLEND);
     if (laid === 'light') gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE);
     else gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const it = this.layProgram(laid);

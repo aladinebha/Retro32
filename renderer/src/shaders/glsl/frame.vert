@@ -32,7 +32,8 @@ vec3 spark(vec3 n, vec3 v, vec3 l, float dull, vec3 own) {
   float a = dull * dull;
   float d = nh * nh * (a * a - 1.0) + 1.0;
   float k = dull * 0.5 + 0.1;
-  vec3 f = own + (1.0 - own) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+  float edge = 1.0 - max(dot(v, h), 0.0);
+  vec3 f = own + (1.0 - own) * (edge * edge * edge * edge * edge);
   return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
 }
 

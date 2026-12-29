@@ -81,10 +81,13 @@ export function planOf(pkt: PacketView, out: Size, most: MostLines, fit: boolean
   return { shown: l, rect, window, picture, over: enlarged ? overOf(pkt, window, l, rect, most) : undefined };
 }
 
+/** Whether a layer in 2D has anything in it. The world of a game that is in 2D and in 3D often has nothing. */
+const holds = (pkt: PacketView, pass: PassView): boolean => pkt.view.getUint32(pass.offset + 24, true) > 0;
+
 function overOf(pkt: PacketView, window: Size, shown: Size, rect: NdcRect, most: MostLines): Over | undefined {
   const { passes } = pkt;
   const scene = passes.map((it) => it.kind).lastIndexOf(PassKind.Scene3D);
-  const from = passes.findIndex((it, i) => i > scene && it.kind === PassKind.Sprites2D && (it.flags & PassFlags.Window) !== 0);
+  const from = passes.findIndex((it, i) => i > scene && it.kind === PassKind.Sprites2D && (it.flags & PassFlags.Window) !== 0 && holds(pkt, it));
   if (scene < 0 || from < 0) return undefined;
   const { less, ...size } = atMost(shown, most.letterLines);
   if (size.height <= window.height) return undefined;
