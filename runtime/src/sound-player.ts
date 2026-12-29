@@ -23,6 +23,8 @@ const TOO_LATE = 0.25;
 const LONG = 3;
 /** A sound that has so much left when the game ends it plays to its end: the page is a little behind the game. */
 const LEFT = 0.15;
+/** Words that somebody says are heard from the first one on, also when their recording was ready only so many seconds later. */
+const PATIENT = 1.5;
 /** Loops that began within so many seconds of the game began together. */
 const TOGETHER = 0.005;
 /** How much louder than a loudspeaker all sounds together may be before they are cut hard. */
@@ -41,6 +43,8 @@ interface Playing {
   loops: boolean;
   /** Seconds of the game at which it began. */
   began: number;
+  /** Seconds that spoken words are behind the game. */
+  behind: number;
   over: boolean;
 }
 
@@ -264,8 +268,9 @@ export class SoundPlayer {
     // A blow is heard at once. Loops have time, so all that begin together do so with the same sample.
     const when = v.loops || long ? now + SOON : now;
     // What ends by itself belongs to what is seen, so it is where the game is. A loop that comes late begins at its beginning.
-    let place = v.loops ? this.joined(v, began, when) : late <= PUNCTUAL ? 0 : v.time + (this.time() - this.since) * v.pitch;
-    if (!v.loops && (place >= seconds || (late > TOO_LATE && seconds < LONG))) return;
+    const spoken = asset.group === 'voice' && !v.loops && late <= PATIENT;
+    let place = v.loops ? this.joined(v, began, when) : late <= PUNCTUAL || spoken ? 0 : v.time + (this.time() - this.since) * v.pitch;
+    if (!v.loops && !spoken && (place >= seconds || (late > TOO_LATE && seconds < LONG))) return;
     if (place < 1e-4) place = 0;
     if (long && !long.piece(Math.round((loopFrom === undefined ? place : wrap(place, loopFrom, seconds)) * context.sampleRate))) return;
 
@@ -297,7 +302,7 @@ export class SoundPlayer {
         this.follow();
       },
     };
-    const p = { loudness, side, toRoom, loops: v.loops, began, over: false } as Playing;
+    const p = { loudness, side, toRoom, loops: v.loops, began, behind: spoken ? Math.max(0, late) : 0, over: false } as Playing;
     p.voice = long ? new LongVoice(context, long, loudness, how) : new WholeVoice(context, buffer as AudioBuffer, loudness, how);
     this.voices.set(v.id, p);
   }
@@ -318,7 +323,7 @@ export class SoundPlayer {
 
   /** The game has no such sound any more: it is over, or something else took its place. */
   private leave(p: Playing): void {
-    if (p.voice.left() > LEFT) this.end(p);
+    if (p.voice.left() > LEFT + p.behind) this.end(p);
   }
 
   private end(p: Playing): void {

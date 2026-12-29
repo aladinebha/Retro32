@@ -97,8 +97,9 @@ const ASSETS: AssetEntry[] = [
   { id: 'wind', kind: 'sound', source: 'builtin:tone', group: 'ambience', tone: tone(1.795), loopFrom: 0.5 },
   { id: 'song', kind: 'sound', source: 'assets/song.ogg', group: 'music', seconds: 5 },
   { id: 'long', kind: 'sound', source: 'builtin:tone', tone: tone(9.795) },
+  { id: 'words', kind: 'sound', source: 'builtin:tone', group: 'voice', tone: tone(1.795) },
 ];
-const [HIT, WIND, SONG, LONG] = [2, 3, 4, 5];
+const [HIT, WIND, SONG, LONG, WORDS] = [2, 3, 4, 5, 6];
 
 interface Said {
   id: number;
@@ -223,6 +224,25 @@ test('a sound that comes a little late starts at its beginning; one that comes t
   const offsets = context.sources.map((s) => Number(s.started?.offset.toFixed(3)));
   assert.deepEqual(offsets, [0, 0.2, 4, 0], 'a loop begins at its beginning, however late it comes');
   wait(0.1);
+});
+
+test('words are heard from the first one on when their recording was late, and to the last one', async () => {
+  const { context, player, wait, make } = stage();
+  await make(WORDS);
+  player.hear(
+    list([
+      { id: 1, sound: WORDS, time: 0.6 },
+      { id: 2, sound: WORDS, time: 1.7 },
+    ]),
+  );
+  assert.deepEqual(
+    context.sources.map((s) => s.started?.offset),
+    [0],
+    'one that is a second and a half late is not heard any more',
+  );
+  wait(1.3);
+  player.hear(list([]));
+  assert.equal(context.sources[0]?.stopped, undefined, 'the game thinks that it is over, and it is not');
 });
 
 test('loops that began together stay together, also when one of them is ready later', async () => {
@@ -382,7 +402,10 @@ test('sounds are made before they are needed, those of the first scene first, un
 test('in another scene the sounds that are needed soon take the place of those that are far away', async () => {
   const context = new FakeContext();
   // Half of the memory has room for the 1 s and the 2 s, or for the 10 s alone.
-  const bank = new SoundBank(context as unknown as BaseAudioContext, ASSETS, { read: () => Promise.reject(new Error('x')), memory: 1_600_000 });
+  const bank = new SoundBank(context as unknown as BaseAudioContext, ASSETS.slice(0, WORDS - 1), {
+    read: () => Promise.reject(new Error('x')),
+    memory: 1_600_000,
+  });
   const settled = async (): Promise<void> => {
     for (let i = 0; i < 40; i++) await new Promise((done) => setTimeout(done, 5));
   };
