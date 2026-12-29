@@ -65,7 +65,7 @@ to the shipped build").
 | Invalid messages from the runtime page to the shell | 20 | Shell | frame removed | "keeps sending malformed messages" |
 | Messages from the runtime page to the shell | 600 a second; the shell draws at most 10 times a second; game status text up to 4,096 characters; a dump only when the shell asked | Shell, runtime page | frame removed (rate); text cut or message dropped | "floods the shell with well-formed messages", message tests |
 | WebAssembly memory | 256 MiB (4,096 pages): the largest project that is accepted takes about 150 MiB while it is loaded | Linker flag (`--max-memory`), checked by `pnpm build:wasm`, which reads the module's memory section and fails unless it is one 32-bit memory with that maximum | allocation fails inside the core | `tools/src/wasm-memory.test.ts` and the build itself |
-| Script size | 256 KiB each, 2 MiB per project, 256 scripts | Compiler and loader | compile error | compiler tests |
+| Script size | 256 KiB each, 512 KiB compiled with all that it imports, 2 MiB per project, 256 scripts | Compiler and loader | compile error | compiler tests |
 | Entity handles a script holds | Dead entities are dropped from the host's handle cache when it reaches 1,024 (then twice what is left) | Script host | none (memory stays bounded for games that spawn and destroy all day) | `tools/src/scripts-host.test.ts` (18,000 spawns, under 2,048 cached) |
 
 ## What is not enforced

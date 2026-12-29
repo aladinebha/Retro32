@@ -23,7 +23,12 @@ import { resolveScript, SCRIPT_FILE } from './script-imports.ts';
 /** The TypeScript compiler API, as the caller loaded it. */
 export type TypeScript = typeof TS;
 
-export const SCRIPT_LIMITS = { sourceBytes: LIMITS.scriptBytes, totalBytes: LIMITS.totalScriptBytes, scripts: LIMITS.scripts } as const;
+export const SCRIPT_LIMITS = {
+  sourceBytes: 256 * 1024,
+  compiledBytes: LIMITS.scriptBytes,
+  totalBytes: LIMITS.totalScriptBytes,
+  scripts: LIMITS.scripts,
+} as const;
 
 export interface ScriptSource {
   /** Asset id in the project file. */
@@ -605,13 +610,13 @@ export function checkOutputs(scripts: readonly CompiledScript[], diagnostics: Co
   for (const s of scripts) {
     const bytes = new TextEncoder().encode(s.code).length;
     total += bytes;
-    if (bytes > SCRIPT_LIMITS.sourceBytes)
+    if (bytes > SCRIPT_LIMITS.compiledBytes)
       diagnostics.push({
         code: CODES.size,
         file: s.file,
         line: 0,
         column: 0,
-        message: `the compiled script is ${bytes} bytes; the limit is ${SCRIPT_LIMITS.sourceBytes}`,
+        message: `the compiled script is ${bytes} bytes; the limit is ${SCRIPT_LIMITS.compiledBytes}`,
       });
   }
   if (total > SCRIPT_LIMITS.totalBytes)

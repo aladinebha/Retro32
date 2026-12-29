@@ -81,6 +81,19 @@ test('the scene is there first, and a small game as a whole soon after', async (
   assert.deepEqual(SceneArt.filesOf(row(4), new SceneMap(row(4)), 's2'), ['assets/all.png', 'assets/a2.png', 'assets/b2.png']);
 });
 
+test('an effect is no picture itself, but the scene that names it has its pictures from the start', async () => {
+  const p = row(2) as unknown as { assets: object[]; scenes: { uses: string[] }[] };
+  p.assets.push({ id: 'dust', kind: 'effect', source: 'builtin:effect', effect: { file: '', pictures: { 'dot.png': 'b1' } } });
+  p.scenes[0]?.uses.push('dust');
+  const project = p as unknown as ProjectFile;
+  const r = rig(project);
+  await r.into();
+  assert.deepEqual([r.art.held, r.problems], [['all', 'a0', 'b0', 'b1'], []]);
+  assert.deepEqual(SceneArt.filesOf(project, new SceneMap(project), 's0'), ['assets/all.png', 'assets/a0.png', 'assets/b0.png', 'assets/b1.png']);
+  await settle();
+  assert.deepEqual([r.art.held, r.problems], [['all', 'a0', 'b0', 'b1', 'a1'], []]);
+});
+
 test('a long game takes the same memory in every scene, and has the next one ready', async () => {
   const r = rig(row(30), { ahead: 5 * EACH });
   await r.into();

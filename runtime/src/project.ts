@@ -32,7 +32,7 @@ export interface InputSettings {
 /** One asset of any kind; what belongs to another kind is not there. */
 export interface AssetEntry extends Sheet, Partial<Omit<SoundAsset, 'id' | 'kind' | 'source'>> {
   id: string;
-  kind: 'atlas' | 'texture' | 'mesh' | 'script' | 'sound';
+  kind: 'atlas' | 'texture' | 'mesh' | 'script' | 'sound' | 'effect';
   source: string;
   repeat?: boolean;
   /** Meshes: how a simple shape is made. */

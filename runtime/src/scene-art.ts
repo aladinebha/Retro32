@@ -9,7 +9,7 @@
  */
 import type { Renderer } from '@retro32/renderer';
 import type { ImageData8, ResourceKind } from '@retro32/renderer/resources';
-import { bindOne, handlesOf } from './assets.ts';
+import { bindOne, handlesOf, isArt } from './assets.ts';
 import { readModelFile } from './model-file.ts';
 import { decodingPng, pngSize } from './png.ts';
 import { inPortions } from './portions.ts';
@@ -92,7 +92,7 @@ export class SceneArt implements Art {
   /** The files that the scene cannot be drawn without. */
   static filesOf(project: ProjectFile, map: SceneMap, scene: string): string[] {
     const needs = map.needs(scene);
-    return [...new Set((project.assets ?? []).flatMap((a) => (needs.has(a.id) && a.kind !== 'sound' && isFile(a) ? [a.source] : [])))];
+    return [...new Set((project.assets ?? []).flatMap((a) => (needs.has(a.id) && isArt(a) && isFile(a) ? [a.source] : [])))];
   }
 
   /** Bytes of everything that is here. */
@@ -149,8 +149,8 @@ export class SceneArt implements Art {
     const placesOf = (ids: Iterable<string>): number[] =>
       [...ids].flatMap((id) => {
         const place = this.places.get(id);
-        const kind = place === undefined ? undefined : this.assets[place]?.kind;
-        return place === undefined || kind === 'script' || kind === 'sound' ? [] : [place];
+        const asset = place === undefined ? undefined : this.assets[place];
+        return place === undefined || !asset || !isArt(asset) ? [] : [place];
       });
     const needed = placesOf(this.map.needs(this.scene));
     this.needed = needed.length;

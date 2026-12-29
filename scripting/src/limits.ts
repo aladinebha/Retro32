@@ -37,8 +37,8 @@ export const LIMITS = {
   textChars: 64 * 1024,
   /** Characters of the game status the runtime page shows the shell (the shell draws it every few frames). */
   statusChars: 4096,
-  /** Source files: size of one compiled script and of all of a project's (bytes). */
-  scriptBytes: 256 * 1024,
+  /** One compiled script, with everything that it imports. */
+  scriptBytes: 512 * 1024,
   totalScriptBytes: 2 * 1024 * 1024,
   /** Fixed steps one frame request may ask for. */
   stepsPerFrame: 16,

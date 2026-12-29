@@ -66,9 +66,12 @@ export interface ResourceSink {
   createMesh(id: number, mesh: MeshData): void;
 }
 
+/** The renderer has something of it: a sheet, a picture or a model. An effect is no such thing itself, but the pictures that it names are. */
+export const isArt = (a: Pick<AssetEntry, 'kind'>): boolean => a.kind === 'atlas' || a.kind === 'texture' || a.kind === 'mesh';
+
 /** The files that a project is drawn with, each once: the pictures (`assets/hero.png`) and models (`assets/hero.glb`) that its assets name. */
 export function artFiles(assets: readonly AssetEntry[] = []): string[] {
-  return [...new Set(assets.filter((a) => a.kind !== 'script' && a.kind !== 'sound' && a.source.startsWith('assets/')).map((a) => a.source))];
+  return [...new Set(assets.filter((a) => isArt(a) && a.source.startsWith('assets/')).map((a) => a.source))];
 }
 
 /** What was in the files of a project, by their path in it. */
@@ -106,7 +109,7 @@ export function modelProblem(asset: Pick<AssetEntry, 'joints'>, { bones }: Model
 
 export interface BoundAsset {
   id: string;
-  kind: Exclude<AssetEntry['kind'], 'script' | 'sound'>;
+  kind: 'atlas' | 'texture' | 'mesh';
   /** Renderer resource ID of this asset's kind. */
   handle: number;
   source: string;
@@ -127,7 +130,7 @@ export function bindAssets(sink: ResourceSink, assets: readonly AssetEntry[] = [
   const out: BoundAsset[] = [];
   const handles = handlesOf(assets);
   assets.forEach((a, i) => {
-    if (a.kind === 'script' || a.kind === 'sound') return;
+    if (a.kind !== 'atlas' && a.kind !== 'texture' && a.kind !== 'mesh') return;
     const own = handles[i] as readonly number[];
     bindOne(sink, a, own, { picture: pictures.get(a.source), model: models.get(a.source) });
     out.push({ id: a.id, kind: a.kind, handle: own[0] as number, source: a.source });

@@ -292,7 +292,7 @@ a stable code and says what to use instead:
 | `RETRO32-1008` | No default export that is a class extending `Behavior`, in a file that is not code for others either | |
 | `RETRO32-1009` | `vars.get`, `vars.set` or `vars.delete` with a name that the project does not declare | declare it (the message offers it in the editor), or the name it was meant to be |
 | `RETRO32-1010` | `let` or `var` at the top of a script that others import: each of them has its own copy | `vars`, or a `const` |
-| `RETRO32-1020` | A script over 256 KiB, or all scripts over 2 MiB, or more than 256 scripts | |
+| `RETRO32-1020` | A file over 256 KiB, a compiled script (with all that it imports) over 512 KiB, or all scripts over 2 MiB, or more than 256 scripts | |
 | `RETRO32-1021` | A script path that does not look like `scripts/name.ts` (lower-case letters, digits, `-` and `_`), or an asset id that is not lower-case letters, digits, `-` and `_` (at most 64 characters): the id becomes a file name and a URL | |
 | `RETRO32-1030` | The bundler failed | read the message |
 | `RETRO32-1040` | The editor's checker could not run (its Worker failed or did not answer), so the script was saved without being checked | change the script again, or reload the page |
