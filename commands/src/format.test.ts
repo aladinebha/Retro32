@@ -1,14 +1,14 @@
-/** The size of the canonical text is worked out without writing it, so it has to be the size of that text to the byte. */
+/** The size of what the engine gets is worked out without writing it, so it has to be the size of that text to the byte. */
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { formatProject, formattedBytes } from './format.ts';
+import { jsonBytes } from './format.ts';
 import { deepFreeze, type Json, type JsonObject } from './json.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
-const real = (v: Json): number => new TextEncoder().encode(formatProject(v, undefined)).length;
+const real = (v: Json): number => new TextEncoder().encode(JSON.stringify(v)).length;
 
-test('the measured size is the size of the file, for every example', () => {
+test('the measured size is the size of the text, for every example', () => {
   let seen = 0;
   for (const name of readdirSync(`${root}examples`)) {
     let text: string;
@@ -18,16 +18,16 @@ test('the measured size is the size of the file, for every example', () => {
       continue;
     }
     const project = JSON.parse(text) as JsonObject;
-    assert.equal(formattedBytes(project), new TextEncoder().encode(text).length, name);
+    assert.equal(jsonBytes(project), real(project), name);
     deepFreeze(project);
-    assert.equal(formattedBytes(project), real(project), `${name}, frozen`);
-    assert.equal(formattedBytes(project), real(project), `${name}, remembered`);
+    assert.equal(jsonBytes(project), real(project), `${name}, frozen`);
+    assert.equal(jsonBytes(project), real(project), `${name}, remembered`);
     seen++;
   }
   assert.ok(seen >= 10, `only ${seen} examples`);
 });
 
-test('the measured size is the size of the file, for values made up at random', () => {
+test('the measured size is the size of the text, for values made up at random', () => {
   let seed = 7;
   const random = (n: number): number => {
     seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
@@ -61,17 +61,17 @@ test('the measured size is the size of the file, for values made up at random', 
   };
   for (let i = 0; i < 3000; i++) {
     const v = make(0);
-    assert.equal(formattedBytes(v), real(v), JSON.stringify(v).slice(0, 400));
+    assert.equal(jsonBytes(v), real(v), JSON.stringify(v).slice(0, 400));
     deepFreeze(v);
-    assert.equal(formattedBytes(v), real(v));
+    assert.equal(jsonBytes(v), real(v));
   }
 });
 
-test('a frozen part that is measured at another depth is measured again', () => {
+test('a frozen part counts the same wherever it is', () => {
   const part = deepFreeze({ list: [...Array(40)].map((_, i) => i), more: { a: 1 } }) as unknown as Json;
   const a: Json = { part };
   const b: Json = { x: { y: { z: [part, part] } } };
-  assert.equal(formattedBytes(a), real(a));
-  assert.equal(formattedBytes(b), real(b));
-  assert.equal(formattedBytes(a), real(a));
+  assert.equal(jsonBytes(a), real(a));
+  assert.equal(jsonBytes(b), real(b));
+  assert.equal(jsonBytes(a), real(a));
 });

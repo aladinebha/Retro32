@@ -279,7 +279,7 @@ Rules (and, in the same order, the script host) receive one list of events per s
   applies the same rules; 95 invalid fixtures must be rejected by both for
   their own reason. A file with several errors reports one of them (the
   two validators may pick different ones).
-- The core does not trust its input: project files are limited to 16 MiB and 2,100,000 values,
+- The core does not trust its input: a project is limited to 16 MiB (as compact JSON, the form in which it gets it) and 2,100,000 values,
   256 scenes, 10,000 entities per scene, 1,024 assets, 32 button actions,
   64 events per clip and JSON nesting depth 64. Checks that grow with the
   input sort or binary-search instead of comparing every pair.

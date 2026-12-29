@@ -54,7 +54,7 @@ export {
   STORED_FOLDERS,
 } from './folder.ts';
 export { FolderStore, type FolderStoreOptions, pictureBytes } from './folder-store.ts';
-export { countValues, formatJson, formatProject, formattedBytes } from './format.ts';
+export { countValues, formatJson, formatProject, jsonBytes } from './format.ts';
 export {
   CONDITION_HELP,
   formatReplay,

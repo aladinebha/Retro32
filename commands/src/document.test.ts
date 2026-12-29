@@ -459,7 +459,7 @@ test('values put into the project are copies: the caller keeps no way to change 
   assert.deepEqual(e?.tags, ['a']);
 });
 
-test('a project file the engine would refuse for its size is refused when the change that made it is committed (the file is the formatted text, in bytes)', () => {
+test('a project that the engine would refuse for its size is refused when the change that made it is committed (in bytes, not in characters)', () => {
   const doc = make();
   // 6 million three-byte characters: fewer characters than the engine's 16 MiB, and 18 MB of file, which is more.
   assert.ok(6_000_000 < DOCUMENT_LIMITS.projectBytes);
@@ -472,7 +472,7 @@ test('a project file the engine would refuse for its size is refused when the ch
     }
   })();
   assert.equal(refused?.code, 'VALIDATION_FAILED');
-  assert.match(refused?.message ?? '', /project file would be \d+ bytes long; the engine loads at most 16777216/);
+  assert.match(refused?.message ?? '', /project would be \d+ bytes long; the engine loads at most 16777216/);
   assert.equal(doc.project.note, undefined, 'nothing was changed');
   // Plain characters up to the limit are fine: 12 million bytes of text is a big project and a loadable one.
   edit(doc, (tx) => tx.set('/note', 'x'.repeat(12_000_000)));
@@ -480,26 +480,15 @@ test('a project file the engine would refuse for its size is refused when the ch
   assert.equal(typeof note === 'string' ? note.length : -1, 12_000_000);
 });
 
-test('a story of many small steps cannot grow past what the engine loads, although its compact JSON is far below the limit', () => {
+test('what counts is what the engine gets, not the file with its lines: a figure with many movements is a small project', () => {
   const doc = make();
-  // Each choice is 33 characters of compact JSON and, eight levels in, about 200 of the file.
-  const choices = (depth: number): Json =>
-    depth === 0
-      ? [...Array(6)].map((_, i) => ({ type: 'add', var: 'abcdef'[i] as string, value: 1 }))
-      : // biome-ignore lint/suspicious/noThenProperty: a step of a story, not a promise.
-        [{ type: 'if', when: { var: 'a', gt: depth }, then: choices(depth - 1) }];
-  const dialogue = (n: number): Json => ({ id: `d${n}`, passages: [...Array(150)].map((_, i) => ({ id: `p${i}`, steps: choices(7) })) });
-  edit(doc, (tx) => tx.set('/story', { dialogues: [] }));
-  let refused: string | undefined;
-  for (let n = 0; n < 200 && refused === undefined; n++) {
-    try {
-      edit(doc, (tx) => tx.insert('/story/dialogues/-', dialogue(n)));
-    } catch (e) {
-      refused = (e as Error).message;
-    }
-  }
-  assert.match(refused ?? '', /project file would be \d+ bytes long; the engine loads at most/);
-  const file = new TextEncoder().encode(formatProject(doc.project, undefined)).length;
-  assert.ok(file <= DOCUMENT_LIMITS.projectBytes, `the project that was kept is a file of ${file} bytes`);
-  assert.ok(JSON.stringify(doc.project).length < DOCUMENT_LIMITS.projectBytes / 4, 'the compact JSON alone never gave it away');
+  // A key of a movement is 12 characters of compact JSON and, spread over lines, about 40 of the file.
+  const keys = [...Array(600_000)].map((_, i) => [i / 1000, 0.125]);
+  edit(doc, (tx) => tx.set('/note', keys));
+  assert.ok(new TextEncoder().encode(JSON.stringify(doc.project)).length < DOCUMENT_LIMITS.projectBytes);
+  assert.ok(formatProject(doc.project, undefined).length > 5_000_000);
+  assert.throws(
+    () => edit(doc, (tx) => tx.insert('/scenes/0/entities/-', { id: 9, name: 'y'.repeat(16_000_000) } as unknown as Json)),
+    /project would be \d+ bytes long; the engine loads at most/,
+  );
 });

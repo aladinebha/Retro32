@@ -19,7 +19,7 @@ import { toNewest } from '@retro32/project';
 import { MAX_PROJECT_BYTES, MAX_PROJECT_VALUES } from '@retro32/protocol/limits';
 import { CommandError } from './errors.ts';
 import { contentProblem, FILE_LIMITS, FILE_PATH_HELP, type FileContent, type Files, fileKind, filesOverLimit, sameContent, textFiles } from './files.ts';
-import { countValues, formattedBytes } from './format.ts';
+import { countValues, jsonBytes } from './format.ts';
 import { type Entry, History, nameOf, touchedBy } from './history.ts';
 import {
   arrayIndex,
@@ -463,11 +463,9 @@ export class Document {
       }
     });
     issues.push(...filesOverLimit(files));
-    // The engine refuses a project file over its limit, and the file is the formatted text: spread over lines, a story of many small steps is
-    // more than six times as long as its compact JSON. So the size that is checked is the size of the file, always, and never a guess from the JSON.
-    const bytes = formattedBytes(project);
-    if (bytes > DOCUMENT_LIMITS.projectBytes)
-      issues.push(`the project file would be ${bytes} bytes long; the engine loads at most ${DOCUMENT_LIMITS.projectBytes}`);
+    // The engine gets the project as compact JSON, whatever the files in the folder look like, and refuses one over its limit.
+    const bytes = jsonBytes(project);
+    if (bytes > DOCUMENT_LIMITS.projectBytes) issues.push(`the project would be ${bytes} bytes long; the engine loads at most ${DOCUMENT_LIMITS.projectBytes}`);
     const values = countValues(project);
     if (values > DOCUMENT_LIMITS.projectValues)
       issues.push(`the project would hold ${values} numbers, texts, lists and objects; the engine loads at most ${DOCUMENT_LIMITS.projectValues}`);

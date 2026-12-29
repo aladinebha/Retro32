@@ -5,16 +5,17 @@
  */
 import { readFileSync } from 'node:fs';
 import { type Files, FolderStore, fileBytes, formatProject, type RObject, type Schema } from '@retro32/commands';
+import { MAX_PROJECT_BYTES } from '@retro32/protocol/limits';
 import { DiskFolder } from './headless/disk-folder.ts';
 import { root } from './runtime-build.ts';
 
 export function oneFileForm(project: RObject, files: Files): Map<string, Uint8Array> {
   const schema = JSON.parse(readFileSync(`${root}protocol/project-schema/project.schema.json`, 'utf8')) as Schema;
+  // Spread over lines a project with many movements is three times as long as the engine needs it, and may be more than it loads in one file.
+  let text = formatProject(project, schema);
+  if (Buffer.byteLength(text) > MAX_PROJECT_BYTES) text = JSON.stringify(project);
   const sorted = [...files].sort(([a], [b]) => (a < b ? -1 : 1));
-  return new Map([
-    ['project.json', new TextEncoder().encode(formatProject(project, schema))],
-    ...sorted.map(([path, content]) => [path, fileBytes(content)] as const),
-  ]);
+  return new Map([['project.json', new TextEncoder().encode(text)], ...sorted.map(([path, content]) => [path, fileBytes(content)] as const)]);
 }
 
 /** The project in a folder, whatever form it has there. */
