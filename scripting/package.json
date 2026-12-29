@@ -11,6 +11,7 @@
     "./shell-messages": "./src/shell-messages.ts",
     "./worker-port": "./src/worker-port.ts",
     "./script-imports": "./src/script-imports.ts",
+    "./effects": "./src/effects.ts",
     "./loose": "./src/loose.ts",
     "./limits": "./src/limits.ts",
     "./policy": "./src/policy.ts",

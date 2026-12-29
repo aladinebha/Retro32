@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@akashic-extension/effekseer-for-akashic-engine':
+        specifier: 1.0.0
+        version: 1.0.0
       '@biomejs/biome':
         specifier: ~2.3.15
         version: 2.3.15
@@ -233,6 +236,9 @@ importers:
         version: link:../scripting
 
 packages:
+
+  '@akashic-extension/effekseer-for-akashic-engine@1.0.0':
+    resolution: {integrity: sha512-o+/kW0DCB3w1rmcjUuaXNYkDrIQSL9sK3qpSoQdkfEqMPKJLOANv2dDBX4hv2VidANKkcItALSpB1qLR+Jm4Kg==}
 
   '@biomejs/biome@2.3.15':
     resolution: {integrity: sha512-u+jlPBAU2B45LDkjjNNYpc1PvqrM/co4loNommS9/sl9oSxsAQKsNZejYuUztvToB5oXi1tN/e62iNd6ESiY3g==}
@@ -889,6 +895,8 @@ packages:
     resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
 
 snapshots:
+
+  '@akashic-extension/effekseer-for-akashic-engine@1.0.0': {}
 
   '@biomejs/biome@2.3.15':
     optionalDependencies:

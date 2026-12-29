@@ -2308,7 +2308,7 @@
           "$ref": "#/$defs/assetId"
         },
         "kind": {
-          "enum": ["atlas", "texture", "mesh", "script", "sound"]
+          "enum": ["atlas", "texture", "mesh", "script", "sound", "effect"]
         },
         "source": {
           "type": "string",
@@ -2452,6 +2452,27 @@
             "maxLength": 128
           },
           "description": "Models that bend: the names of their bones, in the order in which the corners of the model number them. An entity that shows the model needs entities with these names below the thing that it hangs from."
+        },
+        "effect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file"],
+          "description": "Effects only, whose source is builtin:effect: sparks, smoke or magic made with Effekseer, which a script starts with world.effect.",
+          "properties": {
+            "file": {
+              "type": "string",
+              "pattern": "^U0tGR[A-Za-z0-9+/]*={0,2}$",
+              "maxLength": 1400000,
+              "description": "The file that Effekseer exports for games (.efk, version 1.7 or older), in base64. Sprites, rings, ribbons and tracks are shown; models, sounds and materials of Effekseer are not."
+            },
+            "pictures": {
+              "type": "object",
+              "maxProperties": 32,
+              "propertyNames": { "minLength": 1, "maxLength": 256 },
+              "additionalProperties": { "$ref": "#/$defs/assetId" },
+              "description": "The pictures that the effect names, and the atlases of the project that they are: { \"Texture/spark.png\": \"spark\" }."
+            }
+          }
         },
         "moves": {
           "$ref": "#/$defs/moves",

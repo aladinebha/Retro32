@@ -182,6 +182,8 @@ export const INVALID_FIXTURE_REASONS: Readonly<Record<string, string>> = {
   'emitter-direction.json': '/ParticleEmitter/direction must have exactly 2 items',
   'emitter-life.json': '/ParticleEmitter/life/0 must be between 0.02 and 60',
   'trail-without-place.json': 'Trail needs Transform3D',
+  'effect-of-another-kind.json': '/assets/1/effect/file',
+  'effect-picture-missing.json': 'not an atlas',
   'body-that-is-solid.json': 'Body3D needs an entity without a Collider3D or a CharacterController3D',
   'body-without-size.json': '/Body3D must have required property',
   'glow-without-texture.json': '/MeshRenderer/glow asset "cube" is not a texture',

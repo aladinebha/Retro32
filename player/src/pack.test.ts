@@ -11,6 +11,7 @@ const page: PageParts = {
   style: 'a{}',
   worker: 'let w;',
   jolt: 'let j;',
+  effekseer: 'let e;',
   core: new Uint8Array([0, 97, 115, 109]),
   licences: 'MIT -- yours',
 };

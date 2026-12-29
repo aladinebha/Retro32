@@ -7,6 +7,7 @@
  *                           opened from a folder
  *   measure.js, measure.css for the measuring copy of a game only (`retro32 publish --measure`)
  *   core.wasm               the core
+ *   effekseer.js            Effekseer, which only a game with effects takes along
  *   jolt.js                 Jolt Physics, which only a game with loose things takes along
  *   LICENSES.txt            the licences of what is in these files
  *
@@ -15,6 +16,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build, transform } from 'esbuild';
+import { buildEffekseer } from './effekseer-build.ts';
 import { pageParts } from './headless/publish-cli.ts';
 import { buildJolt } from './jolt-build.ts';
 import { writeNotices } from './notices.ts';
@@ -59,6 +61,9 @@ export async function buildPlayer(out = PLAYER_DIR): Promise<Record<string, numb
   const jolt = await buildJolt(out);
   sizes['jolt.js'] = jolt.sizes['jolt'] ?? 0;
   built.push(...jolt.built);
+  const effekseer = await buildEffekseer(out);
+  sizes['effekseer.js'] = effekseer.sizes['effekseer'] ?? 0;
+  built.push(...effekseer.built);
   copyFileSync(wasm, `${out}/core.wasm`);
   writeNotices(out, built);
   return sizes;

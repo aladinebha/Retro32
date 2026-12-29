@@ -25,6 +25,10 @@ export const TRAIL_EDGE_RECORD_SIZE = 40;
 export const LIGHTS_2D_HEADER_SIZE = 32;
 export const LIGHT_2D_RECORD_SIZE = 24;
 export const FINISH_HEADER_SIZE = 48;
+/** Header, one draw and one corner of `PASS_3D_EFFECTS`. */
+export const EFFECTS_3D_HEADER_SIZE = 16;
+export const EFFECT_DRAW_RECORD_SIZE = 16;
+export const EFFECT_CORNER_SIZE = 24;
 export const MAX_PASSES = 64;
 export const MAX_TARGET_DIMENSION = 4096;
 /** Lights of one 3D pass besides the sun: a shader has a fixed number of places for them. */
@@ -39,6 +43,7 @@ export const PassKind = {
   Lights2D: 3,
   Finish: 4,
   Scene3D: 16,
+  Effects3D: 17,
   UiOverlay: 32,
   Debug: 48,
 } as const;
@@ -50,6 +55,7 @@ export const PASS_KIND_NAMES: Record<number, string> = {
   3: 'PASS_2D_LIGHTS',
   4: 'PASS_FINISH',
   16: 'PASS_3D_SCENE',
+  17: 'PASS_3D_EFFECTS',
   32: 'PASS_UI_OVERLAY',
   48: 'PASS_DEBUG',
 };
@@ -68,6 +74,8 @@ export const SpriteFlags = {
   BlendAdditive: 1,
 } as const;
 const SPRITE_FLAGS_KNOWN = 0b11 | 0xf0;
+/** `Repeat`: the picture goes on beyond its edges. How it is laid on is where a sprite has it. */
+export const EffectFlags = { Repeat: 1 } as const;
 export const Scene3DFlags = { Fog: 1, Lighting: 2, PixelLight: 4, Antialias: 8, SoftShadow: 16 } as const;
 const SCENE3D_FLAGS_KNOWN = 0b11111;
 /**
@@ -126,6 +134,8 @@ export interface PacketLimits {
   maxDrawsPerPass: number;
   maxBillboardsPerPass: number;
   maxBonesPerPass: number;
+  /** Pictures with four corners in one pass of effects. */
+  maxEffectQuadsPerPass: number;
   /** Largest width or height of a pass target. */
   maxTargetDimension: number;
   /** Largest width x height of one pass target. */
@@ -150,6 +160,7 @@ export const DEFAULT_LIMITS: Readonly<PacketLimits> = {
   maxDrawsPerPass: 4096,
   maxBillboardsPerPass: 16384,
   maxBonesPerPass: 16384,
+  maxEffectQuadsPerPass: 16384,
   maxTargetDimension: 4096,
   maxTargetPixels: MAX_PICTURE_PIXELS,
   maxTargetPixelsPerPacket: PASSES_OF_A_GAME * MAX_PICTURE_PIXELS,
@@ -274,6 +285,7 @@ function validateInner(bytes: Uint8Array, opts: ValidateOptions): PacketView {
     const p: PassView = { index: i, kind: kind as PassKind, flags: pflags, target, viewport, clearRgba, offset, length };
     if (kind === PassKind.Sprites2D) validateSprites(view, p, ctx);
     else if (kind === PassKind.Scene3D) validateScene3D(view, p, ctx);
+    else if (kind === PassKind.Effects3D) validateEffects3D(view, p, ctx);
     else if (kind === PassKind.Lights2D) validateLights2D(view, p, ctx);
     else if (kind === PassKind.Finish) validateFinish(view, p);
     passes.push(p);
@@ -407,6 +419,34 @@ function validateScene3D(v: DataView, p: PassView, ctx: Ctx): void {
     if (flags >>> SpriteFlags.BlendShift > SpriteFlags.BlendAdditive) fail(`${where}: billboard ${i} unknown blend mode`);
     if (v.getUint32(r + 44, true) !== 0) fail(`${where}: billboard ${i} reserved field is not zero`);
   }
+}
+
+function validateEffects3D(v: DataView, p: PassView, ctx: Ctx): void {
+  const o = p.offset;
+  const where = `pass ${p.index} (effects3d)`;
+  if (p.flags !== 0) fail(`${where}: unknown flags`);
+  if (p.length < EFFECTS_3D_HEADER_SIZE) fail(`${where}: payload too short`);
+  const quads = v.getUint32(o, true);
+  const draws = v.getUint32(o + 4, true);
+  if (v.getUint32(o + 8, true) || v.getUint32(o + 12, true)) fail(`${where}: reserved field is not zero`);
+  if (quads > ctx.limits.maxEffectQuadsPerPass) fail(`${where}: ${quads} quads exceed the budget of ${ctx.limits.maxEffectQuadsPerPass}`);
+  if (draws > quads) fail(`${where}: ${draws} draws of ${quads} quads`);
+  const corners = o + EFFECTS_3D_HEADER_SIZE + draws * EFFECT_DRAW_RECORD_SIZE;
+  if (p.length !== corners - o + quads * 4 * EFFECT_CORNER_SIZE) fail(`${where}: length does not match quad_count ${quads}, draw_count ${draws}`);
+  let next = 0;
+  for (let i = 0; i < draws; i++) {
+    const r = o + EFFECTS_3D_HEADER_SIZE + i * EFFECT_DRAW_RECORD_SIZE;
+    const atlas = v.getUint32(r, true);
+    const flags = v.getUint32(r + 4, true);
+    const count = v.getUint32(r + 12, true);
+    if (atlas !== 0 && ctx.opts.hasResource && !ctx.opts.hasResource('atlas', atlas)) fail(`${where}: draw ${i} references missing atlas ${atlas}`);
+    if (flags & ~(EffectFlags.Repeat | SpriteFlags.BlendMask)) fail(`${where}: draw ${i} unknown flags`);
+    if (flags >>> SpriteFlags.BlendShift > SpriteFlags.BlendAdditive) fail(`${where}: draw ${i} unknown blend mode`);
+    if (v.getUint32(r + 8, true) !== next || count === 0) fail(`${where}: draw ${i} does not go on where the one before it ends`);
+    next += count;
+  }
+  if (next !== quads) fail(`${where}: the draws have ${next} of ${quads} quads`);
+  for (let r = corners; r < o + p.length; r += EFFECT_CORNER_SIZE) for (let k = 0; k < 20; k += 4) finite(v.getFloat32(r + k, true), `${where}: corner`);
 }
 
 /** The atlas that a record names in its first number, and the rectangle after it. */
@@ -776,6 +816,34 @@ export function readTrailEdge(pkt: PacketView, pass: PassView, index: number): T
 }
 
 /** The lights of a 2D picture: what has been drawn so far is multiplied by them. The size and the camera are those of the sprites that are lit. */
+export interface EffectDraw {
+  /** 0 for one that has no picture. */
+  atlasId: number;
+  blend: number;
+  repeat: boolean;
+  /** Four corners each. */
+  quads: number;
+}
+
+/** What a pass of effects draws, in its order, and its corners: x, y, z, u, v and rgba8, as numbers and as bits. */
+export function readEffects3D(pkt: PacketView, pass: PassView): { draws: EffectDraw[]; corners: Float32Array; words: Uint32Array } {
+  const v = pkt.view;
+  const count = v.getUint32(pass.offset + 4, true);
+  const draws = Array.from({ length: count }, (_, i) => {
+    const r = pass.offset + EFFECTS_3D_HEADER_SIZE + i * EFFECT_DRAW_RECORD_SIZE;
+    const flags = v.getUint32(r + 4, true);
+    return {
+      atlasId: v.getUint32(r, true),
+      blend: flags >>> SpriteFlags.BlendShift,
+      repeat: (flags & EffectFlags.Repeat) !== 0,
+      quads: v.getUint32(r + 12, true),
+    };
+  });
+  const at = v.byteOffset + pass.offset + EFFECTS_3D_HEADER_SIZE + count * EFFECT_DRAW_RECORD_SIZE;
+  const length = (v.getUint32(pass.offset, true) * 4 * EFFECT_CORNER_SIZE) / 4;
+  return { draws, corners: new Float32Array(v.buffer, at, length), words: new Uint32Array(v.buffer, at, length) };
+}
+
 export interface Lights2DHeader {
   virtualWidth: number;
   virtualHeight: number;

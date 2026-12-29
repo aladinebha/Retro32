@@ -90,6 +90,7 @@ async function handle(data: unknown): Promise<void> {
           wasm: m.wasm,
           project: m.project,
           jolt: m.jolt,
+          effekseer: m.effekseer,
           scripts: m.scripts,
           limits: m.limits,
           record: m.record,

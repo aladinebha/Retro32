@@ -620,8 +620,13 @@ const EXPECTED: &[(&str, &str)] = &[
         "/ParticleEmitter/life/0: must be between 0.02 and 60",
     ),
     ("trail-without-place.json", "/Trail: needs a Transform3D"),
+    ("effect-of-another-kind.json", "must be a file of Effekseer"),
+    ("effect-picture-missing.json", "Texture"),
     ("body-that-is-solid.json", "/Body3D: is loose"),
-    ("body-without-size.json", "/Body3D: must have required property"),
+    (
+        "body-without-size.json",
+        "/Body3D: must have required property",
+    ),
     ("glow-without-texture.json", "/MeshRenderer/glow"),
     (
         "wet-too-strong.json",

@@ -101,6 +101,11 @@ accepted it on 2026-12-19 for this development-only use.
 Loose things (`Body3D`) are moved by **`jolt-physics` 1.1.2** (MIT, no dependencies): Jolt Physics, compiled to WebAssembly by its author. `jolt.js` (3.6 MB, 0.94 MB compressed) is built from its `wasm-compat` file. A game that
 has no loose things does not load it, and a published one does not hold it ([ADR 0077](adr/0077-loose-things.md)).
 
+## Effekseer
+
+Effects are worked out by **Effekseer 1.7** (MIT), in the WebAssembly that DWANGO builds for its own engine: **`@akashic-extension/effekseer-for-akashic-engine` 1.0.0** (MIT, no dependencies). `effekseer.js` (1.7 MB,
+0.52 MB compressed) is built from the part of its file that Emscripten made. A game without effects does not load it, and a published one does not hold it ([ADR 0078](adr/0078-effects.md)).
+
 ## Recast
 
 `retro32 navigation` works out where somebody can walk with **Recast** (Zlib), compiled to WebAssembly by **`@recast-navigation/core`, `/generators` and `/wasm` 0.44.0** (all MIT, no other dependencies, 2.2 MB on disk).

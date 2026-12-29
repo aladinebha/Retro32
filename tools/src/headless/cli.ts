@@ -16,6 +16,7 @@ import { boundedLines } from '@retro32/relay';
 import { zipFileName } from '../../../editor/src/project-zip.ts';
 import { type Approver, approveAll, terminalApprover } from './approvals.ts';
 import { type CliIo, folderOf, scopesOf, UsageError } from './cli-util.ts';
+import { cmdEffect } from './effect-cli.ts';
 import { createHost, type Host } from './host.ts';
 import { cmdNavigation, staleScenes } from './navigation-cli.ts';
 import { publishTo } from './publish-cli.ts';
@@ -63,6 +64,7 @@ export const USAGE = `retro32 — build, check and test a retro32 game from a te
   retro32 describe [command]             list the commands, or describe one in full (JSON)
   retro32 call <command> [json|-]        run one command on the project in --folder (default: the current folder)
   retro32 check [folder]                 open the project, validate it and compile its scripts
+  retro32 effect [folder] <file.efk>     take an effect of Effekseer into the project, with its pictures, for world.effect
   retro32 navigation [folder]            work out where somebody can walk, for physics.path3D: in --scene <id>, or again in every scene that has it
                                          (--radius, --height and --step in metres, --area x,z,x,z for a part of it)
   retro32 test [folder]                  run the project's tests and replays; exit 1 if any fails
@@ -494,6 +496,8 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
       }
       case 'check':
         return await cmdCheck(io, rest[0] ?? values.folder, values.json ?? false, o);
+      case 'effect':
+        return await cmdEffect(io, folderOf(io, rest.length > 1 ? rest[0] : values.folder), rest.length > 1 ? rest[1] : rest[0]);
       case 'navigation':
         return await cmdNavigation(io, folderOf(io, rest[0] ?? values.folder), values);
       case 'test':

@@ -186,6 +186,8 @@ pub enum AssetKind {
     Script,
     /// Something to hear: a file, or a recipe that hosts make a sound from.
     Sound,
+    /// Sparks and smoke made with Effekseer. Hosts play it; scripts start it.
+    Effect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1536,6 +1538,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
         return fail("/assets", format!("at most {MAX_ASSETS} assets"));
     }
     let mut out: Vec<AssetDef> = Vec::new();
+    let mut pictures = Vec::new();
     for (i, item) in a.iter().enumerate() {
         let path = format!("/assets/{i}");
         let o = Obj::new(item, &path)?;
@@ -1564,6 +1567,7 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "vary",
             "tone",
             "tune",
+            "effect",
         ])?;
         let id = name_id(o.req("id")?, &o.at("id"), b"_-")?.to_string();
         if out.iter().any(|x| x.id == id) {
@@ -1575,10 +1579,11 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             "mesh" => AssetKind::Mesh,
             "script" => AssetKind::Script,
             "sound" => AssetKind::Sound,
+            "effect" => AssetKind::Effect,
             _ => {
                 return fail(
                     &o.at("kind"),
-                    "must be one of \"atlas\", \"texture\", \"mesh\", \"script\", \"sound\"",
+                    "must be one of \"atlas\", \"texture\", \"mesh\", \"script\", \"sound\", \"effect\"",
                 );
             }
         };
@@ -1592,6 +1597,13 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             }
         } else if kind == AssetKind::Sound {
             sounds::source_ok(source, &o.at("source"))?;
+        } else if kind == AssetKind::Effect {
+            if source != "builtin:effect" {
+                return fail(
+                    &o.at("source"),
+                    "must be \"builtin:effect\"; the effect itself is in effect",
+                );
+            }
         } else {
             let builtin_ok = source
                 .strip_prefix("builtin:")
@@ -1652,6 +1664,15 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             }
             check_imported(v, &o.at("imported"))?;
         }
+        let effect = o.get("effect");
+        if effect.is_some() != (kind == AssetKind::Effect) {
+            return fail(&o.at("effect"), "every effect has it, and nothing else");
+        }
+        if let Some(v) = effect {
+            for (path, picture) in check_effect(v, &o.at("effect"))? {
+                pictures.push((path, picture));
+            }
+        }
         let mut joints = Vec::new();
         if let Some(v) = o.get("joints") {
             let path = o.at("joints");
@@ -1704,6 +1725,12 @@ fn load_assets(v: &Value, markers: &mut MarkerTable, pivot: PivotMode) -> R<Vec<
             moves: Rc::new(moves),
         });
     }
+    for (path, id) in pictures {
+        let known = out.iter().any(|a| a.id == id && a.kind == AssetKind::Atlas);
+        if !known {
+            return fail(&path, format!("\"{id}\" is not an atlas of the project"));
+        }
+    }
     let mut next = out.len() as AssetHandle + 1;
     for sheet in out.iter_mut().filter_map(|a| a.sheet.as_mut()) {
         sheet.first_palette = next;
@@ -1726,6 +1753,31 @@ fn check_imported(v: &Value, path: &str) -> R<()> {
         opt_bool(&o, key, false)?;
     }
     check_mark(&o, "hash")
+}
+
+/// Checks an effect, which only hosts read, and gives where it names which
+/// picture.
+fn check_effect(v: &Value, path: &str) -> R<Vec<(String, String)>> {
+    let o = Obj::new(v, path)?;
+    o.allow(&["file", "pictures"])?;
+    let file = string(o.req("file")?, &o.at("file"), 1_400_000)?;
+    let text = file.trim_end_matches('=');
+    let digit = |c: u8| c.is_ascii_alphanumeric() || c == b'+' || c == b'/';
+    if !file.starts_with("U0tGR") || file.len() - text.len() > 2 || !text.bytes().all(digit) {
+        return fail(
+            &o.at("file"),
+            "must be a file of Effekseer (.efk) in base64",
+        );
+    }
+    let mut out = Vec::new();
+    if let Some(v) = o.get("pictures") {
+        let o = Obj::new(v, &o.at("pictures"))?;
+        for (name, v) in o.entries {
+            let path = o.at(name);
+            out.push((path.clone(), string(v, &path, 64)?.to_string()));
+        }
+    }
+    Ok(out)
 }
 
 /// Eight digits by which tools see whether something was changed.
@@ -2653,6 +2705,7 @@ fn kind_name(k: AssetKind) -> &'static str {
         AssetKind::Mesh => "a mesh",
         AssetKind::Script => "a script",
         AssetKind::Sound => "a sound",
+        AssetKind::Effect => "an effect",
     }
 }
 

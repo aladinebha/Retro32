@@ -49,6 +49,7 @@ First message. Loads the core and the scripts; answered by `ready`.
 | `record` | Optional: what the game kept when it ended last (the `record` of a `frame`), at most 262,144 characters. The core reads it like the file of a stranger, and `ready` says what came of it |
 | `begin` | Optional: `"new"` begins the game from the start (the default), `"saved"` where it was saved, and `"wait"` not before a `begin` message: everything is ready then, and the scripts are loaded |
 | `jolt` | Optional: Jolt Physics, for a game with loose things: `url`, an address on the runtime origin (`/jolt.js`), or `code`, its text (at most 8,388,608 characters). The Worker imports it before the lockdown |
+| `effekseer` | Optional: Effekseer, for a game with effects: `url`, an address on the runtime origin (`/effekseer.js`), or `code`, its text (at most 4,194,304 characters). The Worker imports it before the lockdown |
 | `goesOver` | Optional: `true` when another game follows this one. The frame in which a script calls `world.nextGame()` then ends with that step, so that nothing of a new game happens |
 
 ### `toWorker.begin`

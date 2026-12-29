@@ -45,6 +45,7 @@
     "build:scripts": "node tools/src/build-demo.ts --scripts"
   },
   "devDependencies": {
+    "@akashic-extension/effekseer-for-akashic-engine": "1.0.0",
     "@biomejs/biome": "~2.3.15",
     "@recast-navigation/core": "0.44.0",
     "@recast-navigation/generators": "0.44.0",

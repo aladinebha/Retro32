@@ -8,7 +8,7 @@
  *
  * The script Worker's Content Security Policy comes from the response that delivered its script, so the Worker
  * file and every file a script could be imported from get the strict one: no network, no `eval`, no nested
- * Workers, and scripts only from `/game/`, and Jolt Physics (`/jolt.js`), which the Worker loads by itself.
+ * Workers, and scripts only from `/game/`, and Jolt Physics and Effekseer (`/jolt.js`, `/effekseer.js`), which the Worker loads by itself.
  */
 
 /** Features the pages and the Worker never need; denied in every response. */
@@ -56,12 +56,12 @@ export function runtimePageCsp(shellOrigin: string): string {
   ].join('; ');
 }
 
-/** The policy of the script Worker: scripts may only be imported from `/game/`, the Worker itself takes `/jolt.js`, and nothing may leave. */
+/** The policy of the script Worker: scripts may only be imported from `/game/`, the Worker itself takes `/jolt.js` and `/effekseer.js`, and nothing may leave. */
 export function workerCsp(runtimeOrigin: string): string {
   return [
     "default-src 'none'",
     "connect-src 'none'",
-    `script-src ${runtimeOrigin}/game/ 'wasm-unsafe-eval' ${runtimeOrigin}/jolt.js`,
+    `script-src ${runtimeOrigin}/game/ 'wasm-unsafe-eval' ${runtimeOrigin}/jolt.js ${runtimeOrigin}/effekseer.js`,
     "worker-src 'none'",
     "img-src 'none'",
     "base-uri 'none'",
@@ -71,14 +71,14 @@ export function workerCsp(runtimeOrigin: string): string {
 }
 
 /**
- * Whether a (clean, decoded) path gets the Worker's policy: the Worker file, the part of it that is Jolt, the service worker that serves the
+ * Whether a (clean, decoded) path gets the Worker's policy: the Worker file, the parts of it that are Jolt and Effekseer, the service worker that serves the
  * game being edited (it needs no network and imports nothing) and everything under `/game/`. Lower-cased, so on
  * a case-insensitive file system `/Worker.js` or `/GAME/x.js` (the same files) cannot get the page's looser
  * policy instead.
  */
 export function isWorkerPath(pathname: string): boolean {
   const p = pathname.toLowerCase();
-  return p === '/worker.js' || p === '/sw.js' || p === '/jolt.js' || p.startsWith('/game/');
+  return p === '/worker.js' || p === '/sw.js' || p === '/jolt.js' || p === '/effekseer.js' || p.startsWith('/game/');
 }
 
 /** The policy of the shell page. */

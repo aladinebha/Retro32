@@ -183,6 +183,9 @@ export type ScriptBundle = ReturnType<typeof scriptBundle>;
 /** Where the Worker takes Jolt Physics from: an address, or its text, as with a script. */
 export const joltBundle = shape({ url: optional(text(300)), code: optional(text(LIMITS.joltChars)) });
 export type JoltBundle = ReturnType<typeof joltBundle>;
+/** Where it takes Effekseer from. */
+export const effekseerBundle = shape({ url: optional(text(300)), code: optional(text(LIMITS.effekseerChars)) });
+export type EffekseerBundle = ReturnType<typeof effekseerBundle>;
 
 /** What a game kept when it ended last, as the text that its core wrote. */
 export const recordText = text(LIMITS.recordChars);
@@ -232,6 +235,8 @@ export const toWorker = union({
     project: text(LIMITS.editProjectChars),
     /** Jolt Physics (`jolt.js`), for a game with loose things. */
     jolt: optional(joltBundle),
+    /** Effekseer (`effekseer.js`), for a game with effects. */
+    effekseer: optional(effekseerBundle),
     scripts: list(scriptBundle, LIMITS.scripts),
     limits: optional(shape({ watchdogMs: optional(int(1, 600_000)), stepBudgetMs: optional(int(1, 600_000)), callsPerStep: optional(int(1, 10_000_000)) })),
     /** What the game kept when it ended last. */

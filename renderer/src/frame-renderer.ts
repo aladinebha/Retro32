@@ -17,6 +17,7 @@ import {
   type PassView,
   readBones,
   readDraw3D,
+  readEffects3D,
   readFinish,
   readLight2D,
   readLight3D,
@@ -495,6 +496,7 @@ export class Renderer {
     const contact = this.quality.contact && deep && (h.flags & Scene3DFlags.PixelLight) !== 0 && (h.flags & Scene3DFlags.Lighting) !== 0;
     this.frameUniforms[47] = contact ? 1 + this.quality.lampRays : 0;
     through.sort((a, b) => b.far - a.far || a.which - b.which);
+    const effects = pkt.passes.find((it) => it.kind === PassKind.Effects3D);
     this.backend.scenePass({
       ...size,
       clear: pass.flags & PassFlags.ClearColor ? pass.clearRgba : undefined,
@@ -505,7 +507,7 @@ export class Renderer {
       through: through.map((it) => it.which),
       bones: this.bones,
       boneCount,
-      billboards: this.boards.build(pkt, pass, h, (id) => res.get('atlas', id), smooth),
+      billboards: this.boards.build(pkt, pass, h, (id) => res.get('atlas', id), smooth, effects && readEffects3D(pkt, effects)),
       textureFor: (id) => res.get('atlas', id)?.handle ?? 0,
       smooth,
       antialias: this.quality.antialias && (h.flags & Scene3DFlags.Antialias) !== 0,
@@ -650,6 +652,10 @@ export class Renderer {
           stats.draws3d += h.count;
           stats.billboards += h.billboardCount;
           stats.lights += h.lightCount;
+          stats.passes++;
+        } else if (pass.kind === PassKind.Effects3D) {
+          // Drawn with the scene that they are in.
+          stats.billboards += pkt.view.getUint32(pass.offset, true);
           stats.passes++;
         } else if (pass.kind === PassKind.Lights2D) {
           const at = pass.offset;

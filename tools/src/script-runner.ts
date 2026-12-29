@@ -12,7 +12,8 @@ import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import type { ReplayTarget, StepInput } from '@retro32/runtime';
 import { type Beginning, type Limits, type ScriptBundle, Simulation } from '@retro32/scripting';
-import { hasLooseThings } from '@retro32/scripting/loose';
+import { hasEffects, hasLooseThings } from '@retro32/scripting/loose';
+import { effekseerForNode } from './effekseer-build.ts';
 import { type CompiledScript, compileScripts, formatDiagnostic, readProjectScripts, type ScriptSource } from './script-compiler.ts';
 
 const root = new URL('../../', import.meta.url).pathname;
@@ -83,6 +84,7 @@ export async function startScriptedGame(opts: ScriptedGameOptions): Promise<Scri
       wasm: opts.wasm ?? readWasm(SHIPPED_WASM),
       project: opts.project,
       jolt: hasLooseThings(opts.project) ? { url: 'jolt-physics/wasm-compat' } : undefined,
+      effekseer: hasEffects(opts.project) ? { url: await effekseerForNode() } : undefined,
       scripts: staged.stage(opts.scripts),
       limits: opts.limits,
       record: opts.record,

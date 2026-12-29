@@ -20,6 +20,7 @@ import { MATH_OPS, SET_ERRORS, TILE_NO_MAP } from '@retro32/runtime/engine';
 import { sameHeard, splitSounds } from '@retro32/runtime/sound-list';
 import type * as R32 from 'retro32';
 import { type Bodies, vector } from './bodies.ts';
+import { channels, type Effects } from './effects.ts';
 import { type Diagnostic, ScriptApiError, ScriptFailure, ScriptLimitError } from './errors.ts';
 import type { EventRecord } from './inspect.ts';
 import { LIMITS, type Limits, PACE } from './limits.ts';
@@ -266,6 +267,8 @@ function formatArg(v: unknown): string {
 export class ScriptHost {
   /** Jolt, if the game has loose things. */
   loose: Bodies | undefined;
+  /** Effekseer, if the game has effects. */
+  effects: Effects | undefined;
   /** The module scripts import as `retro32`. */
   readonly api: typeof R32;
   /** The replacement for `console` in scripts. */
@@ -1089,6 +1092,40 @@ export class ScriptHost {
       shake(strength, seconds = 0.4) {
         host.call({ op: 'shake', strength, seconds });
       },
+      effect(id, at, options = {}) {
+        host.count();
+        const place = vector(at, 'world.effect');
+        const { effects } = host;
+        if (!effects?.has(id)) throw new ScriptApiError(`world.effect: there is no effect "${id}" in this project`);
+        const { yaw = 0, pitch = 0, roll = 0, size = 1, speed = 1, color } = options;
+        for (const [n, least, most, what] of [
+          [yaw, -1e4, 1e4, 'yaw'],
+          [pitch, -1e4, 1e4, 'pitch'],
+          [roll, -1e4, 1e4, 'roll'],
+          [size, 0.001, 1000, 'size'],
+          [speed, 0.01, 20, 'speed'],
+        ] as const)
+          if (typeof n !== 'number' || !(n >= least && n <= most)) throw new ScriptApiError(`world.effect: ${what} is a number from ${least} to ${most}`);
+        const playing = effects.play(id, place, [pitch, yaw, roll], size, channels(color), speed);
+        return Object.freeze({
+          get exists() {
+            host.count();
+            return effects.exists(playing);
+          },
+          move(to: R32.Vec3, turned?: number) {
+            host.count();
+            effects.move(playing, vector(to, 'move of an effect'), typeof turned === 'number' ? [pitch, turned, roll] : undefined);
+          },
+          end() {
+            host.count();
+            effects.end(playing);
+          },
+          stop() {
+            host.count();
+            effects.stop(playing);
+          },
+        });
+      },
       pace(rate, seconds = 0.4) {
         host.count();
         if (!(rate >= PACE.slowest && rate <= PACE.fastest))
@@ -1395,12 +1432,14 @@ export class ScriptHost {
     const waits = this.dispatchEvents();
     if (!waits) for (const rec of this.order.slice()) this.invoke(rec, 'onUpdate', this.dt);
     this.loose?.step(this.dt);
+    this.effects?.step();
     this.inStep = false;
     const changed = this.core.stepEnd();
     // What began in this step has its tick, like the other events of it.
     this.noteSounds(this.core.tick - 1);
     if (changed) {
       this.paced.steps = 0;
+      this.effects?.clear();
       this.start();
     }
     return changed;

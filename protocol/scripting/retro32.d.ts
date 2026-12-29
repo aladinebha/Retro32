@@ -445,6 +445,11 @@ declare module 'retro32' {
      */
     shake(strength: number, seconds?: number): void;
     /**
+     * Plays an effect of the project (an asset of the kind `effect`, made with Effekseer) at a place in a 3D scene: a hit, sparks, smoke. It is only to be
+     * seen: nothing meets it, and it is not in the state of the game. At most 128 play at once, and the oldest makes room. A new scene begins without any.
+     */
+    effect(id: string, at: Vec3, options?: EffectOptions): Effect;
+    /**
      * Lets the whole game go slower (or faster) for a moment, and then as before: `world.pace(0.2, 0.5)` is a fifth of its speed for half a second on the
      * player's clock. `rate` is from 0.02 to 4. Nothing changes inside the game: the steps are the same and only come more slowly, with pictures between
      * them, so a test or a record of it stays the same. A new pace takes the place of the last one; `world.pace(1)` ends it. Sounds keep their speed.
@@ -576,6 +581,31 @@ declare module 'retro32' {
     readonly x: number;
     readonly y: number;
     readonly z: number;
+  }
+
+  export interface EffectOptions {
+    /** How it is turned, in radians; with `yaw` it looks where a figure with the same `yaw` looks. */
+    yaw?: number;
+    pitch?: number;
+    roll?: number;
+    /** 2 is twice as large as it was made. */
+    size?: number;
+    /** Every spark is multiplied by it: `#rrggbb` or `#rrggbbaa`. */
+    color?: string;
+    /** 2 is twice as fast as it was made. */
+    speed?: number;
+  }
+
+  /** An effect that was started. One that is over does nothing any more. */
+  export interface Effect {
+    /** Whether anything of it is still there. */
+    readonly exists: boolean;
+    /** Puts it somewhere else, and turns it if `yaw` is given: a torch that is carried. */
+    move(at: Vec3, yaw?: number): void;
+    /** Nothing new comes out of it, and what is there goes on to its end. */
+    end(): void;
+    /** It is gone at once. */
+    stop(): void;
   }
 
   export interface PhysicsApi {

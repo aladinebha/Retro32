@@ -4,8 +4,8 @@
  * maps, the pictures, the models and the sounds. Paths are built from checked names only, and every file has a size cap.
  */
 import { type ProjectFile, SceneArt, SceneMap } from '@retro32/runtime';
-import { hasLooseThings } from '@retro32/scripting/loose';
-import type { JoltBundle, ScriptBundle } from '@retro32/scripting/messages';
+import { hasEffects, hasLooseThings } from '@retro32/scripting/loose';
+import type { EffekseerBundle, JoltBundle, ScriptBundle } from '@retro32/scripting/messages';
 import { ART_SOURCE_PATTERN, ASSET_ID_PATTERN, GAME_ID_PATTERN, SOUND_SOURCE_PATTERN } from '@retro32/scripting/shell-messages';
 
 export const GAME_ID = GAME_ID_PATTERN;
@@ -33,6 +33,11 @@ export async function fetchText(path: string): Promise<string> {
   const bytes = await fetchBytes(path);
   if (bytes.byteLength > MAX_FILE_BYTES) throw new Error(`${path} is larger than ${MAX_FILE_BYTES} bytes`);
   return new TextDecoder().decode(bytes);
+}
+
+/** Effekseer, if the game with this project text has effects. */
+export function effekseerFor(project: string): EffekseerBundle | undefined {
+  return hasEffects(project) ? { url: '/effekseer.js' } : undefined;
 }
 
 /** Jolt Physics, if the game with this project text has loose things. */

@@ -6,6 +6,7 @@
  * Vertex layout (24 bytes): x, y, z in metres, u, v, rgba8 colour.
  */
 import {
+  type EffectDraw,
   newBillboard,
   type PacketView,
   type PassView,
@@ -18,16 +19,29 @@ import {
 } from '@retro32/protocol';
 import type { AtlasSizeLookup, SpriteBatch } from '../renderer-2d/sprite-batch.ts';
 
+/** What effects are made of (`readEffects3D`). */
+export interface Effects {
+  draws: readonly EffectDraw[];
+  corners: Float32Array;
+  words: Uint32Array;
+}
+
 export const BILLBOARD_VERTEX_STRIDE = 24;
 const WORDS = BILLBOARD_VERTEX_STRIDE / 4;
 /** Two triangles for each, in the order of the corners. */
 const TURN = [0, 1, 2, 0, 2, 3];
+/** The corners of an effect's quad come row by row. */
+const EFFECT_TURN = [0, 1, 2, 3, 2, 1];
+
+export interface BoardDraw extends SpriteBatch {
+  repeat?: boolean;
+}
 
 export interface BillboardBatch {
   vertices: Float32Array<ArrayBuffer>;
   /** Six for each picture; there are no indices. */
   vertexCount: number;
-  batches: SpriteBatch[];
+  batches: BoardDraw[];
 }
 
 export class BillboardBatcher {
@@ -35,9 +49,9 @@ export class BillboardBatcher {
   private words = new Uint32Array(0);
   private one = newBillboard();
 
-  build(pkt: PacketView, pass: PassView, header: Scene3DHeader, atlasSize: AtlasSizeLookup, smooth: boolean): BillboardBatch | undefined {
+  build(pkt: PacketView, pass: PassView, header: Scene3DHeader, atlasSize: AtlasSizeLookup, smooth: boolean, effects?: Effects): BillboardBatch | undefined {
     const n = header.billboardCount;
-    const room = n + header.trailCount;
+    const room = n + header.trailCount + (effects ? effects.corners.length / WORDS / 4 : 0);
     if (room === 0) return undefined;
     if (this.vertices.length < room * 6 * WORDS) {
       const buffer = new ArrayBuffer(Math.max(64, room) * 6 * BILLBOARD_VERTEX_STRIDE);
@@ -53,7 +67,7 @@ export class BillboardBatcher {
     const ux = m[1]!;
     const uy = m[5]!;
     const uz = m[9]!;
-    const batches: SpriteBatch[] = [];
+    const batches: BoardDraw[] = [];
     let at = 0;
     const drawn = (atlasId: number, blend: number): void => {
       const last = batches.at(-1);
@@ -110,6 +124,18 @@ export class BillboardBatcher {
         drawn(0, edge.flags & TrailFlags.Additive ? SpriteFlags.BlendAdditive : 0);
       }
       before = edge;
+    }
+    let corner = 0;
+    for (const { atlasId, blend, repeat, quads } of effects?.draws ?? []) {
+      const { corners, words } = effects as Effects;
+      batches.push({ atlasId, blend, firstIndex: at / WORDS, indexCount: quads * 6, repeat });
+      for (let i = 0; i < quads; i++, corner += 4)
+        for (const turn of EFFECT_TURN) {
+          const from = (corner + turn) * WORDS;
+          for (let k = 0; k < 5; k++) v[at + k] = corners[from + k] as number;
+          this.words[at + 5] = words[from + 5] as number;
+          at += WORDS;
+        }
     }
     return batches.length > 0 ? { vertices: v, vertexCount: at / WORDS, batches } : undefined;
   }

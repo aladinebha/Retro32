@@ -7,7 +7,7 @@
 import { stateOf, type Translation, textsOf, translationsOf } from '@retro32/protocol/texts';
 import { encodePng, type ImageData8, type ProjectFile, SceneArt, SceneMap } from '@retro32/runtime';
 import { base64OfBytes } from '@retro32/runtime/base64';
-import { hasLooseThings } from '@retro32/scripting/loose';
+import { hasEffects, hasLooseThings } from '@retro32/scripting/loose';
 import { FILES, type GameInfo, type SmallPicture, scriptFile, textsFile } from './info.ts';
 import type { GameLanguage, LanguageFile } from './language.ts';
 import { smallPath } from './small-pictures.ts';
@@ -31,6 +31,8 @@ export interface PageParts {
   core: Uint8Array;
   /** Jolt Physics, for a game with loose things. */
   jolt: string;
+  /** Effekseer, for a game with effects. */
+  effekseer: string;
   /** The licences of the programs in them. */
   licences: string;
 }
@@ -113,6 +115,7 @@ function gameFiles({ project, scripts, files }: GameParts, page: PageParts, text
   return new Map([
     [FILES.core, page.core],
     [FILES.worker, utf8(page.worker)],
+    ...(hasEffects(text) ? [[FILES.effekseer, utf8(page.effekseer)] as [string, Uint8Array]] : []),
     ...(hasLooseThings(text) ? [[FILES.jolt, utf8(page.jolt)] as [string, Uint8Array]] : []),
     [FILES.game, utf8(text)],
     ...texts,

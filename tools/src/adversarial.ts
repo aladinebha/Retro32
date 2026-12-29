@@ -1327,7 +1327,7 @@ async function editGame(browser: Browser, site: Site, canary: Canary, ids: reado
     const tooMuch = await toFrame(
       page,
       site,
-      { type: 'putGame', game: 'edit-toomuch', project: example.project, scripts: [0, 1, 2, 3, 4].map((i) => ({ id: `s${i}`, code: big })) },
+      { type: 'putGame', game: 'edit-toomuch', project: example.project, scripts: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, code: big })) },
       ['gamePut'],
       10_000,
     );

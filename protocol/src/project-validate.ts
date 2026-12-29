@@ -58,7 +58,7 @@ interface SpriteClip {
 }
 interface Asset {
   id: string;
-  kind: 'atlas' | 'texture' | 'mesh' | 'script' | 'sound';
+  kind: 'atlas' | 'texture' | 'mesh' | 'script' | 'sound' | 'effect';
   source: string;
   shape?: Obj;
   joints?: string[];
@@ -70,6 +70,7 @@ interface Asset {
   clips?: Record<string, SpriteClip>;
   font?: { chars: string; widths?: number[] };
   moves?: Record<string, Move>;
+  effect?: { file: string; pictures?: Record<string, string> };
 }
 /** A movement of a figure. */
 interface Move {
@@ -298,6 +299,8 @@ function checkAsset(a: Asset, path: string, errors: string[]): void {
     if (!own && a.joints) errors.push(`${path}/joints only models of the project have joints`);
     if (a.moves) checkMoves(a.moves, undefined, `${path}/moves`, errors);
   } else if (a.moves) errors.push(`${path}/moves only meshes have moves`);
+  if ((a.kind === 'effect') !== (a.effect !== undefined)) errors.push(`${path}/effect every effect has it, and nothing else`);
+  if (a.kind === 'effect' && a.source !== 'builtin:effect') errors.push(`${path}/source must be "builtin:effect"; the effect itself is in effect`);
   if (a.kind === 'sound') checkSound(a as unknown as SoundAsset, path, errors);
 }
 
@@ -802,6 +805,8 @@ export function validateProjectWith(schema: SchemaCheck, data: unknown): string[
   const look = new Index(p, errors);
   p.assets?.forEach((a, i) => {
     checkAsset(a, `/assets/${i}`, errors);
+    for (const [name, id] of Object.entries(a.effect?.pictures ?? {}))
+      if (look.asset(id)?.kind !== 'atlas') errors.push(`/assets/${i}/effect/pictures/${name} "${id}" is not an atlas of the project`);
   });
   p.story?.characters?.forEach((c, i) => {
     checkCharacter(c, `/story/characters/${i}`, look, errors);

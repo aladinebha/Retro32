@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 2,
+  "engineVersion": "0.1.0",
+  "id": "effects",
+  "name": "Effects",
+  "kind": "3d",
+  "settings": {
+    "simulation": {
+      "fixedStepHz": 60,
+      "seed": 1
+    },
+    "render3d": "clean-3d-retro"
+  },
+  "assets": [
+    {
+      "id": "spark",
+      "kind": "atlas",
+      "source": "builtin:hero",
+      "grid": {
+        "cell": [16, 16],
+        "columns": 1,
+        "frames": 1
+      }
+    },
+    {
+      "id": "hit",
+      "kind": "effect",
+      "source": "builtin:effect",
+      "effect": {
+        "file": "QUJDRA=="
+      }
+    }
+  ],
+  "entryScene": "a",
+  "scenes": [
+    {
+      "id": "a",
+      "name": "A",
+      "entities": [
+        {
+          "id": 1,
+          "name": "Camera",
+          "components": {
+            "Transform3D": {
+              "position": [0, 1, 8]
+            },
+            "Camera3D": {}
+          }
+        }
+      ]
+    }
+  ]
+}

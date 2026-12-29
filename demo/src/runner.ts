@@ -22,7 +22,7 @@ import type { Diagnostic, InspectQuery } from '@retro32/scripting';
 import { LIMITS } from '@retro32/scripting/limits';
 import type { LogEntry, RecordNews } from '@retro32/scripting/messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
-import { artOf, fetchBytes, fetchScripts, fetchText, GAME_ID, joltFor } from './game-files.ts';
+import { artOf, effekseerFor, fetchBytes, fetchScripts, fetchText, GAME_ID, joltFor } from './game-files.ts';
 
 /** Log lines kept between two reads of the log. */
 const KEPT_LOGS = 2000;
@@ -138,6 +138,7 @@ async function open(id: string, save?: string): Promise<Outcome<{ info: OpenInfo
       // The Worker gets its own copy of the core's bytes, which it takes over.
       wasm: wasmBytes.slice(0),
       jolt: joltFor(projectText),
+      effekseer: effekseerFor(projectText),
       project: projectText,
       scripts,
       ...(save === undefined ? {} : { record: save, begin: 'saved' }),

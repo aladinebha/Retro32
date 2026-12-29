@@ -82,6 +82,7 @@ each other, and must exactly fill the rest of the packet (no trailing bytes).
 | 3 | `PASS_2D_LIGHTS` | implemented |
 | 4 | `PASS_FINISH` | implemented |
 | 16 | `PASS_3D_SCENE` | implemented |
+| 17 | `PASS_3D_EFFECTS` | implemented; written by the host behind the scene, not by the core |
 | 32 | `PASS_UI_OVERLAY` | reserved; renderer warns once and skips |
 | 48 | `PASS_DEBUG` | reserved; renderer warns once and skips |
 
@@ -320,6 +321,29 @@ Depth test is `less` with back-face culling (counter-clockwise front faces)
 unless `DOUBLE_SIDED` is set. `ANTIALIAS` draws the pass with four samples for
 each pixel. The two backends do not put them at the same places, so smoothed
 edges differ a little between them.
+
+## `PASS_3D_EFFECTS` payload
+
+Sparks and smoke of Effekseer effects ([ADR 0078](../docs/adr/0078-effects.md)). The script Worker puts this pass behind the others of a packet; there is one
+at most. It is drawn as part of the `PASS_3D_SCENE` of the same packet: after its billboards and ribbons, tested against its depth and not written to it,
+with its fog, and in what a wet ground shows. Its flags are 0.
+
+| Offset | Type | Field | Constraint |
+|---:|---|---|---|
+| 0 | u32 | `quad_count` | within the budget |
+| 4 | u32 | `draw_count` | `<= quad_count` |
+| 8 | u32×2 | reserved | `0` |
+
+Then the draws (16 bytes each), which come one after the other in the corners:
+
+| Offset | Type | Field | Constraint |
+|---:|---|---|---|
+| 0 | u32 | `atlas_id` | `0` = none, white |
+| 4 | u32 | `flags` | bit 0 `REPEAT` (the picture goes on beyond its edges), bits 4 to 7 the blend mode as in a sprite |
+| 8 | u32 | `first_quad` | where the draw before it ends |
+| 12 | u32 | `quad_count` | `> 0` |
+
+Then four corners for each quad (24 bytes each), row by row: `f32×3` place in the world, `f32×2` place in the picture (0 to 1), `u32` colour (RGBA8).
 
 ## `PASS_2D_LIGHTS` payload
 

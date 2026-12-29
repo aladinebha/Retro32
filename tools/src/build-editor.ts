@@ -155,7 +155,8 @@ async function main(): Promise<void> {
   // The page of a published game. Its core is the one above.
   await buildPlayer();
   mkdirSync(`${out}/player`, { recursive: true });
-  for (const name of ['player.js', 'player.css', 'worker.js', 'jolt.js', 'LICENSES.txt']) copyFileSync(`${root}dist/player/${name}`, `${out}/player/${name}`);
+  for (const name of ['player.js', 'player.css', 'worker.js', 'jolt.js', 'effekseer.js', 'LICENSES.txt'])
+    copyFileSync(`${root}dist/player/${name}`, `${out}/player/${name}`);
 
   mkdirSync(`${out}/examples`, { recursive: true });
   mkdirSync(`${out}/gallery`, { recursive: true });

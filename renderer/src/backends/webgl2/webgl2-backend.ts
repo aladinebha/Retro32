@@ -161,6 +161,7 @@ export class WebGl2Backend implements Backend {
   /** For textures: hard and laid once, hard and repeated, filtered and laid once, filtered and repeated. */
   private samplers: WebGLSampler[];
   private linear: WebGLSampler;
+  private linearRepeat: WebGLSampler;
   private shadowMap: DepthPicture | undefined;
   private farMap: DepthPicture | undefined;
   private noShadow: WebGLTexture;
@@ -305,6 +306,7 @@ export class WebGl2Backend implements Backend {
     };
     this.samplers = [sampler(false, false, false), sampler(false, true, false), sampler(true, false, true), sampler(true, true, true)];
     this.linear = sampler(true, false, false);
+    this.linearRepeat = sampler(true, true, false);
     // A shader that asks for shadows must be given a picture of them, also when there are none.
     this.noShadow = this.depthTexture(1, 1, true);
 
@@ -841,7 +843,7 @@ export class WebGl2Backend implements Backend {
       const tex = b.atlasId === 0 ? this.white : this.textures.get(input.textureFor(b.atlasId));
       if (!tex) continue;
       this.blend(b.blend);
-      this.source(0, tex.texture, input.smooth ? this.linear : null);
+      this.source(0, tex.texture, input.smooth ? (b.repeat ? this.linearRepeat : this.linear) : b.repeat ? this.samplers[1]! : null);
       gl.drawArrays(gl.TRIANGLES, b.firstIndex, b.indexCount);
     }
     gl.depthMask(true);

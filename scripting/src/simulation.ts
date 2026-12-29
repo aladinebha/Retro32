@@ -6,12 +6,13 @@
  */
 import { GameCore, type RecordInfo, type StepInput } from '@retro32/runtime';
 import { Bodies, startJolt } from './bodies.ts';
+import { Effects, type EffekseerModule } from './effects.ts';
 import { type Diagnostic, ScriptApiError, ScriptFailure } from './errors.ts';
 import { type BehaviorClass, ScriptHost } from './host.ts';
 import { INSPECT_REPLY_CHARS, type InspectQuery } from './inspect.ts';
 import { LIMITS, type Limits } from './limits.ts';
-import { hasLooseThings } from './loose.ts';
-import type { Beginning, JoltBundle, LogEntry, RecordNews, ScriptBundle } from './messages.ts';
+import { hasEffects, hasLooseThings } from './loose.ts';
+import type { Beginning, EffekseerBundle, JoltBundle, LogEntry, RecordNews, ScriptBundle } from './messages.ts';
 import { SourceMap } from './sourcemap.ts';
 
 export interface SimulationOptions {
@@ -21,6 +22,8 @@ export interface SimulationOptions {
   project: string;
   /** Jolt Physics, for a game with loose things: where it is, or its text. */
   jolt?: JoltBundle | undefined;
+  /** Effekseer, for a game with effects. */
+  effekseer?: EffekseerBundle | undefined;
   /** Compiled scripts to load, by asset id. */
   scripts: readonly ScriptBundle[];
   /** Loads a compiled script module from its URL. In the Worker this is dynamic `import()`. */
@@ -88,6 +91,17 @@ async function looseThings(host: ScriptHost, { jolt, addressOf, importModule }: 
   return new Bodies(await startJolt(await importModule(url)), (request) => host.ask(request));
 }
 
+/** Starts Effekseer with the effects of the game. */
+async function effects({ project, effekseer, addressOf, importModule }: SimulationOptions, stepHz: number): Promise<Effects> {
+  const url = effekseer?.url ?? (effekseer?.code === undefined ? undefined : addressOf?.(effekseer.code));
+  if (url === undefined) throw new ScriptFailure({ kind: 'load', message: 'this game has effects, and Effekseer is missing (effekseer.js)' });
+  try {
+    return await Effects.start((await importModule(url)) as EffekseerModule, project, stepHz);
+  } catch (e) {
+    throw new ScriptFailure({ kind: 'load', message: e instanceof Error ? e.message : String(e) });
+  }
+}
+
 export class Simulation {
   readonly core: GameCore;
   readonly host: ScriptHost;
@@ -120,6 +134,7 @@ export class Simulation {
     if (opts.record !== undefined) sim.record = news(core.readRecord(opts.record));
     // Before the lockdown: it takes what Jolt starts with away.
     if (hasLooseThings(opts.project)) sim.host.loose = await looseThings(sim.host, opts);
+    if (hasEffects(opts.project)) sim.host.effects = await effects(opts, core.stepHz);
     opts.beforeScripts?.(sim.host);
     const classes = await sim.loadScripts(opts.scripts);
     sim.host.setScripts(classes);
@@ -226,7 +241,8 @@ export class Simulation {
     let packet: ArrayBuffer | undefined;
     if (alpha !== undefined) {
       const view = this.core.packet(alpha);
-      packet = view.slice().buffer as ArrayBuffer;
+      const whole = this.host.effects?.addTo(view) ?? view;
+      packet = (whole === view ? view.slice() : whole).buffer as ArrayBuffer;
     }
     const t2 = this.opts.now();
     const record = this.takeRecord();

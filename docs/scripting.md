@@ -209,6 +209,28 @@ It lies still until something touches it (`asleep: false` lets it fall at once).
 - What is loose has no parent and no `Collider3D`. At most 1,024 are in a scene; take splinters away after a while.
 - The game becomes 0.94 MB larger to download, once.
 
+### Effects
+
+A hit, sparks, smoke, magic: [Effekseer](https://effekseer.github.io) is a free editor for them. Export one from it as `.efk` (version 1.7 or older) and take it into the project:
+
+```sh
+retro32 effect my-game effects/hit.efk
+```
+
+That makes an asset `hit` of the kind `effect`, and an atlas for every picture that it uses. A script plays it:
+
+```ts
+world.effect('hit', { x, y, z }, { size: 1.2, color: '#ffd8a8' });
+const fire = world.effect('fire', torch, { yaw: 90 });
+fire.move(torch);   // it goes along
+fire.end();         // nothing new comes out of it, and what is there burns down
+```
+
+- One unit in Effekseer is one metre, and one of its frames a sixtieth of a second.
+- Sprites, rings, ribbons and tracks are played, with force fields and animated pictures. Models, sounds, materials and distortion are not; `retro32 effect` says so.
+- At most 128 effects play at once, with 6,000 sparks; then the oldest makes room. They belong to 3D scenes and end with the scene.
+- They are only to be seen: nothing touches them. The game becomes 0.52 MB larger to download, once.
+
 ### Ways through a scene
 
 `physics.path3D(from, to)` needs a surface to walk on. `retro32 navigation <folder> --scene <id>` makes it with [Recast](https://github.com/recastnavigation/recastnavigation) out of the colliders of a 3D scene and

@@ -54,7 +54,7 @@ import { type LogEntry, tryParse } from '@retro32/scripting/messages';
 import { type FromRuntime, type ToRuntime, toRuntime } from '@retro32/scripting/shell-messages';
 import { WorkerFailure, WorkerPort } from '@retro32/scripting/worker-port';
 import { putEditGame } from './edit-store.ts';
-import { artOf, fetchBytes, fetchScripts, fetchSound, fetchText, GAME_ID, joltFor, mapOf } from './game-files.ts';
+import { artOf, effekseerFor, fetchBytes, fetchScripts, fetchSound, fetchText, GAME_ID, joltFor, mapOf } from './game-files.ts';
 import { shortStatus } from './status.ts';
 
 const params = new URLSearchParams(location.search);
@@ -319,6 +319,7 @@ async function openSession(id: string, { record, goOn }: Start = {}, change?: (p
     // The Worker gets its own copy of the core's bytes, which it takes over.
     wasm: wasmBytes.slice(0),
     jolt: joltFor(projectText),
+    effekseer: effekseerFor(projectText),
     project: projectText,
     scripts,
     record,
@@ -468,6 +469,7 @@ async function tryOut({ game, plays }: Extract<ToRuntime, { type: 'tryOut' }>): 
       port = await WorkerPort.create({
         wasm: wasmBytes.slice(0),
         jolt: joltFor(projectText),
+        effekseer: effekseerFor(projectText),
         project: projectText,
         scripts,
         record: save,

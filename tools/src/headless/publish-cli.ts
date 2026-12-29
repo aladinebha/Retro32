@@ -24,6 +24,7 @@ export function pageParts(dir = PLAYER_DIR): PageParts {
     style: text('player.css'),
     worker: text('worker.js'),
     jolt: text('jolt.js'),
+    effekseer: text('effekseer.js'),
     core: new Uint8Array(readFileSync(`${dir}/core.wasm`)),
     licences: text('LICENSES.txt'),
   };

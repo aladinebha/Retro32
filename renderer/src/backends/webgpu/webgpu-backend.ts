@@ -141,6 +141,7 @@ export class WebGpuBackend implements Backend {
   /** On a picture or on the canvas, over it or as light. */
   private compositePipelines: Record<'picture' | 'canvas', Record<Laid, GPURenderPipeline>>;
   private linearClamp: GPUSampler;
+  private linearRepeat: GPUSampler;
   private filteredClamp: GPUSampler;
   private filteredRepeat: GPUSampler;
   private shadowSampler: GPUSampler;
@@ -251,6 +252,7 @@ export class WebGpuBackend implements Backend {
     this.nearestRepeat = device.createSampler({ lodMaxClamp: 0, magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' });
 
     this.linearClamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+    this.linearRepeat = device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
     const filtered = { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: ASLANT_SAMPLES } as const;
     this.filteredClamp = device.createSampler({ ...filtered, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     this.filteredRepeat = device.createSampler({ ...filtered, addressModeU: 'repeat', addressModeV: 'repeat' });
@@ -970,15 +972,16 @@ export class WebGpuBackend implements Backend {
     const vb = this.loose.ensure(bytes);
     this.device.queue.writeBuffer(vb, 0, boards.vertices.buffer, 0, bytes);
     pass.setVertexBuffer(0, vb);
-    const which = input.smooth ? 1 : 0;
+    const samplers = [this.nearestClamp, this.linearClamp, this.nearestRepeat, this.linearRepeat];
     for (const b of boards.batches) {
+      const which = (input.smooth ? 1 : 0) + (b.repeat ? 2 : 0);
       const tex = b.atlasId === 0 ? this.white : this.textures.get(input.textureFor(b.atlasId));
       if (!tex) continue;
       tex.boardGroups[which] ??= this.device.createBindGroup({
         layout: this.boardTexLayout,
         entries: [
           { binding: 0, resource: tex.texture.createView() },
-          { binding: 1, resource: which ? this.linearClamp : this.nearestClamp },
+          { binding: 1, resource: samplers[which]! },
         ],
       });
       pass.setPipeline(pipelines[b.blend] ?? pipelines[0]!);
