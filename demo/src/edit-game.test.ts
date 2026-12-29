@@ -173,7 +173,7 @@ test('a game the editor hands over is checked for sizes in bytes and for one scr
   // 100,000 characters of three bytes each: within the character limit of the message, over the byte limit of a script.
   assert.match(problemWithGame(put({ scripts: [{ id: 'a', code: '€'.repeat(100_000) }] })) ?? '', /"a" is 300000 bytes; the limit is 262144/);
   const big = 'x'.repeat(LIMITS.scriptBytes);
-  assert.match(problemWithGame(put({ scripts: [0, 1, 2, 3, 4].map((i) => ({ id: `s${i}`, code: big })) })) ?? '', /scripts total 1310720 bytes/);
+  assert.match(problemWithGame(put({ scripts: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, code: big })) })) ?? '', /scripts total 2359296 bytes/);
   const map = 'm'.repeat(LIMITS.editMapChars);
   assert.match(problemWithGame(put({ scripts: [0, 1, 2, 3, 4].map((i) => ({ id: `s${i}`, code: '', map })) })) ?? '', /source maps total 10485760 characters/);
   const picture = { source: 'assets/a.png', data: new Uint8Array(3) };

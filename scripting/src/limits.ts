@@ -39,7 +39,7 @@ export const LIMITS = {
   statusChars: 4096,
   /** Source files: size of one compiled script and of all of a project's (bytes). */
   scriptBytes: 256 * 1024,
-  totalScriptBytes: 1024 * 1024,
+  totalScriptBytes: 2 * 1024 * 1024,
   /** Fixed steps one frame request may ask for. */
   stepsPerFrame: 16,
   /** Scripts per project. */

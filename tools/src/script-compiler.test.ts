@@ -180,12 +180,12 @@ test('limits on the number, path and size of scripts are checked before anything
   assert.match((await compileScripts([{ id: 'a', file: 'scripts/a.ts', text: big }])).diagnostics[0]?.message ?? '', /can be at most 262144/);
   const many = Array.from({ length: SCRIPT_LIMITS.scripts + 1 }, (_, i) => ({ id: `s${i}`, file: `scripts/s${i}.ts`, text: ok }));
   assert.match((await compileScripts(many)).diagnostics[0]?.message ?? '', /at most 256 scripts/);
-  const four = Array.from({ length: 5 }, (_, i) => ({
+  const nine = Array.from({ length: 9 }, (_, i) => ({
     id: `s${i}`,
     file: `scripts/s${i}.ts`,
     text: `${ok}\n// ${'y'.repeat(SCRIPT_LIMITS.sourceBytes - 100)}`,
   }));
-  assert.match((await compileScripts(four)).diagnostics[0]?.message ?? '', /total 1\d{6} bytes; a project can have at most 1048576/);
+  assert.match((await compileScripts(nine)).diagnostics[0]?.message ?? '', /total 2\d{6} bytes; a project can have at most 2097152/);
 });
 
 test('unchecked mode (for tests of the runtime defences) skips the checks and nothing else', async () => {
