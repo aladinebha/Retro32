@@ -111,7 +111,10 @@ function definesFor(job: Job, bent: boolean, holes: boolean): { vert: string; fr
       .filter((n) => n !== '')
       .map((n) => `#define ${n}\n`)
       .join('');
-  return { vert: define(bent ? 'BENT' : '', depth ? own : ''), frag: define(depth && !holes ? 'NOTHING' : job === 'colour' && holes ? 'CUT' : own) };
+  return {
+    vert: define(bent ? 'BENT' : '', depth ? own : ''),
+    frag: define(depth && !holes ? 'NOTHING' : job === 'colour' && holes ? 'CUT' : own, depth ? '' : 'LAMP_RAYS'),
+  };
 }
 
 /** Where the textures of the 3D shaders are. The bones have a place of their own, between them. */

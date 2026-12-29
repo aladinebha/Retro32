@@ -36,6 +36,15 @@ vec3 spark(vec3 n, vec3 v, vec3 l, float dull, vec3 own) {
   return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
 }
 
+// Whether a lamp is seen from a place: 1 it is. Only the shader of the colours looks.
+#ifdef LAMP_RAYS
+float lampFree(vec3 at, vec3 lamp, float much);
+#else
+float lampFree(vec3 at, vec3 lamp, float much) {
+  return 1.0;
+}
+#endif
+
 // The lamps that reach a surface: what it scatters, (reach) x (cone) x (how much a side is turned to them), and in `shiny` what a smooth one throws back.
 // `list` says how many they are and which: four bits for each one.
 vec3 lampsOn(vec3 at, vec3 n, vec3 v, float dull, vec3 back, bool smooth_, uvec3 list, out vec3 shiny) {
@@ -56,8 +65,11 @@ vec3 lampsOn(vec3 at, vec3 n, vec3 v, float dull, vec3 back, bool smooth_, uvec3
     vec4 cone = lamps[i + 1];
     if (cone.w > -1.0) much *= smoothstep(cone.w, mix(cone.w, 1.0, 0.25), dot(-l, cone.xyz));
     vec3 light = lamps[i + 2].rgb * much;
-    soft += light * turned;
-    if (smooth_ && much > 0.0) shiny += light * spark(n, v, l, dull, back);
+    vec3 thrown = smooth_ && much > 0.0 ? light * spark(n, v, l, dull, back) : vec3(0.0);
+    vec3 both = light * turned + thrown;
+    float open = lampFree(at, place.xyz, max(both.r, max(both.g, both.b)));
+    soft += light * turned * open;
+    shiny += thrown * open;
   }
   return soft;
 }

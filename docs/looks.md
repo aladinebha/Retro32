@@ -44,7 +44,7 @@ Glow and dark corners do not touch what stands on the screen, so texts stay clea
 
 An entity with `Light` and `"kind": "lamp"` shines from where it is. It has a `range`, a `color`, an `intensity`, and in 3D a `cone` for a torch.
 
-- **In 3D** lamps add to the sun. The sixteen nearest to the camera shine, and eight on a phone; the last of them shine less, so a long street of lamps ends softly. They throw no shadows.
+- **In 3D** lamps add to the sun. The sixteen nearest to the camera shine, and eight on a phone; the last of them shine less, so a long street of lamps ends softly. What stands in the way of a lamp throws a shadow, up to nine metres long, when it is in the picture itself (not in the quality `light`).
 - **In 2D** a lamp can be seen where the scene is dark: set the `light` of the scene to a colour such as `#202840` for a night. Up to 256 shine at once.
 
 **Add, Lamp** in the editor does both.
@@ -162,4 +162,4 @@ drawn again for them. A wet ground draws the scene once more in half its size, a
 
 ## What is not there
 
-Shadows of lamps, mirrors that are not a flat ground, blur by distance or movement, the curved glass of an old television, and textures that say how rough or shiny something is.
+Shadows of lamps from things that are not in the picture, mirrors that are not a flat ground, blur by distance or movement, the curved glass of an old television, and textures that say how rough or shiny something is.

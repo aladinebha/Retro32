@@ -3,7 +3,18 @@ import { test } from 'node:test';
 import type { Quality } from '@retro32/renderer';
 import { Ease } from './ease.ts';
 
-const FULL: Quality = { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: 8, contact: true, finer: 1, lamps: 16 };
+const FULL: Quality = {
+  maxLines: 1440,
+  shadows: true,
+  glow: true,
+  antialias: true,
+  mirrorLines: 540,
+  rays: 8,
+  contact: true,
+  lampRays: 10,
+  finer: 1,
+  lamps: 16,
+};
 
 /** A computer that needs `cost` ms for a picture of 1080 lines with everything in it, and a screen that shows a picture every `refresh` ms. */
 class Computer {

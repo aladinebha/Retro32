@@ -29,7 +29,7 @@ export const DRAW_UNIFORM_SIZE = 192;
  *   vec4 fogColor   (rgb, enabled)
  *   vec4 fogParams  (near, far, metres to which the sun throws shadows, whether the air shows them)
  *   vec4 ambient    (rgb of the light in the shade from above, lighting enabled)
- *   vec4 lightDir   (xyz towards the light, whether there is a picture of how far away everything is)
+ *   vec4 lightDir   (xyz towards the light, 1 + steps of the rays to the lamps when there is a picture of how far away everything is, else 0)
  *   vec4 lightColor (rgb, how often it is looked for in the air)
  *   vec4 style      (snap, affine, colorBits, ditherMode)
  *   vec4 style2     (ditherStrength, targetW, targetH, light for each pixel)

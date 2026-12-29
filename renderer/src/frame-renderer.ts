@@ -134,6 +134,8 @@ export interface Quality {
   rays: number;
   /** Darker corners, and shade where things touch, on surfaces that have depth. */
   contact: boolean;
+  /** Steps of the ray that looks whether something stands between a place and a lamp; 0 lets lamps shine through everything. Needs `contact`. */
+  lampRays: number;
   /** How many times finer the picture is that the sun takes. */
   finer: number;
   /** Lamps that shine at once, at most. */
@@ -142,9 +144,9 @@ export interface Quality {
 
 /** `light` is for phones, `full` for most computers, and `top` for one with a graphics card of its own. */
 export const QUALITY = {
-  light: { maxLines: 1080, shadows: true, glow: true, antialias: true, mirrorLines: 360, rays: 0, contact: false, finer: 1, lamps: 8 },
-  full: { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: 8, contact: true, finer: 1, lamps: 16 },
-  top: { maxLines: 2160, shadows: true, glow: true, antialias: true, mirrorLines: 1080, rays: 16, contact: true, finer: 2, lamps: 16 },
+  light: { maxLines: 1080, shadows: true, glow: true, antialias: true, mirrorLines: 360, rays: 0, contact: false, lampRays: 0, finer: 1, lamps: 8 },
+  full: { maxLines: 1440, shadows: true, glow: true, antialias: true, mirrorLines: 540, rays: 8, contact: true, lampRays: 10, finer: 1, lamps: 16 },
+  top: { maxLines: 2160, shadows: true, glow: true, antialias: true, mirrorLines: 1080, rays: 16, contact: true, lampRays: 18, finer: 2, lamps: 16 },
 } as const satisfies Record<string, Quality>;
 /** The largest picture that the sun takes, in pixels on a side. */
 const LARGEST_SHADOW = 4096;
@@ -491,7 +493,7 @@ export class Renderer {
     }
     packWet(this.frameUniforms, (pkt.frame % 216_000) / 60, windows && others);
     const contact = this.quality.contact && deep && (h.flags & Scene3DFlags.PixelLight) !== 0 && (h.flags & Scene3DFlags.Lighting) !== 0;
-    this.frameUniforms[47] = contact ? 1 : 0;
+    this.frameUniforms[47] = contact ? 1 + this.quality.lampRays : 0;
     through.sort((a, b) => b.far - a.far || a.which - b.which);
     this.backend.scenePass({
       ...size,

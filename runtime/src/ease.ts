@@ -55,6 +55,7 @@ function ladder(most: Quality, lines: number): Rung[] {
     mirrorLines: Math.min(most.mirrorLines, 360),
     rays: 0,
     contact: false,
+    lampRays: 0,
     finer: 1,
     lamps: Math.min(most.lamps, 8),
   };

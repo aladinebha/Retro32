@@ -175,6 +175,8 @@ const MAX_CROSS_ANTIALIAS_RATIO = 0.01;
 /** How closely the two must agree about a case. */
 function crossLimit(name: string): number {
   if (/^look-(room-antialias|room-modern|arms-modern|rain-modern)$|^game-from-the-yard-s(85|120)$/.test(name)) return MAX_CROSS_ANTIALIAS_RATIO;
+  // The edge of a lamp's shadow: whether a ray is stopped is a yes or a no.
+  if (name === 'look-rain-surfaces') return MAX_CROSS_BACKEND_RATIO * 2;
   // A pixel of this picture is four of the others, and so is one that falls on the other side of an edge.
   return name === 'look-room-lines' ? MAX_CROSS_BACKEND_RATIO * 4 : MAX_CROSS_BACKEND_RATIO;
 }

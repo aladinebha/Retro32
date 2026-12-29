@@ -156,6 +156,35 @@ vec3 rough(vec3 n, vec2 uv, float height, vec2 size, vec2 ux, vec2 uy, vec3 px, 
   return normalize(n - (along * right + across * down) * (vSkin.x * 7.0 / sqrt(longest)));
 }
 
+// Whether a lamp is seen from a place: a ray goes there step by step through the picture of how far away everything is. What is not in the picture stops nothing.
+float lampFree(vec3 at, vec3 lamp, float much) {
+  float steps = lightDir.w - 1.0;
+  if (steps < 1.0 || much <= 0.03 || wet2.y > 0.5) return 1.0;
+  vec3 n = normalize(vNormal);
+  vec3 start = at + (dot(n, eye.xyz - at) < 0.0 ? -n : n) * (0.03 + length(eye.xyz - at) * 0.006);
+  vec3 to = lamp - start;
+  float far = length(to);
+  // What holds the lamp does not stand in its light.
+  float reach = min(far - 0.6, 9.0);
+  if (reach <= 0.1) return 1.0;
+  vec4 first = proj * (view * vec4(start, 1.0));
+  vec4 along = proj * (view * vec4(to / far, 0.0));
+  // Along a wall that is seen from the side, one point of the picture is many centimetres deep.
+  float turned = abs(dot(n, normalize(eye.xyz - at)));
+  float least = (0.02 + first.w * 0.004) / clamp(turned * 2.0, 0.2, 1.0);
+  float begin = grain();
+  for (float i = 0.0; i < steps; i += 1.0) {
+    float k = (i + begin) / steps;
+    vec4 on = first + along * (reach * k * (0.35 + 0.65 * k));
+    vec2 uv = on.xy / on.w * 0.5 + 0.5;
+    if (on.w <= 0.05 || min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) >= 1.0) return 1.0;
+    float gap = on.w - proj[3].z / (texelFetch(uFar, ivec2(uv * style2.yz), 0).r + proj[2].z);
+    // Nobody knows how thick a thing is; about as thick as somebody who stands there.
+    if (gap > least && gap < 0.7) return smoothstep(0.75, 1.0, k);
+  }
+  return 1.0;
+}
+
 // How much of the light from all around reaches a place. What stands close to it takes some away: it is looked for in a picture of how far away everything is.
 float openHere(vec3 n) {
   if (lightDir.w < 0.5) return 1.0;

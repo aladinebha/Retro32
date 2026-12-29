@@ -69,32 +69,43 @@ struct Shone {
   shiny: vec3f,
 };
 
-// The lamps that reach a surface: what it scatters, (reach) x (cone) x (how much a side is turned to them), and what a smooth one throws back.
+// One lamp on a surface: what it scatters, (reach) x (cone) x (how much a side is turned to it), and what a smooth one throws back.
+fn lampOn(i: i32, at: vec3f, n: vec3f, v: vec3f, dull: f32, back: vec3f, smooth_: bool) -> Shone {
+  let place = frame.lamps[i];
+  let to = place.xyz - at;
+  let far = dot(to, to);
+  let reach = place.w * place.w;
+  let l = to * inverseSqrt(max(far, 1e-8));
+  let turned = dot(n, l);
+  if (far >= reach || turned <= 0.0) {
+    return Shone(vec3f(0.0), vec3f(0.0));
+  }
+  var much = 1.0 - far / reach;
+  much *= much;
+  let cone = frame.lamps[i + 1];
+  if (cone.w > -1.0) {
+    much *= smoothstep(cone.w, mix(cone.w, 1.0, 0.25), dot(-l, cone.xyz));
+  }
+  let light = frame.lamps[i + 2].rgb * much;
+  var o = Shone(light * turned, vec3f(0.0));
+  if (smooth_ && much > 0.0) {
+    o.shiny = light * spark(n, v, l, dull, back);
+  }
+  return o;
+}
+
+// Which lamp is the one with the number `k` in a list: four bits for each one.
+fn lampAt(list: vec3u, k: i32) -> i32 {
+  return i32((select(list.y, list.z, k >= 8) >> (u32(k & 7) * 4u)) & 15u) * 3;
+}
+
+// The lamps that reach a surface.
 fn lampsOn(at: vec3f, n: vec3f, v: vec3f, dull: f32, back: vec3f, smooth_: bool, list: vec3u) -> Shone {
   var sum = Shone(vec3f(0.0), vec3f(0.0));
-  let count = i32(list.x);
-  for (var k = 0; k < count; k++) {
-    let i = i32((select(list.y, list.z, k >= 8) >> (u32(k & 7) * 4u)) & 15u) * 3;
-    let place = frame.lamps[i];
-    let to = place.xyz - at;
-    let far = dot(to, to);
-    let reach = place.w * place.w;
-    let l = to * inverseSqrt(max(far, 1e-8));
-    let turned = dot(n, l);
-    if (far >= reach || turned <= 0.0) {
-      continue;
-    }
-    var much = 1.0 - far / reach;
-    much *= much;
-    let cone = frame.lamps[i + 1];
-    if (cone.w > -1.0) {
-      much *= smoothstep(cone.w, mix(cone.w, 1.0, 0.25), dot(-l, cone.xyz));
-    }
-    let light = frame.lamps[i + 2].rgb * much;
-    sum.soft += light * turned;
-    if (smooth_ && much > 0.0) {
-      sum.shiny += light * spark(n, v, l, dull, back);
-    }
+  for (var k = 0; k < i32(list.x); k++) {
+    let one = lampOn(lampAt(list, k), at, n, v, dull, back, smooth_);
+    sum.soft += one.soft;
+    sum.shiny += one.shiny;
   }
   return sum;
 }
@@ -356,6 +367,57 @@ fn spark(n: vec3f, v: vec3f, l: vec3f, dull: f32, own: vec3f) -> vec3f {
   return f * min(a * a / (d * d) * nl / (4.0 * mix(max(dot(n, v), 0.0), 1.0, k) * mix(nl, 1.0, k)), 4.0);
 }
 
+// Whether a lamp is seen from a place: a ray goes there step by step through the picture of how far away everything is. What is not in the picture stops nothing.
+fn lampFree(at: vec3f, n: vec3f, lamp: vec3f, pixel: vec2f) -> f32 {
+  let steps = frame.lightDir.w - 1.0;
+  let from_ = at + n * (0.03 + length(frame.eye.xyz - at) * 0.006);
+  let to = lamp - from_;
+  let long = length(to);
+  // What holds the lamp does not stand in its light.
+  let reach = min(long - 0.6, 9.0);
+  if (steps < 1.0 || reach <= 0.1) {
+    return 1.0;
+  }
+  let first = frame.proj * (frame.view * vec4f(from_, 1.0));
+  let along = frame.proj * (frame.view * vec4f(to / long, 0.0));
+  // Along a wall that is seen from the side, one point of the picture is many centimetres deep.
+  let flat_ = abs(dot(n, normalize(frame.eye.xyz - at)));
+  let least = (0.02 + first.w * 0.004) / clamp(flat_ * 2.0, 0.2, 1.0);
+  let begin = grain(pixel);
+  for (var i = 0.0; i < steps; i += 1.0) {
+    let k = (i + begin) / steps;
+    let on = first + along * (reach * k * (0.35 + 0.65 * k));
+    let uv = vec2f(on.x / on.w * 0.5 + 0.5, 0.5 - on.y / on.w * 0.5);
+    if (on.w <= 0.05 || min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) >= 1.0) {
+      return 1.0;
+    }
+    let gap = on.w - frame.proj[3].z / (textureLoad(farTex, vec2i(uv * frame.style2.yz), 0) + frame.proj[2].z);
+    // Nobody knows how thick a thing is; about as thick as somebody who stands there.
+    if (gap > least && gap < 0.7) {
+      return smoothstep(0.75, 1.0, k);
+    }
+  }
+  return 1.0;
+}
+
+// The lamps that reach a surface, without those that something stands in front of.
+fn lampsSeen(at: vec3f, plain: vec3f, n: vec3f, v: vec3f, dull: f32, back: vec3f, smooth_: bool, list: vec3u, pixel: vec2f) -> Shone {
+  var sum = Shone(vec3f(0.0), vec3f(0.0));
+  for (var k = 0; k < i32(list.x); k++) {
+    let i = lampAt(list, k);
+    var one = lampOn(i, at, n, v, dull, back, smooth_);
+    let much = max(one.soft.r, max(one.soft.g, one.soft.b)) + max(one.shiny.r, max(one.shiny.g, one.shiny.b));
+    if (much > 0.03 && frame.lightDir.w > 1.5) {
+      let open = lampFree(at, plain, frame.lamps[i].xyz, pixel);
+      one.soft *= open;
+      one.shiny *= open;
+    }
+    sum.soft += one.soft;
+    sum.shiny += one.shiny;
+  }
+  return sum;
+}
+
 // How much of the light from all around reaches a place. What stands close to it takes some away: it is looked for in a picture of how far away everything is.
 fn openHere(n: vec3f, world: vec3f, pixel: vec2f) -> f32 {
   if (frame.lightDir.w < 0.5) {
@@ -389,13 +451,13 @@ fn openHere(n: vec3f, world: vec3f, pixel: vec2f) -> f32 {
 }
 
 // All the light on a surface with depth and gloss: what it scatters in its own colour, and what it throws back.
-fn surface(own: vec3f, n: vec3f, v: vec3f, bright: f32, sunny: f32, world: vec3f, skin: vec4f, open: f32, list: vec3u) -> vec3f {
+fn surface(own: vec3f, n: vec3f, plain: vec3f, v: vec3f, bright: f32, sunny: f32, world: vec3f, skin: vec4f, open: f32, list: vec3u, pixel: vec2f) -> vec3f {
   let wetness = frame.wet.y * 0.3 * clamp(n.y * 0.5 + 0.7, 0.0, 1.0);
   let gloss = clamp(skin.y * mix(0.7, 1.1, bright) + select(0.0, wetness, skin.y > 0.0), 0.0, 0.92);
   let dull = 1.0 - gloss;
   let back = mix(vec3f(0.04), own, skin.z);
   let soft = own * (1.0 - skin.z * 0.85);
-  let shone = lampsOn(world, n, v, dull, back, gloss > 0.0, list);
+  let shone = lampsSeen(world, plain, n, v, dull, back, gloss > 0.0, list, pixel);
   var sum = soft * (shade(n) * open + shone.soft * (0.4 + 0.6 * open)) + shone.shiny;
   if (sunny > 0.0) {
     sum += frame.lightColor.rgb * sunny * (soft * max(dot(n, frame.lightDir.xyz), 0.0) + select(vec3f(0.0), spark(n, v, frame.lightDir.xyz, dull, back), gloss > 0.0));
@@ -485,7 +547,7 @@ fn litAs(t: Texel, i: VsOut) -> vec3f {
     sun = sunHere(i.shadow);
   }
   if (i.skin.x + i.skin.y <= 0.0 || frame.wet2.y > 0.5) {
-    let light = shade(n) + lampsOn(i.world, n, n, 1.0, n, false, i.lamps).soft + frame.lightColor.rgb * max(dot(n, frame.lightDir.xyz), 0.0) * sun;
+    let light = shade(n) + lampsSeen(i.world, n, n, n, 1.0, n, false, i.lamps, floor(i.pos.xy)).soft + frame.lightColor.rgb * max(dot(n, frame.lightDir.xyz), 0.0) * sun;
     if (i.skin.w <= 0.0 || frame.wet2.y > 0.5) {
       return own * light;
     }
@@ -500,7 +562,7 @@ fn litAs(t: Texel, i: VsOut) -> vec3f {
   if (i.skin.x > 0.0) {
     n = rough(n, t.uv, bright, vec2f(textureDimensions(tex)), t.ux, t.uy, t.px, t.py, i.skin.x);
   }
-  let lit = surface(own, n, v, bright, sun, i.world, i.skin, openHere(n, i.world, floor(i.pos.xy)), i.lamps);
+  let lit = surface(own, n, plain, v, bright, sun, i.world, i.skin, openHere(n, i.world, floor(i.pos.xy)), i.lamps, floor(i.pos.xy));
   if (i.skin.w > 0.0) {
     return lit + rim(plain, v, i.skin.w);
   }
